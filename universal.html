@@ -199,7 +199,18 @@
         #pairs-table.compact-pairs tr.compact-hide:not(.selected):not(.pair-exp-open) { display: none; }
         .pair-exp-btn { border: 1px solid #cbd5e1; background: #f8fafc; color: #2471A3; border-radius: 4px; font-size: 0.7rem; font-weight: 600; padding: 0 5px; margin-left: 4px; cursor: pointer; line-height: 1.4; display: none; }
         #pairs-table.compact-pairs .pair-exp-btn { display: inline-block; }
-        .livia-map-tip { position: fixed; z-index: 2000; pointer-events: none; background: rgba(23, 38, 58, 0.94); color: #fff; font-size: 12px; line-height: 1.4; padding: 5px 8px; border-radius: 6px; box-shadow: 0 3px 10px rgba(0,0,0,0.2); max-width: 320px; display: none; }
+        .livia-map-tip { position: fixed; z-index: 2000; pointer-events: none; background: rgba(23, 38, 58, 0.94); color: #fff; font-size: 12px; line-height: 1.4; padding: 5px 8px; border-radius: 6px; box-shadow: 0 3px 10px rgba(0,0,0,0.2); max-width: min(320px, calc(100vw - 20px)); display: none; }
+        /* Mobile-only collapsible map cards (LIS / cLIS) & Focused Region Maps mobile switcher — zero effect on desktop (>768px) */
+        .mob-coll-hdr { display: block; }
+        .mob-coll-btn { display: none; }
+        .fm-mob-tabs { display: none; }
+        .touch-drag-btn { display: none; align-items: center; gap: 0.28rem; height: 32px; padding: 0 0.6rem; border: 1px solid #CBD5E1; border-radius: 6px; background: #fff; color: #334155; font-family: inherit; font-size: 0.76rem; font-weight: 600; cursor: pointer; white-space: nowrap; }
+        .touch-drag-btn.on { background: #1A5276; border-color: #1A5276; color: #fff; }
+        body.livia-touch-drag .map-canvas-wrap canvas { touch-action: none; }
+        @media (hover: none), (pointer: coarse) {
+            .touch-drag-btn { display: inline-flex; }
+            .btn-folder-mob { background: #fff !important; color: #1a5276 !important; border: 1.5px solid #2471A3 !important; }
+        }
         .refold-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.45rem 0.55rem; margin-top: 0.75rem; padding: 0.55rem 0.75rem; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; font-size: 0.8rem; color: #475569; }
         .refold-bar button { padding: 0.26rem 0.62rem; border: 1px solid #2471A3; border-radius: 5px; background: #fff; color: #2471A3; font-size: 0.78rem; font-weight: 600; cursor: pointer; }
         .refold-bar button:hover { background: #2471A3; color: #fff; }
@@ -241,9 +252,52 @@
         #bundle-btn:hover:not(:disabled) { background: #2471A3; color: #fff; }
 
         @media (max-width: 768px) {
-            .map-row { flex-wrap: wrap; justify-content: center; flex-direction: column; align-items: center; }
+            /* Horizontal swipe carousel for multi-model map rows instead of stacking 5 tall maps vertically */
+            .map-row {
+                flex-direction: row !important;
+                flex-wrap: nowrap !important;
+                justify-content: flex-start !important;
+                align-items: flex-start !important;
+                overflow-x: auto;
+                -webkit-overflow-scrolling: touch;
+                scroll-snap-type: x mandatory;
+                gap: 0.75rem;
+                padding: 0.15rem 0.15rem 0.45rem;
+            }
+            .map-row .map-item { flex: 0 0 88%; max-width: 340px; scroll-snap-align: center; }
+            .map-row .map-item:only-child { flex: 0 0 100%; max-width: 100%; }
             canvas { max-width: 100%; height: auto; }
             .colorbar-labels { width: 100%; max-width: 300px; }
+            /* Mobile-collapsed LIS / cLIS map cards (1-tap expand) */
+            .mob-coll-hdr { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; cursor: pointer; }
+            .mob-coll-hdr h2 { margin: 0 !important; font-size: 0.94rem; }
+            .mob-coll-btn { display: inline-flex; align-items: center; flex-shrink: 0; border: 1px solid #2471A3; background: #EAF2F8; color: #1A5276; border-radius: 999px; padding: 0.25rem 0.65rem; min-height: 30px; font-size: 0.75rem; font-weight: 600; cursor: pointer; font-family: inherit; white-space: nowrap; }
+            .mob-coll-card.mob-collapsed .mob-coll-body { display: none !important; }
+            .mob-coll-card.mob-collapsed { padding-top: 0.6rem; padding-bottom: 0.6rem; }
+            /* Focused Region Maps mobile ergonomics + PAE-default kind tabs */
+            .focused-maps-panel { padding: 0.55rem 0.6rem; }
+            .fm-head { gap: 0.35rem 0.4rem; }
+            .fm-head [data-fmclose] { order: -1; margin-left: auto !important; }
+            .fm-head .fm-title { order: -2; }
+            .fm-head .fm-badge { order: -2; }
+            .fm-seg button, .fm-close, .fm-sub-chip, .fm-sub-act, .fm-mod-chip,
+            .focused-maps-panel label.fm-cb, .fm-dot-ctl { min-height: 32px; padding-top: 0.24rem; padding-bottom: 0.24rem; }
+            .fm-dot-ctl { height: auto; }
+            .clis-dot-num { width: 58px; height: 28px; }
+            .fm-opt-slice input[type="number"] { width: 66px; height: 30px; }
+            .fm-opt-slice input[type="text"] { width: 110px; height: 30px; }
+            .fm-sub-lbl { min-width: auto; }
+            .fm-mob-tabs { display: flex; justify-content: center; margin: 0 0 0.5rem; }
+            .fm-mob-tabs .fm-seg { width: 100%; display: grid; grid-template-columns: repeat(4, 1fr); }
+            .fm-mob-tabs .fm-seg button { min-height: 34px; font-size: 0.78rem; padding: 0.3rem 0.25rem; text-align: center; }
+            #fm-grid[data-mob-kind="pae"] .fm-item:not([data-fmkind="pae"]) { display: none; }
+            #fm-grid[data-mob-kind="lis"] .fm-item:not([data-fmkind="lis"]) { display: none; }
+            #fm-grid[data-mob-kind="clis"] .fm-item:not([data-fmkind="clis"]) { display: none; }
+            .mb-sel, .mb-num, .mb-text, .mb-btn { height: 34px; }
+            .mb-num { width: 5.2rem; }
+            .map-sel-pill, .map-sel-act { min-height: 32px; }
+            .map-hint { font-size: 0.74rem; }
+            .map-hint kbd { display: none; }
         }
     </style>
 <script src="js/canvas2svg.js?v=20260720" defer></script>
@@ -296,8 +350,8 @@
         <input type="file" id="file-input" accept=".zip,.gz,.xz,.cif,.pdb,.json,.npz,.npy,.pkl,.csv,.js" multiple style="display:none">
         <input type="file" id="folder-input" webkitdirectory style="display:none">
         <div style="display:flex; gap:0.5rem; margin-top:0.8rem;">
-            <button class="btn btn-primary" style="flex:1; margin:0;" onclick="document.getElementById('file-input').click()">Select Files</button>
-            <button class="btn btn-primary" style="flex:1; margin:0; background:#1a5276;" onclick="document.getElementById('folder-input').click()">Select Folder</button>
+            <button class="btn btn-primary" id="btn-select-files" style="flex:1; margin:0;" onclick="document.getElementById('file-input').click()">Select Files (.zip / .cif)</button>
+            <button class="btn btn-primary btn-folder-mob" id="btn-select-folder" style="flex:1; margin:0; background:#1a5276;" onclick="document.getElementById('folder-input').click()">Select Folder</button>
         </div>
         <div id="platform-detected" style="margin-top:0.5rem;"></div>
         <div id="prediction-selector" style="display:none; margin-top:0.8rem;">
@@ -538,7 +592,10 @@
         <div class="card result-card" id="pae-maps-card">
             <h2 data-nav="PAE maps" style="margin:0 0 0.5rem;">Predicted Aligned Error (PAE) Maps</h2>
             <div id="pae-scale-slot"></div>
-            <div class="map-hint">Drag a box to highlight a domain or interface in 3D &middot; Click a domain bar or residue &middot; Hold <kbd>Shift</kbd> to multi-select &middot; Double-click a patch &middot; <kbd>Esc</kbd> to clear</div>
+            <div class="map-hint" style="display:flex; flex-wrap:wrap; align-items:center; gap:0.35rem 0.55rem;">
+                <span>Drag a box to highlight a domain or interface in 3D &middot; Click/tap a domain bar or residue &middot; Hold <kbd>Shift</kbd> to multi-select &middot; Double-click a patch &middot; <kbd>Esc</kbd> to clear</span>
+                <button type="button" class="touch-drag-btn" data-touchdrag="1" aria-pressed="false" title="Enable finger-drag box selection on touchscreens (off = normal page scroll)">&#9757; Drag to select</button>
+            </div>
             <div class="map-row" id="pae-row"></div>
             <div class="map-sel-slot" id="pae-sel-slot"></div>
             <div class="colorbar-row">
@@ -547,27 +604,37 @@
             </div>
         </div>
 
-        <!-- LIS Maps -->
-        <div class="card result-card" id="lis-maps-card">
-            <h2 data-nav="LIS maps" style="margin:0 0 0.5rem;">Local Interaction Score (LIS) Maps <span style="font-weight:400; font-size:0.8rem; color:#6B6B6B;">(PAE &le; <span class="pae-v">12</span> &Aring;)</span></h2>
-            <div id="lis-scale-slot"></div>
-            <div class="map-row" id="lis-row"></div>
-            <div class="map-sel-slot" id="lis-sel-slot"></div>
-            <div class="colorbar-row">
-                <canvas id="colorbar-lis" width="300" height="14"></canvas>
-                <div class="colorbar-labels"><span>0</span><span>Local Interaction Score (LIS)</span><span>1</span></div>
+        <!-- LIS Maps (collapsed by default on mobile <= 768px; always expanded on desktop) -->
+        <div class="card result-card mob-coll-card mob-collapsed" id="lis-maps-card">
+            <div class="mob-coll-hdr" onclick="_toggleMobMapCard(this.parentElement, event)">
+                <h2 data-nav="LIS maps" style="margin:0 0 0.5rem;">Local Interaction Score (LIS) Maps <span style="font-weight:400; font-size:0.8rem; color:#6B6B6B;">(PAE &le; <span class="pae-v">12</span> &Aring;)</span></h2>
+                <button type="button" class="mob-coll-btn" data-mob-toggle="1" aria-expanded="false">&#9656; Show</button>
+            </div>
+            <div class="mob-coll-body">
+                <div id="lis-scale-slot"></div>
+                <div class="map-row" id="lis-row"></div>
+                <div class="map-sel-slot" id="lis-sel-slot"></div>
+                <div class="colorbar-row">
+                    <canvas id="colorbar-lis" width="300" height="14"></canvas>
+                    <div class="colorbar-labels"><span>0</span><span>Local Interaction Score (LIS)</span><span>1</span></div>
+                </div>
             </div>
         </div>
 
-        <!-- cLIS Maps -->
-        <div class="card result-card" id="clis-maps-card">
-            <h2 data-nav="cLIS maps" style="margin:0 0 0.5rem;">contact Local Interaction Score (cLIS) Maps <span style="font-weight:400; font-size:0.8rem; color:#6B6B6B;">(PAE &le; <span class="pae-v">12</span> &Aring; &amp; C&beta; &le; <span class="cb-v">8</span> &Aring;)</span></h2>
-            <div id="clis-scale-slot"></div>
-            <div class="map-row" id="clis-row"></div>
-            <div class="map-sel-slot" id="clis-sel-slot"></div>
-            <div class="colorbar-row">
-                <canvas id="colorbar-clis" width="300" height="14"></canvas>
-                <div class="colorbar-labels"><span>0</span><span>contact Local Interaction Score (cLIS)</span><span>1</span></div>
+        <!-- cLIS Maps (collapsed by default on mobile <= 768px; always expanded on desktop) -->
+        <div class="card result-card mob-coll-card mob-collapsed" id="clis-maps-card">
+            <div class="mob-coll-hdr" onclick="_toggleMobMapCard(this.parentElement, event)">
+                <h2 data-nav="cLIS maps" style="margin:0 0 0.5rem;">contact Local Interaction Score (cLIS) Maps <span style="font-weight:400; font-size:0.8rem; color:#6B6B6B;">(PAE &le; <span class="pae-v">12</span> &Aring; &amp; C&beta; &le; <span class="cb-v">8</span> &Aring;)</span></h2>
+                <button type="button" class="mob-coll-btn" data-mob-toggle="1" aria-expanded="false">&#9656; Show</button>
+            </div>
+            <div class="mob-coll-body">
+                <div id="clis-scale-slot"></div>
+                <div class="map-row" id="clis-row"></div>
+                <div class="map-sel-slot" id="clis-sel-slot"></div>
+                <div class="colorbar-row">
+                    <canvas id="colorbar-clis" width="300" height="14"></canvas>
+                    <div class="colorbar-labels"><span>0</span><span>contact Local Interaction Score (cLIS)</span><span>1</span></div>
+                </div>
             </div>
         </div>
 
@@ -6867,13 +6934,44 @@ function _ensureMapTip() {
     }
     return el;
 }
-function _showMapTip(html, clientX, clientY) {
+function _toggleMobMapCard(card, ev) {
+    if (!card || window.innerWidth > 768) return;
+    if (ev && ev.stopPropagation) ev.stopPropagation();
+    const collapsed = card.classList.toggle('mob-collapsed');
+    const btn = card.querySelector('[data-mob-toggle]');
+    if (btn) {
+        btn.textContent = collapsed ? '\u25b8 Show' : '\u25be Hide';
+        btn.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+    }
+}
+function _setTouchDragMode(on) {
+    uniState._touchDragMode = !!on;
+    document.body.classList.toggle('livia-touch-drag', uniState._touchDragMode);
+    document.querySelectorAll('[data-touchdrag]').forEach(b => {
+        b.classList.toggle('on', uniState._touchDragMode);
+        b.setAttribute('aria-pressed', uniState._touchDragMode ? 'true' : 'false');
+        b.textContent = uniState._touchDragMode ? '\u2713 Dragging boxes (tap to scroll)' : '\u261d Drag to select';
+    });
+}
+document.addEventListener('click', (ev) => {
+    const td = ev.target && ev.target.closest ? ev.target.closest('[data-touchdrag]') : null;
+    if (td) { ev.stopPropagation(); _setTouchDragMode(!uniState._touchDragMode); return; }
+    if (ev.target && ev.target.tagName !== 'CANVAS') {
+        const tip = document.getElementById('livia-map-tip');
+        if (tip && tip.style.display === 'block' && tip.dataset.fromTouch === '1') _hideMapTip();
+    }
+});
+function _showMapTip(html, clientX, clientY, fromTouch) {
     const el = _ensureMapTip();
     el.innerHTML = html;
+    el.dataset.fromTouch = fromTouch ? '1' : '';
     el.style.display = 'block';
     const w = el.offsetWidth || 200, h = el.offsetHeight || 40;
-    const x = Math.min(window.innerWidth - w - 10, Math.max(8, clientX + 12));
-    const y = clientY - h - 10 >= 8 ? clientY - h - 10 : Math.min(window.innerHeight - h - 8, clientY + 14);
+    const x = fromTouch
+        ? Math.min(window.innerWidth - w - 10, Math.max(10, clientX - w * 0.5))
+        : Math.min(window.innerWidth - w - 10, Math.max(8, clientX + 12));
+    const yOff = fromTouch ? 24 : 10;
+    const y = clientY - h - yOff >= 8 ? clientY - h - yOff : Math.min(window.innerHeight - h - 8, clientY + (fromTouch ? 22 : 14));
     el.style.left = x + 'px';
     el.style.top = y + 'px';
 }
@@ -8610,6 +8708,69 @@ function attachFocusedSubMapInteractive(canvas) {
         window.addEventListener('mouseup', onWinUp);
         window.addEventListener('keydown', onWinKey);
     });
+    // Touch support: tap inspects residue PAE/LIS/cLIS/pLDDT without trapping scroll; Touch drag mode draws zoom box
+    let tState = null;
+    canvas.addEventListener('touchstart', (ev) => {
+        if (!ev.touches || ev.touches.length !== 1) return;
+        const t = ev.touches[0];
+        const hit = hitCell(t, false);
+        if (!hit) return;
+        tState = { startX: t.clientX, startY: t.clientY, startHit: hit, dragging: false, ri0: hit.ri, ci0: hit.ci, ri1: hit.ri, ci1: hit.ci, moved: false };
+        if (uniState._touchDragMode) ev.preventDefault();
+    }, { passive: false });
+    canvas.addEventListener('touchmove', (ev) => {
+        if (!tState || !ev.touches || ev.touches.length !== 1) return;
+        const t = ev.touches[0];
+        const dist = Math.hypot(t.clientX - tState.startX, t.clientY - tState.startY);
+        if (dist > 6) tState.moved = true;
+        if (!uniState._touchDragMode) return;
+        ev.preventDefault();
+        if (!tState.dragging && dist < 5) return;
+        tState.dragging = true;
+        const h = hitCell(t, true);
+        if (!h) return;
+        tState.ri1 = h.ri; tState.ci1 = h.ci;
+        drawOverlay(null, null, tState);
+        const sel = _subDragToSelection(tState.startHit.m, tState.ri0, tState.ri1, tState.ci0, tState.ci1);
+        const spanTxt = sel.spans.map(s => `${s.label} (${s.end - s.start + 1} aa)`).join(' \u2194 ');
+        _showMapTip(`<b>Zoom: ${esc(spanTxt)}</b><br><span style="opacity:0.78">Lift finger to zoom deeper</span>`, t.clientX, t.clientY, true);
+    }, { passive: false });
+    canvas.addEventListener('touchend', (ev) => {
+        if (!tState) return;
+        const st = tState; tState = null;
+        if (st.dragging) {
+            drawOverlay(null, null, null);
+            _hideMapTip();
+            const sel = _subDragToSelection(st.startHit.m, st.ri0, st.ri1, st.ci0, st.ci1);
+            if (sel.spans.length) {
+                if (!uniState._zoomHistory) uniState._zoomHistory = [];
+                const prevHits = typeof getMolstarHighlightHits === 'function' ? getMolstarHighlightHits('viewer3d-frame') : [];
+                if (prevHits.length) uniState._zoomHistory.push({ hits: prevHits.map(h => Object.assign({}, h)), boxes: (uniState.mapSelectionBoxes || []).map(b => Object.assign({}, b)), zoomMode: uniState.zoomMode });
+                const uniqChains = [...new Set(sel.spans.map(s => s.chain))];
+                uniState._zoomUserHid = false; uniState._zoomModeUserPicked = false;
+                _applyMapSelection({ spans: sel.spans, box: sel.box, pairChains: uniqChains.length >= 2 ? [uniqChains[0], uniqChains[1]] : null, modelIdx: null, mapCard: uniState.activeMapCard || st.startHit.m.kindKey || 'pae', append: false, toggle: false });
+            }
+            return;
+        }
+        if (st.moved) return; // normal scroll gesture
+        ev.preventDefault();
+        const { r, c, m } = st.startHit;
+        drawOverlay(st.ri0, st.ci0, null);
+        const ni = resolveMapName(r.chain), nj = resolveMapName(c.chain);
+        const paeV = m.model.pae && m.model.pae[r.g] ? m.model.pae[r.g][c.g] : null;
+        const lisV = m.model.lisMap && m.model.lisMap[r.g] ? m.model.lisMap[r.g][c.g] : null;
+        const clisV = m.model.clisMap && m.model.clisMap[r.g] ? m.model.clisMap[r.g][c.g] : null;
+        const pArr = _getModelPlddt(m.model);
+        const pR = pArr ? pArr[r.g] : NaN, pC = pArr ? pArr[c.g] : NaN;
+        const parts = [];
+        if (paeV != null && !isNaN(paeV)) parts.push(`PAE ${paeV.toFixed(1)} \u00c5`);
+        if (lisV != null && !isNaN(lisV)) parts.push(`LIS ${lisV.toFixed(3)}`);
+        if (clisV != null && !isNaN(clisV)) parts.push(`cLIS ${clisV.toFixed(3)}`);
+        const headHtml = (r.chain === c.chain && r.res === c.res)
+            ? `<b>${esc(ni)}:${r.res}</b>${_fmtPlddtInline(pR)}`
+            : `<b>${esc(ni)}:${r.res}</b>${_fmtPlddtInline(pR)} \u2194 <b>${esc(nj)}:${c.res}</b>${_fmtPlddtInline(pC)}`;
+        _showMapTip(`${headHtml}${parts.length ? `<br>${esc(parts.join(' \u00b7 '))}` : ''}`, st.startX, st.startY, true);
+    });
 }
 function _computeFocusedSummary(model, rowSlices, colSlices, isSquare) {
     if (!model || !model.pae) return '';
@@ -9036,7 +9197,8 @@ function _renderFocusedMapsPanel(hits) {
         + (isAsym
             ? `<label class="fm-cb" title="Force square aspect ratio (1:1) instead of proportional residue lengths"><input type="checkbox" data-fmsqcb="1"${uniState.zoomSquareAspect ? ' checked' : ''}> Square</label>`
             : '')
-        + `<button type="button" class="fm-close" style="margin-left:0;${(uniState.zoomOptsOpen || hasCustomOpts) ? ' border-color:#2471A3; background:#EAF2F8; color:#1A5276;' : ''}" data-fmopts="1" title="Figure options: Square 1:1 aspect ratio, residue re-numbering (1..N), and custom chip labels">\u2699 Axis &amp; Labels</button>`;
+        + `<button type="button" class="fm-close" style="margin-left:0;${(uniState.zoomOptsOpen || hasCustomOpts) ? ' border-color:#2471A3; background:#EAF2F8; color:#1A5276;' : ''}" data-fmopts="1" title="Figure options: Square 1:1 aspect ratio, residue re-numbering (1..N), and custom chip labels">\u2699 Axis &amp; Labels</button>`
+        + `<button type="button" class="touch-drag-btn${uniState._touchDragMode ? ' on' : ''}" data-touchdrag="1" aria-pressed="${!!uniState._touchDragMode}" title="Enable finger-drag box zoom on touchscreens">${uniState._touchDragMode ? '\u2713 Dragging boxes (tap to scroll)' : '\u261d Drag to select'}</button>`;
     const modelBarHtml = modelRowHtml + `<div class="fm-tools-bar"><span class="fm-sub-lbl">Display</span>${displayToolsHtml}</div>`;
 
     // Collapsible figure customization options drawer (aspect, residue bounds, numbering, custom chip labels)
@@ -9111,6 +9273,16 @@ function _renderFocusedMapsPanel(hits) {
             + `</div>`;
     }
 
+    const mobKind = uniState.mobileZoomKind || 'pae';
+    const mobTabsHtml = (uniState.zoomScope !== 'models')
+        ? `<div class="fm-mob-tabs"><span class="fm-seg" role="tablist" aria-label="Focused map metric">`
+          + `<button type="button" data-fmmobkind="pae" class="${mobKind === 'pae' ? 'on' : ''}">PAE</button>`
+          + `<button type="button" data-fmmobkind="lis" class="${mobKind === 'lis' ? 'on' : ''}">LIS</button>`
+          + `<button type="button" data-fmmobkind="clis" class="${mobKind === 'clis' ? 'on' : ''}">cLIS</button>`
+          + `<button type="button" data-fmmobkind="all" class="${mobKind === 'all' ? 'on' : ''}">All 3</button>`
+          + `</span></div>`
+        : '';
+
     panel.innerHTML =
         `<div class="fm-head">`
         + `<span class="fm-title">\ud83d\udd0d Focused Region Maps</span>`
@@ -9137,7 +9309,18 @@ function _renderFocusedMapsPanel(hits) {
         + modelBarHtml
         + optsDrawerHtml
         + ((metricsHtml || partnerBadge) ? `<div class="fm-metrics">${metricsHtml}${partnerBadge}</div>` : '')
-        + `<div class="fm-grid" id="fm-grid"></div>`;
+        + mobTabsHtml
+        + `<div class="fm-grid" id="fm-grid" data-mob-kind="${esc(mobKind)}"></div>`;
+
+    panel.querySelectorAll('[data-fmmobkind]').forEach(b => {
+        b.onclick = (ev) => {
+            ev.stopPropagation();
+            uniState.mobileZoomKind = b.dataset.fmmobkind;
+            panel.querySelectorAll('[data-fmmobkind]').forEach(x => x.classList.toggle('on', x === b));
+            const g = panel.querySelector('#fm-grid');
+            if (g) g.dataset.mobKind = uniState.mobileZoomKind;
+        };
+    });
 
     panel.querySelectorAll('[data-fmmode]').forEach(b => {
         b.onclick = (ev) => { ev.stopPropagation(); uniState.zoomMode = b.dataset.fmmode; uniState._zoomModeUserPicked = true; _renderFocusedMapsPanel(hits); };
@@ -9360,6 +9543,7 @@ function _renderFocusedMapsPanel(hits) {
     for (const it of items) {
         const box = document.createElement('div');
         box.className = 'fm-item';
+        box.dataset.fmkind = it.kind;
         const lbl = document.createElement('div');
         lbl.className = 'map-label';
         lbl.textContent = it.title;
@@ -9372,16 +9556,17 @@ function _renderFocusedMapsPanel(hits) {
             canvas._selSvg.setAttribute('viewBox', `0 0 ${meta.logicalW} ${meta.logicalH}`);
         }
         attachFocusedSubMapInteractive(canvas);
+        const shiftPx = meta ? Math.round((meta.leftMargin - (meta.logicalW - meta.leftMargin - meta.displayW)) * 0.5) : 0;
         if (uniState.zoomScope !== 'models') {
             const cbW = meta ? Math.max(130, Math.min(200, Math.round(meta.displayW * 0.88))) : 176;
             const cb = _buildFocusedColorbar(it.kind, cbW);
-            if (meta) {
-                const shiftPx = Math.round((meta.leftMargin - (meta.logicalW - meta.leftMargin - meta.displayW)) * 0.5);
-                if (Math.abs(shiftPx) > 2) cb.style.transform = `translateX(${shiftPx}px)`;
-            }
+            if (Math.abs(shiftPx) > 2) cb.style.transform = `translateX(${shiftPx}px)`;
             box.appendChild(cb);
         }
         addPngBtn(box, `Focused_${it.kind.toUpperCase()}_${slug}_${it.model.label || ''}`, canvas);
+        if (Math.abs(shiftPx) > 2 && box.lastElementChild) {
+            box.lastElementChild.style.transform = `translateX(${shiftPx}px)`;
+        }
     }
     if (uniState.zoomScope === 'models') {
         const sharedBar = _buildFocusedColorbar(activeKind, 240);
@@ -9782,6 +9967,75 @@ function attachHeatmapInteractive(canvas, mi, kindLabel, fmtFn, kindKey) {
         window.addEventListener('mousemove', onWinMove);
         window.addEventListener('mouseup', onWinUp);
         window.addEventListener('keydown', onWinKey);
+    });
+    // Touch support on full maps: single tap shows pLDDT/PAE/LIS/cLIS tooltip (or selects domain bar); Touch drag mode draws selection box
+    let tDrag = null;
+    canvas.addEventListener('touchstart', (ev) => {
+        if (!ev.touches || ev.touches.length !== 1) return;
+        const t = ev.touches[0];
+        const pos = evToLogical(t);
+        if (!pos) return;
+        const startDom = hitDom(pos.lx, pos.ly, pos.meta);
+        const startHit = startDom ? null : hitPlot(pos.lx, pos.ly, pos.meta, false);
+        if (!startDom && !startHit) return;
+        tDrag = { startX: t.clientX, startY: t.clientY, meta: pos.meta, startDom, startHit, dragging: false, moved: false, gi0: startHit ? startHit.gi : 0, gj0: startHit ? startHit.gj : 0, gi1: startHit ? startHit.gi : 0, gj1: startHit ? startHit.gj : 0 };
+        if (uniState._touchDragMode && startHit) ev.preventDefault();
+    }, { passive: false });
+    canvas.addEventListener('touchmove', (ev) => {
+        if (!tDrag || !ev.touches || ev.touches.length !== 1) return;
+        const t = ev.touches[0];
+        const dist = Math.hypot(t.clientX - tDrag.startX, t.clientY - tDrag.startY);
+        if (dist > 6) tDrag.moved = true;
+        if (!uniState._touchDragMode || !tDrag.startHit) return;
+        ev.preventDefault();
+        if (!tDrag.dragging && dist < 5) return;
+        tDrag.dragging = true;
+        const cur = evToLogical(t);
+        if (!cur) return;
+        const h = hitPlot(cur.lx, cur.ly, tDrag.meta, true);
+        if (!h) return;
+        tDrag.gi1 = h.gi; tDrag.gj1 = h.gj;
+        canvas._dragRect = { gi0: tDrag.gi0, gi1: tDrag.gi1, gj0: tDrag.gj0, gj1: tDrag.gj1 };
+        _renderHeatmapOverlay(canvas);
+        const spans = _boxToSelectionSpans(tDrag.meta, tDrag.gi0, tDrag.gi1, tDrag.gj0, tDrag.gj1);
+        const spanTxt = spans.map(s => `${s.label} (${s.end - s.start + 1} aa)`).join(' \u2194 ');
+        const stats = _computeBoxStats(tDrag.meta, tDrag.gi0, tDrag.gi1, tDrag.gj0, tDrag.gj1, kKey);
+        _showMapTip(`<b>${esc(spanTxt)}</b>${stats ? `<br>${esc(stats)}` : ''}<br><span style="opacity:0.78">Lift finger to highlight &amp; zoom</span>`, t.clientX, t.clientY, true);
+    }, { passive: false });
+    canvas.addEventListener('touchend', (ev) => {
+        if (!tDrag) return;
+        const st = tDrag; tDrag = null;
+        canvas._dragRect = null;
+        _renderHeatmapOverlay(canvas);
+        if (st.dragging && st.startHit) {
+            _hideMapTip();
+            const gi0 = Math.min(st.gi0, st.gi1), gi1 = Math.max(st.gi0, st.gi1);
+            const gj0 = Math.min(st.gj0, st.gj1), gj1 = Math.max(st.gj0, st.gj1);
+            const spans = _boxToSelectionSpans(st.meta, gi0, gi1, gj0, gj1);
+            const uniqChains = [...new Set(spans.map(s => s.chain))];
+            _applyMapSelection({ spans, box: { gi0, gi1, gj0, gj1, modelIdx: mi, kind: kKey }, pairChains: uniqChains.length >= 2 ? [uniqChains[0], uniqChains[1]] : null, modelIdx: mi, mapCard: kKey, append: false, toggle: false });
+            return;
+        }
+        if (st.moved) return; // normal scroll/swipe
+        ev.preventDefault();
+        if (st.startDom) {
+            const d = st.startDom;
+            _applyMapSelection({ spans: [{ chain: d.chain, start: d.start, end: d.end, label: _formatSpanLabel(d.chain, d.start, d.end, d.name) }], box: null, pairChains: null, modelIdx: mi, mapCard: kKey, append: false, toggle: false });
+            return;
+        }
+        if (st.startHit) {
+            const h = st.startHit;
+            _setHeatmapHoverCell(h.gi, h.gj, canvas);
+            const ni = resolveMapName(h.chainI), nj = resolveMapName(h.chainJ);
+            const md = uniState.modelData && uniState.modelData[mi];
+            const pArr = md ? _getModelPlddt(md) : null;
+            const pI = pArr ? pArr[h.gi] : NaN, pJ = pArr ? pArr[h.gj] : NaN;
+            const valTxt = h.val != null && !isNaN(h.val) ? ` \u00b7 ${kindLabel} ${fmtFn(h.val)}` : '';
+            const pairHdr = (h.chainI === h.chainJ && h.resI === h.resJ)
+                ? `<b>${esc(ni)}:${h.resI}</b>${_fmtPlddtInline(pI)}`
+                : `<b>${esc(ni)}:${h.resI}</b>${_fmtPlddtInline(pI)} \u2194 <b>${esc(nj)}:${h.resJ}</b>${_fmtPlddtInline(pJ)}`;
+            _showMapTip(`${pairHdr}${esc(valTxt)}`, st.startX, st.startY, true);
+        }
     });
     canvas.addEventListener('dblclick', (ev) => {
         const pos = evToLogical(ev);

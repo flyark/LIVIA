@@ -1750,7 +1750,22 @@ function mountViewer3dColorBar() {
 .v3d-key { display:flex; flex-wrap:wrap; gap:0.25rem 0.9rem; align-items:center; margin-top:0.45rem; font-size:0.8rem; color:#444; }
 .v3d-key i { display:inline-block; width:11px; height:11px; border-radius:2px; margin-right:0.3rem; vertical-align:-1px; border:1px solid rgba(0,0,0,0.25); }
 .v3d-key .muted { color:#888; }
-@media (max-width:600px) { .v3d-lab { min-width:0; width:100%; } .v3d-pipe, .v3d-sep { display:none; } }`;
+.v3d-pal-toggle { display:none; align-items:center; gap:0.35rem; padding:0.3rem 0.6rem; border:1px solid #2471A3; border-radius:6px; background:#EAF2F8; color:#1A5276; font:600 0.78rem/1 inherit; cursor:pointer; min-height:34px; }
+.v3d-pal-chips { display:contents; }
+@media (max-width:680px) {
+  .v3d-lab { min-width:0; width:100%; }
+  .v3d-pipe, .v3d-sep { display:none; }
+  .v3d-seg { flex-wrap:nowrap; overflow-x:auto; max-width:100%; -webkit-overflow-scrolling:touch; scrollbar-width:none; }
+  .v3d-seg::-webkit-scrollbar { display:none; }
+  .v3d-seg button { white-space:nowrap; min-height:34px; padding:0.35rem 0.65rem; flex:0 0 auto; }
+  .v3d-pal-toggle { display:inline-flex; }
+  .v3d-bar:not(.v3d-pals-open) .v3d-pal-chips { display:none; }
+  .v3d-bar.v3d-pals-open .v3d-pal-chips { display:flex; flex-wrap:wrap; gap:0.35rem; width:100%; margin-top:0.2rem; }
+  .v3d-chip { min-height:34px; padding:0.3rem 0.55rem; }
+  .v3d-num { height:34px; width:4.1rem; font-size:16px !important; }
+  .v3d-apply { height:34px; padding:0 0.8rem; }
+  .v3d-bar label.v3d-cb { min-height:32px; }
+}`;
         document.head.appendChild(st);
     }
     const bar = document.createElement('div'); bar.id = 'viewer3d-colorbar'; bar.className = 'v3d-bar';
@@ -1819,14 +1834,18 @@ function mountViewer3dColorBar() {
     function render() {
         const cur = current(), P = visPal();
         let h = `<div class="v3d-row"><span class="v3d-lab">Color by</span><span class="v3d-seg" role="group" aria-label="Color by">${MODES.map(([m, l]) => `<button type="button" data-mode="${m}" class="${cur === m ? 'on' : ''}" aria-pressed="${cur === m}">${l}</button>`).join('')}</span></div>`;
-        if (cur === 'interface' && P) { const sh = shadeNow(), multi = !!mcRow();
-            h += `<div class="v3d-row"><span class="v3d-lab">Palette</span><span class="v3d-seg" role="group" aria-label="Shade">${SHADES.map(([v, l, t]) => `<button type="button" data-shade="${v}" class="${sh === v ? 'on' : ''}" aria-pressed="${sh === v}" title="${t}">${l}</button>`).join('')}</span><span class="v3d-sep" aria-hidden="true"></span>`
-              + pals().map((o, i) => { const s = o.querySelector('.preset-strip'), t = (o.textContent || '').trim(), c = cols(o);
+        if (cur === 'interface' && P) { const sh = shadeNow(), multi = !!mcRow(), pList = pals();
+            let actLabel = 'Palettes', actStrip = '';
+            const chipHtml = pList.map((o, i) => { const s = o.querySelector('.preset-strip'), t = (o.textContent || '').trim(), c = cols(o);
                 const on = multi || sh === 'gradient' ? o.classList.contains('active') : sameDark(o);
                 const sc = !multi && sh !== 'gradient' && c.length === 4 ? shadeCols(sh, c[1], c[2]) : null, sp = (x) => `<span style="background:${x}${x === '#ffffff' ? ';box-shadow:inset 0 0 0 1px #C9D2DC' : ''}"></span>`;
                 const strip = sc ? `<div class="preset-strip">${(sh === 'solid' ? [sc[1], sc[3]] : [sc[0], sc[1], sc[3], sc[2]]).map(sp).join('')}</div>` : s ? s.outerHTML : '';
-                return `<button type="button" class="v3d-chip${on ? ' active' : ''}" data-pal="${i}" title="${esc(t)}">${strip}<span>${esc(t)}</span></button>`; }).join('')
-              + `<button type="button" class="v3d-more" data-more="1" title="every palette and the custom colors, in Visualization Scripts">more ↓</button></div>`; }
+                if (on) { actLabel = t; actStrip = strip; }
+                return `<button type="button" class="v3d-chip${on ? ' active' : ''}" data-pal="${i}" title="${esc(t)}">${strip}<span>${esc(t)}</span></button>`; }).join('');
+            const palOpen = bar.classList.contains('v3d-pals-open');
+            h += `<div class="v3d-row"><span class="v3d-lab">Palette</span><span class="v3d-seg" role="group" aria-label="Shade">${SHADES.map(([v, l, t]) => `<button type="button" data-shade="${v}" class="${sh === v ? 'on' : ''}" aria-pressed="${sh === v}" title="${t}">${l}</button>`).join('')}</span><span class="v3d-sep" aria-hidden="true"></span>`
+              + `<button type="button" class="v3d-pal-toggle" data-paltog="1" aria-expanded="${palOpen}">${actStrip}<span>${esc(actLabel)} ${palOpen ? '\u25b4' : '\u25be'}</span></button>`
+              + `<span class="v3d-pal-chips">${chipHtml}<button type="button" class="v3d-more" data-more="1" title="every palette and the custom colors, in Visualization Scripts">more \u2193</button></span></div>`; }
         else if (cur === 'domains') h += `<div class="v3d-row"><span class="v3d-lab">Domains from</span><span class="v3d-seg" role="group" aria-label="Domains from">${['uniprot', 'ted'].map((m) => `<button type="button" data-dom="${m}" class="${viewer3dDomainMode === m ? 'on' : ''}" aria-pressed="${viewer3dDomainMode === m}">${m === 'ted' ? 'TED' : 'UniProt/Pfam'}</button>`).join('')}</span><span class="v3d-note">each domain its own color, the rest white · 3D view only</span></div>`;
         else if (cur === 'plddt') h += `<div class="v3d-row"><span class="v3d-lab">Scale</span><span class="v3d-note">AlphaFold confidence per residue: <b style="color:#0053D6">&gt;90</b> · <b style="color:#3BA6D9">70–90</b> · <b style="color:#C9A800">50–70</b> · <b style="color:#E8642E">≤50</b></span></div>`;
         else h += `<div class="v3d-row"><span class="v3d-lab">Colors</span><span class="v3d-note">one per ${cur === 'bychain' ? 'chain' : 'polymer'}</span></div>`;
@@ -1848,6 +1867,8 @@ function mountViewer3dColorBar() {
         bar.querySelectorAll('[data-dom]').forEach((b) => b.onclick = () => { viewer3dDomainMode = b.dataset.dom; render(); redraw(); });
         bar.querySelectorAll('[data-pal]').forEach((b) => b.onclick = () => { const o = pals()[+b.dataset.pal]; if (o) pickPal(o); render(); });
         bar.querySelectorAll('[data-shade]').forEach((b) => b.onclick = () => { setShade(b.dataset.shade); render(); });
+        const ptog = bar.querySelector('[data-paltog]');
+        if (ptog) ptog.onclick = () => { bar.classList.toggle('v3d-pals-open'); render(); };
         const more = bar.querySelector('[data-more]'); if (more) more.onclick = () => { (P || modeRow).scrollIntoView({ block: 'center' }); };   // a jump, never a smooth scroll
         const ap = bar.querySelector('[data-apply]');
         if (ap) { const go = () => { const g = bar.querySelector('[data-proxy="gap"]'), s2 = bar.querySelector('[data-proxy="seg"]'); if (g && gap) gap.value = g.value; if (s2 && seg) seg.value = s2.value; if (typeof updateGapFill === 'function') updateGapFill(); };
@@ -1928,7 +1949,14 @@ function _ensureViewer3dFindCss() {
 .v3d-hit code { font-family:'IBM Plex Mono',ui-monospace,SFMono-Regular,Menlo,monospace; font-size:0.74rem; font-weight:500; opacity:0.88; }
 .v3d-find-msg { color:#6B7785; font-size:0.78rem; }
 .v3d-find-msg.miss { color:#B03A2E; }
-@media (max-width:600px) { .v3d-find-row { flex-direction:column; gap:0.25rem; } .v3d-find-lab { min-width:0; line-height:1.2; } .v3d-find-res { padding-left:0; } }`;
+@media (max-width:680px) {
+  .v3d-find-row { flex-direction:column; gap:0.25rem; }
+  .v3d-find-lab { min-width:0; line-height:1.2; }
+  .v3d-find-in { flex:1 1 100%; max-width:100%; width:100%; height:36px; font-size:16px !important; }
+  .v3d-find-btn, .v3d-find label.v3d-find-cb { height:34px; padding:0 0.7rem; font-size:0.8rem; }
+  .v3d-find-res { padding-left:0; }
+  .v3d-hit { min-height:32px; padding:0.25rem 0.6rem; }
+}`;
     document.head.appendChild(st);
 }
 function mountViewer3dFindBar(frameId) {

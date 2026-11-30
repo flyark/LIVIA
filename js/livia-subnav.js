@@ -34,7 +34,7 @@
         '.livia-subnav button.pulse { animation: livia-news 0.9s ease-out 3; }',
         '@keyframes livia-news { 0% { box-shadow: 0 0 0 0 rgba(211, 84, 0, 0.6); } 100% { box-shadow: 0 0 0 10px rgba(211, 84, 0, 0); } }',
         '@media (prefers-reduced-motion: reduce) { .livia-subnav button.pulse { animation: none; } }',
-        '@media (max-width: 720px) { .livia-subnav { flex-wrap: nowrap; justify-content: flex-start; overflow-x: auto; } }',
+        '@media (max-width: 720px) { .livia-subnav { flex-wrap: nowrap; justify-content: flex-start; overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none; padding: 5px 6px; } .livia-subnav::-webkit-scrollbar { display: none; } .livia-subnav button { padding: 8px 10px; font-size: 13px; } }',
         // on a phone the bar scrolls sideways: its right edge fades while more sections lie beyond it
         '.livia-subnav.more-r { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 36px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 36px), transparent); }',
         '@media print { .livia-subnav { display: none !important; } }',
@@ -107,7 +107,13 @@
         bar.addEventListener('click', (e) => {
             const b = e.target.closest('button'); if (!b) return;
             const it = items[+b.dataset.i]; if (!it) return;
-            const y = target(it).getBoundingClientRect().top + window.scrollY - bar.offsetHeight - 12;
+            const tgt = target(it);
+            if (tgt && tgt.classList && tgt.classList.contains('mob-collapsed')) {
+                tgt.classList.remove('mob-collapsed');
+                const tb = tgt.querySelector('[data-mob-toggle]');
+                if (tb) { tb.textContent = '\u25be Hide'; tb.setAttribute('aria-expanded', 'true'); }
+            }
+            const y = tgt.getBoundingClientRect().top + window.scrollY - bar.offsetHeight - 12;
             window.scrollTo({ top: Math.max(0, y), behavior: 'auto' });
         });
         // Cards appear, hide and retitle as a report fills in; rebuild on the next frame, ignoring the bar's own edits.

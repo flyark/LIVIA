@@ -47,6 +47,15 @@
         .targets td:first-child { color: #1a5276; font-weight: 600; white-space: nowrap; }
         .targets td:nth-child(2) { color: #6B6B6B; font-family: ui-monospace, 'SF Mono', Menlo, monospace; font-size: 0.78rem; word-break: break-all; }
         .targets td:nth-child(3) { color: #2471A3; font-weight: 600; font-size: 0.85rem; }
+        @media (max-width: 768px) {
+            .header { padding: 0.55rem 0.8rem 0.5rem; }
+            .header-brand { align-items: flex-start; gap: 0.55rem; margin-bottom: 0.45rem; }
+            .header-brand .brand-mark { width: 30px; height: 30px; margin-top: 2px; }
+            .header h1 { font-size: 1.18rem; line-height: 1.22; }
+            .header-links { flex-wrap: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none; gap: 0.35rem; padding: 9px 2px 3px; margin: -6px -2px 0; }
+            .header-links::-webkit-scrollbar { display: none; }
+            .header-links a { flex: 0 0 auto; white-space: nowrap; font-size: 0.78rem; padding: 0.42rem 0.65rem; min-height: 34px; display: inline-flex; align-items: center; }
+        }
         @media (max-width: 600px) { .targets td:first-child { white-space: normal; } .targets td { overflow-wrap: anywhere; } }
 
         .code { background: #f4f6f8; border: 1px solid #e0e6ec; border-radius: 8px; padding: 0.7rem 0.9rem; margin-top: 0.5rem; font-family: ui-monospace, 'SF Mono', Menlo, monospace; font-size: 0.78rem; color: #555; line-height: 1.45; overflow-x: auto; white-space: pre-wrap; word-break: break-all; }
