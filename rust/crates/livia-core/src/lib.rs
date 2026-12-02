@@ -10,4 +10,5 @@
 pub mod clip;
 pub mod graph;
 pub mod metrics;
+pub mod pae;
 pub mod structure;

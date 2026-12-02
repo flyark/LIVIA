@@ -138,6 +138,14 @@ JS_TEMPLATE = r"""/* LIVIA WebAssembly Compute Engine (livia-wasm.js)
     return { ptr: ptr, byteLen: byteLen };
   };
 
+  const allocU8 = function (arr) {
+    const byteLen = arr.byteLength;
+    const ptr = exportsObj.wasm_alloc(byteLen);
+    const view = new Uint8Array(exportsObj.memory.buffer, ptr, byteLen);
+    view.set(arr);
+    return { ptr: ptr, byteLen: byteLen };
+  };
+
   const freeBuf = function (b) {
     if (b && b.ptr) exportsObj.wasm_free(b.ptr, b.byteLen);
   };
@@ -158,6 +166,34 @@ JS_TEMPLATE = r"""/* LIVIA WebAssembly Compute Engine (livia-wasm.js)
     const ptr = exportsObj.wasm_out_f32_ptr();
     const len = exportsObj.wasm_out_f32_len();
     return new Float32Array(exportsObj.memory.buffer, ptr, len).slice();
+  };
+
+  const readOutU8String = function () {
+    const ptr = exportsObj.wasm_out_u8_ptr();
+    const len = exportsObj.wasm_out_u8_len();
+    const bytes = new Uint8Array(exportsObj.memory.buffer, ptr, len);
+    if (typeof TextDecoder === 'function') {
+      return new TextDecoder().decode(bytes);
+    }
+    let out = '';
+    for (let i = 0; i < bytes.length; i++) out += String.fromCharCode(bytes[i]);
+    return out;
+  };
+
+  let _te = null;
+  const toUtf8Bytes = function (input) {
+    if (input instanceof Uint8Array) return input;
+    if (input instanceof ArrayBuffer) return new Uint8Array(input);
+    if (typeof input === 'string') {
+      if (typeof TextEncoder === 'function') {
+        if (!_te) _te = new TextEncoder();
+        return _te.encode(input);
+      }
+      const u8 = new Uint8Array(input.length);
+      for (let i = 0; i < input.length; i++) u8[i] = input.charCodeAt(i) & 0xff;
+      return u8;
+    }
+    return null;
   };
 
   const makePrng = function (seed) {
@@ -754,23 +790,170 @@ JS_TEMPLATE = r"""/* LIVIA WebAssembly Compute Engine (livia-wasm.js)
     }
   };
 
+  const parsePaeJsonBytes = function (input) {
+    if (!exportsObj || !exportsObj.wasm_parse_pae_json) return null;
+    const u8 = toUtf8Bytes(input);
+    if (!u8 || u8.byteLength === 0) return null;
+    const inBuf = allocU8(u8);
+    try {
+      const dim = exportsObj.wasm_parse_pae_json(inBuf.ptr, u8.byteLength >>> 0);
+      if (!dim) return null;
+      const flat = readOutF32();
+      const metaStr = readOutU8String();
+      const meta = JSON.parse(metaStr);
+      if (dim > 800 || u8.byteLength > 2000000) {
+        exportsObj.wasm_clear_outputs();
+      }
+      return {
+        dim: dim,
+        flat: flat,
+        chainNames: meta.chainNames || [],
+        chainSizes: meta.chainSizes || [],
+        tokenCount: meta.tokenCount || 0,
+        slimJson: meta.slimJson || '{}',
+      };
+    } finally {
+      freeBuf(inBuf);
+    }
+  };
+
+  const parseStructureAll = function (input, isPdb) {
+    if (!exportsObj || !exportsObj.wasm_parse_structure_all) return null;
+    const u8 = toUtf8Bytes(input);
+    if (!u8 || u8.byteLength === 0) return null;
+    const inBuf = allocU8(u8);
+    try {
+      const ok = exportsObj.wasm_parse_structure_all(
+        inBuf.ptr,
+        u8.byteLength >>> 0,
+        isPdb ? 1 : 0
+      );
+      if (!ok) return null;
+      const u32 = readOutU32();
+      const f64 = readOutF64();
+      const meta = JSON.parse(readOutU8String());
+      if (u8.byteLength > 500000) {
+        exportsObj.wasm_clear_outputs();
+      }
+      const nCb = u32[0] >>> 0;
+      const nCa = u32[1] >>> 0;
+      const nBf = u32[2] >>> 0;
+      const hasPtmOrCov = !!meta.hasPtmOrCov;
+      const internNames = meta.internNames || [];
+
+      const cbFlat = f64.slice(0, nCb * 4);
+      const caFlat = f64.slice(nCb * 4, nCb * 4 + nCa * 4);
+      const bfVals = f64.slice(nCb * 4 + nCa * 4, nCb * 4 + nCa * 4 + nBf);
+
+      let off = 4;
+      const cbChainIds = u32.subarray(off, off + nCb); off += nCb;
+      const cbResnums = u32.subarray(off, off + nCb); off += nCb;
+      const bfChainIds = u32.subarray(off, off + nBf); off += nBf;
+      const bfResnums = u32.subarray(off, off + nBf);
+
+      let _bfsMap = null;
+      let _coords = null;
+
+      const getBfsMap = function () {
+        if (_bfsMap) return _bfsMap;
+        const m = new Map();
+        for (let k = 0; k < nBf; k++) {
+          m.set(internNames[bfChainIds[k]] + ':' + (bfResnums[k] | 0), bfVals[k]);
+        }
+        _bfsMap = m;
+        return m;
+      };
+
+      const getCoords = function () {
+        if (_coords) return _coords;
+        const arr = new Array(nCb);
+        for (let k = 0; k < nCb; k++) {
+          const b = k * 4;
+          arr[k] = {
+            chain: internNames[cbChainIds[k]] || '',
+            resnum: cbResnums[k] | 0,
+            x: cbFlat[b],
+            y: cbFlat[b + 1],
+            z: cbFlat[b + 2],
+            hasP: cbFlat[b + 3] !== 0,
+          };
+        }
+        _coords = arr;
+        return arr;
+      };
+
+      const getAlignedPlddt = function (targetChainNames, targetSizes) {
+        const nc = targetChainNames.length;
+        let total = 0;
+        const chainOffsets = new Map();
+        for (let c = 0; c < nc; c++) {
+          chainOffsets.set(targetChainNames[c], { off: total, sz: targetSizes[c] });
+          total += targetSizes[c];
+        }
+        const out = new Float64Array(total).fill(NaN);
+        const internToSlot = new Array(internNames.length);
+        for (let i = 0; i < internNames.length; i++) {
+          internToSlot[i] = chainOffsets.get(internNames[i]) || null;
+        }
+        for (let k = 0; k < nBf; k++) {
+          const slot = internToSlot[bfChainIds[k]];
+          if (!slot) continue;
+          const r = bfResnums[k] | 0;
+          if (r >= 1 && r <= slot.sz) {
+            out[slot.off + r - 1] = bfVals[k];
+          }
+        }
+        return out;
+      };
+
+      return {
+        chainNames: meta.chainNames || [],
+        chainSizes: meta.chainSizes || [],
+        chainTypes: meta.chainTypes || [],
+        hasPtmOrCov: hasPtmOrCov,
+        cbFlat: cbFlat,
+        nCb: nCb,
+        caFlat: caFlat,
+        nCa: nCa,
+        nBf: nBf,
+        getAlignedPlddt: getAlignedPlddt,
+        getBfsMap: getBfsMap,
+        getCoords: getCoords,
+      };
+    } finally {
+      freeBuf(inBuf);
+    }
+  };
+
   const paeChainPairIptm = function (pae, starts, ends, nc) {
     if (!exportsObj) return null;
-    const dim = pae.length;
-    const flatPae = new Float64Array(dim * dim);
-    for (let i = 0; i < dim; i++) {
-      const row = pae[i];
-      const rlen = row ? Math.min(dim, row.length) : 0;
-      const base = i * dim;
-      for (let j = 0; j < rlen; j++) flatPae[base + j] = row[j];
+    const dim = pae._dim || pae.length;
+    const useF32 = !!(pae._flat instanceof Float32Array && exportsObj.wasm_pae_chain_pair_iptm_f32);
+    let pBuf;
+    if (useF32) {
+      pBuf = allocF32(pae._flat);
+    } else if (pae._flat instanceof Float64Array) {
+      pBuf = allocF64(pae._flat);
+    } else {
+      const flatPae = new Float64Array(dim * dim);
+      for (let i = 0; i < dim; i++) {
+        const row = pae[i];
+        const rlen = row ? Math.min(dim, row.length) : 0;
+        const base = i * dim;
+        for (let j = 0; j < rlen; j++) flatPae[base + j] = row[j];
+      }
+      pBuf = allocF64(flatPae);
     }
     const stU32 = Uint32Array.from(starts);
     const enU32 = Uint32Array.from(ends);
-    const pBuf = allocF64(flatPae);
     const sBuf = allocU32(stU32);
     const eBuf = allocU32(enU32);
     try {
-      exportsObj.wasm_pae_chain_pair_iptm(pBuf.ptr, dim >>> 0, sBuf.ptr, eBuf.ptr, nc >>> 0);
+      if (useF32) {
+        exportsObj.wasm_pae_chain_pair_iptm_f32(pBuf.ptr, dim >>> 0, sBuf.ptr, eBuf.ptr, nc >>> 0);
+      } else {
+        exportsObj.wasm_pae_chain_pair_iptm(pBuf.ptr, dim >>> 0, sBuf.ptr, eBuf.ptr, nc >>> 0);
+      }
       const f64 = readOutF64();
       const out = new Array(nc);
       for (let i = 0; i < nc; i++) {
@@ -808,7 +991,7 @@ JS_TEMPLATE = r"""/* LIVIA WebAssembly Compute Engine (livia-wasm.js)
   const computeModelPairs = function (opts) {
     if (!exportsObj) return null;
     const pae = opts.pae;
-    const dim = pae.length;
+    const dim = pae._dim || pae.length;
     const nTotal = opts.nTotal;
     const chainNames = opts.chainNames;
     const nc = chainNames.length;
@@ -817,32 +1000,48 @@ JS_TEMPLATE = r"""/* LIVIA WebAssembly Compute Engine (livia-wasm.js)
     const paeCutoff = opts.paeCutoff;
     const cbCutoff = opts.cbCutoff;
 
-    const flatPae = new Float64Array(dim * dim);
-    for (let i = 0; i < dim; i++) {
-      const row = pae[i];
-      const rlen = row ? Math.min(dim, row.length) : 0;
-      const base = i * dim;
-      for (let j = 0; j < rlen; j++) flatPae[base + j] = row[j];
+    const useF32 = !!(pae._flat instanceof Float32Array && exportsObj.wasm_compute_model_pairs_f32);
+    let pBuf;
+    if (useF32) {
+      pBuf = allocF32(pae._flat);
+    } else if (pae._flat instanceof Float64Array) {
+      pBuf = allocF64(pae._flat);
+    } else {
+      const flatPae = new Float64Array(dim * dim);
+      for (let i = 0; i < dim; i++) {
+        const row = pae[i];
+        const rlen = row ? Math.min(dim, row.length) : 0;
+        const base = i * dim;
+        for (let j = 0; j < rlen; j++) flatPae[base + j] = row[j];
+      }
+      pBuf = allocF64(flatPae);
     }
 
-    const cbFlat = packCoords(opts.coords);
-    const caFlat = packCoords(opts.caCoords);
+    const cbFlat = opts.cbFlat instanceof Float64Array ? opts.cbFlat : packCoords(opts.coords);
+    const caFlat = opts.caFlat instanceof Float64Array ? opts.caFlat : packCoords(opts.caCoords);
+    const nCb = (cbFlat.length / 4) >>> 0;
+    const nCa = (caFlat.length / 4) >>> 0;
 
     let totalChainRes = 0;
     for (let i = 0; i < nc; i++) totalChainRes += sizes[i];
-    const plddtFlat = new Float64Array(totalChainRes).fill(NaN);
-    if (opts.structText && opts.bfsAll && opts.bfsAll.size > 0) {
-      let cur = 0;
-      for (let c = 0; c < nc; c++) {
-        const cname = chainNames[c];
-        const sz = sizes[c];
-        for (let r = 1; r <= sz; r++) {
-          const v = opts.bfsAll.get(cname + ':' + r);
-          if (v != null && !isNaN(v)) {
-            plddtFlat[cur + r - 1] = v;
+    let plddtFlat;
+    if (opts.plddtFlat instanceof Float64Array && opts.plddtFlat.length === totalChainRes) {
+      plddtFlat = opts.plddtFlat;
+    } else {
+      plddtFlat = new Float64Array(totalChainRes).fill(NaN);
+      if (opts.structText && opts.bfsAll && opts.bfsAll.size > 0) {
+        let cur = 0;
+        for (let c = 0; c < nc; c++) {
+          const cname = chainNames[c];
+          const sz = sizes[c];
+          for (let r = 1; r <= sz; r++) {
+            const v = opts.bfsAll.get(cname + ':' + r);
+            if (v != null && !isNaN(v)) {
+              plddtFlat[cur + r - 1] = v;
+            }
           }
+          cur += sz;
         }
-        cur += sz;
       }
     }
 
@@ -859,7 +1058,6 @@ JS_TEMPLATE = r"""/* LIVIA WebAssembly Compute Engine (livia-wasm.js)
     const stU32 = Uint32Array.from(starts);
     const szU32 = Uint32Array.from(sizes);
 
-    const pBuf = allocF64(flatPae);
     const cbBuf = allocF64(cbFlat);
     const caBuf = allocF64(caFlat);
     const bfBuf = allocF64(plddtFlat);
@@ -868,14 +1066,15 @@ JS_TEMPLATE = r"""/* LIVIA WebAssembly Compute Engine (livia-wasm.js)
     const ipBuf = allocF64(pairIptmFlat);
 
     try {
-      const nPairs = exportsObj.wasm_compute_model_pairs(
+      const fn = useF32 ? exportsObj.wasm_compute_model_pairs_f32 : exportsObj.wasm_compute_model_pairs;
+      const nPairs = fn(
         pBuf.ptr,
         dim >>> 0,
         nTotal >>> 0,
         cbBuf.ptr,
-        (opts.coords ? opts.coords.length : 0) >>> 0,
+        nCb,
         caBuf.ptr,
-        (opts.caCoords ? opts.caCoords.length : 0) >>> 0,
+        nCa,
         bfBuf.ptr,
         totalChainRes >>> 0,
         sBuf.ptr,
@@ -892,13 +1091,17 @@ JS_TEMPLATE = r"""/* LIVIA WebAssembly Compute Engine (livia-wasm.js)
         exportsObj.wasm_out_f32_len()
       );
       const mapCells = nTotal * nTotal;
+      const lisFlat = f32View.slice(0, mapCells);
+      const clisFlat = f32View.slice(mapCells, mapCells * 2);
       const lisMap = new Array(nTotal);
       const clisMap = new Array(nTotal);
       for (let r = 0; r < nTotal; r++) {
         const rOff = r * nTotal;
-        lisMap[r] = f32View.slice(rOff, rOff + nTotal);
-        clisMap[r] = f32View.slice(mapCells + rOff, mapCells + rOff + nTotal);
+        lisMap[r] = lisFlat.subarray(rOff, rOff + nTotal);
+        clisMap[r] = clisFlat.subarray(rOff, rOff + nTotal);
       }
+      lisMap._flat = lisFlat;
+      clisMap._flat = clisFlat;
 
       const f64 = readOutF64();
       const u32 = readOutU32();
@@ -976,7 +1179,7 @@ JS_TEMPLATE = r"""/* LIVIA WebAssembly Compute Engine (livia-wasm.js)
   };
 
   root.LiviaWasm = {
-    version: '1.0.0',
+    version: '1.1.0',
     ready: ready,
     isReady: isReady,
     leidenNetwork: leidenNetwork,
@@ -986,6 +1189,8 @@ JS_TEMPLATE = r"""/* LIVIA WebAssembly Compute Engine (livia-wasm.js)
     clipCosineDistUpper: clipCosineDistUpper,
     clipFromFingerprints: clipFromFingerprints,
     clipFromDistMatrix: clipFromDistMatrix,
+    parsePaeJsonBytes: parsePaeJsonBytes,
+    parseStructureAll: parseStructureAll,
     paeChainPairIptm: paeChainPairIptm,
     computeModelPairs: computeModelPairs,
   };

@@ -5,6 +5,7 @@
 //! alignment faults on any browser engine (V8, JavaScriptCore, SpiderMonkey).
 
 use std::cell::UnsafeCell;
+use std::collections::HashMap;
 
 use livia_core::clip::{
     average_linkage_upgma, cosine_dist_from_csr, fcluster, find_optimal_k, leaf_order,
@@ -13,13 +14,15 @@ use livia_core::clip::{
 use livia_core::graph::{
     layout_drl, layout_fr, layout_kk, leiden_atlas, leiden_network, steiner_add_opts,
 };
-use livia_core::metrics::{calc_pae_chain_pair_iptm, compute_directed_pairs_kernel};
-use livia_core::structure::ResidueCoord;
+use livia_core::metrics::{calc_pae_chain_pair_iptm, compute_directed_pairs_kernel, PaeScalar};
+use livia_core::pae::parse_pae_json_bytes;
+use livia_core::structure::{parse_structure_all, ResidueCoord};
 
 struct ScratchBuffers {
     out_f64: Vec<f64>,
     out_f32: Vec<f32>,
     out_u32: Vec<u32>,
+    out_u8: Vec<u8>,
 }
 
 struct SyncScratch(UnsafeCell<ScratchBuffers>);
@@ -31,6 +34,7 @@ static SCRATCH: SyncScratch = SyncScratch(UnsafeCell::new(ScratchBuffers {
     out_f64: Vec::new(),
     out_f32: Vec::new(),
     out_u32: Vec::new(),
+    out_u8: Vec::new(),
 }));
 
 #[inline]
@@ -67,6 +71,17 @@ pub extern "C" fn wasm_clear_outputs() {
     s.out_f64 = Vec::new();
     s.out_f32 = Vec::new();
     s.out_u32 = Vec::new();
+    s.out_u8 = Vec::new();
+}
+
+#[no_mangle]
+pub extern "C" fn wasm_out_u8_ptr() -> *const u8 {
+    scratch_mut().out_u8.as_ptr()
+}
+
+#[no_mangle]
+pub extern "C" fn wasm_out_u8_len() -> usize {
+    scratch_mut().out_u8.len()
 }
 
 #[no_mangle]
@@ -329,10 +344,210 @@ pub extern "C" fn wasm_clip_from_dist(
     optimal_k as u32
 }
 
+fn push_json_str(out: &mut Vec<u8>, s: &str) {
+    out.push(b'"');
+    for b in s.bytes() {
+        match b {
+            b'"' => out.extend_from_slice(b"\\\""),
+            b'\\' => out.extend_from_slice(b"\\\\"),
+            b'\n' => out.extend_from_slice(b"\\n"),
+            b'\r' => out.extend_from_slice(b"\\r"),
+            b'\t' => out.extend_from_slice(b"\\t"),
+            0..=0x1F => {
+                let esc = format!("\\u{:04x}", b);
+                out.extend_from_slice(esc.as_bytes());
+            }
+            _ => out.push(b),
+        }
+    }
+    out.push(b'"');
+}
+
+fn push_json_str_array(out: &mut Vec<u8>, items: &[String]) {
+    out.push(b'[');
+    for (i, item) in items.iter().enumerate() {
+        if i > 0 {
+            out.push(b',');
+        }
+        push_json_str(out, item);
+    }
+    out.push(b']');
+}
+
+/// Zero-DOM streaming byte-level PAE JSON parser.
+/// Writes flat `dim * dim` `f32` PAE values into `out_f32` and compact UTF-8 metadata JSON into `out_u8`.
+/// Returns `dim` (> 0 on success, `0` if no square PAE matrix was found).
+#[no_mangle]
+pub extern "C" fn wasm_parse_pae_json(bytes_ptr: *const u8, bytes_len: u32) -> u32 {
+    let raw = unsafe { slice_or_empty(bytes_ptr, bytes_len as usize) };
+    let Some(parsed) = parse_pae_json_bytes(raw) else {
+        return 0;
+    };
+    let dim = parsed.dim;
+    let s = scratch_mut();
+    s.out_f32 = parsed.pae;
+
+    let mut meta = Vec::<u8>::with_capacity(parsed.slim_json.len() + 256);
+    meta.extend_from_slice(b"{\"dim\":");
+    meta.extend_from_slice(dim.to_string().as_bytes());
+    meta.extend_from_slice(b",\"tokenCount\":");
+    meta.extend_from_slice(parsed.token_count.to_string().as_bytes());
+    meta.extend_from_slice(b",\"chainNames\":");
+    push_json_str_array(&mut meta, &parsed.chain_names);
+    meta.extend_from_slice(b",\"chainSizes\":[");
+    for (i, &sz) in parsed.chain_sizes.iter().enumerate() {
+        if i > 0 {
+            meta.push(b',');
+        }
+        meta.extend_from_slice(sz.to_string().as_bytes());
+    }
+    meta.extend_from_slice(b"],\"slimJson\":");
+    push_json_str(&mut meta, &parsed.slim_json);
+    meta.push(b'}');
+    s.out_u8 = meta;
+
+    dim as u32
+}
+
+/// Single-pass PDB/mmCIF parser extracting `cb_coords`, `ca_coords`, `chain_info`, and `bfactors`.
+///
+/// Outputs:
+/// - `out_f64`: `[cb_flat (n_cb * 4), ca_flat (n_ca * 4), bf_vals (n_bf)]`
+/// - `out_u32`: `[n_cb, n_ca, n_bf, has_ptm_or_cov, cb_chain_idx[n_cb], cb_resnum[n_cb], bf_chain_idx[n_bf], bf_resnum[n_bf]]`
+/// - `out_u8`: UTF-8 JSON `{"chainNames":[...],"chainSizes":[...],"chainTypes":[...],"internNames":[...],"hasPtmOrCov":bool}`
+/// Returns `1` on success, `0` on invalid UTF-8.
+#[no_mangle]
+pub extern "C" fn wasm_parse_structure_all(
+    bytes_ptr: *const u8,
+    bytes_len: u32,
+    is_pdb: u32,
+) -> u32 {
+    let raw = unsafe { slice_or_empty(bytes_ptr, bytes_len as usize) };
+    let Ok(text) = core::str::from_utf8(raw) else {
+        return 0;
+    };
+    let parsed = parse_structure_all(text, is_pdb != 0, false);
+
+    let mut intern_names: Vec<String> = Vec::new();
+    let mut intern_map: HashMap<String, u32> = HashMap::new();
+    let mut intern = |name: &str| -> u32 {
+        if let Some(&id) = intern_map.get(name) {
+            id
+        } else {
+            let id = intern_names.len() as u32;
+            let owned = name.to_string();
+            intern_names.push(owned.clone());
+            intern_map.insert(owned, id);
+            id
+        }
+    };
+    for cname in &parsed.chain_info.names {
+        intern(cname);
+    }
+
+    let n_cb = parsed.cb_coords.len();
+    let n_ca = parsed.ca_coords.len();
+    let n_bf = parsed.bfactors.len();
+
+    let s = scratch_mut();
+    s.out_f64.clear();
+    s.out_f64.reserve(n_cb * 4 + n_ca * 4 + n_bf);
+    s.out_u32.clear();
+    s.out_u32.reserve(4 + n_cb * 2 + n_bf * 2);
+
+    s.out_u32.push(n_cb as u32);
+    s.out_u32.push(n_ca as u32);
+    s.out_u32.push(n_bf as u32);
+    s.out_u32.push(if parsed.has_ptm_or_cov { 1 } else { 0 });
+
+    let mut cb_ch_ids: Vec<u32> = Vec::with_capacity(n_cb);
+    let mut cb_resnums: Vec<u32> = Vec::with_capacity(n_cb);
+    for c in &parsed.cb_coords {
+        s.out_f64.push(c.x);
+        s.out_f64.push(c.y);
+        s.out_f64.push(c.z);
+        s.out_f64.push(if c.has_p { 1.0 } else { 0.0 });
+        cb_ch_ids.push(intern(&c.chain));
+        cb_resnums.push(c.resnum as u32);
+    }
+    for c in &parsed.ca_coords {
+        s.out_f64.push(c.x);
+        s.out_f64.push(c.y);
+        s.out_f64.push(c.z);
+        s.out_f64.push(if c.has_p { 1.0 } else { 0.0 });
+    }
+
+    let mut bf_ch_ids: Vec<u32> = Vec::with_capacity(n_bf);
+    let mut bf_resnums: Vec<u32> = Vec::with_capacity(n_bf);
+    for (k, v) in &parsed.bfactors {
+        if let Some((ch, rn_s)) = k.split_once(':') {
+            if let Ok(rn) = rn_s.parse::<i32>() {
+                bf_ch_ids.push(intern(ch));
+                bf_resnums.push(rn as u32);
+                s.out_f64.push(*v);
+            }
+        }
+    }
+    let actual_bf = bf_ch_ids.len();
+    s.out_u32[2] = actual_bf as u32;
+    s.out_u32.extend_from_slice(&cb_ch_ids);
+    s.out_u32.extend_from_slice(&cb_resnums);
+    s.out_u32.extend_from_slice(&bf_ch_ids);
+    s.out_u32.extend_from_slice(&bf_resnums);
+
+    let mut meta = Vec::<u8>::with_capacity(512);
+    meta.extend_from_slice(b"{\"chainNames\":");
+    push_json_str_array(&mut meta, &parsed.chain_info.names);
+    meta.extend_from_slice(b",\"chainSizes\":[");
+    for (i, &sz) in parsed.chain_info.sizes.iter().enumerate() {
+        if i > 0 {
+            meta.push(b',');
+        }
+        meta.extend_from_slice(sz.to_string().as_bytes());
+    }
+    meta.extend_from_slice(b"],\"chainTypes\":");
+    push_json_str_array(&mut meta, &parsed.chain_info.types);
+    meta.extend_from_slice(b",\"internNames\":");
+    push_json_str_array(&mut meta, &intern_names);
+    meta.extend_from_slice(b",\"hasPtmOrCov\":");
+    meta.extend_from_slice(if parsed.has_ptm_or_cov { b"true" } else { b"false" });
+    meta.push(b'}');
+    s.out_u8 = meta;
+
+    1
+}
+
 /// PAE-derived per-chain-pair ipTM fallback (`nc * nc` f64s written to `out_f64`).
 #[no_mangle]
 pub extern "C" fn wasm_pae_chain_pair_iptm(
     pae_ptr: *const f64,
+    pae_dim: u32,
+    starts_ptr: *const u32,
+    ends_ptr: *const u32,
+    nc: u32,
+) -> u32 {
+    let dim = pae_dim as usize;
+    let pae_f64 = unsafe { slice_or_empty(pae_ptr, dim * dim) };
+    let pae_f32: Vec<f32> = pae_f64.iter().map(|&v| v as f32).collect();
+    let st_u32 = unsafe { slice_or_empty(starts_ptr, nc as usize) };
+    let en_u32 = unsafe { slice_or_empty(ends_ptr, nc as usize) };
+    let starts: Vec<usize> = st_u32.iter().map(|&x| x as usize).collect();
+    let ends: Vec<usize> = en_u32.iter().map(|&x| x as usize).collect();
+
+    let mat = calc_pae_chain_pair_iptm(&pae_f32, dim, &starts, &ends);
+    let s = scratch_mut();
+    s.out_f64.clear();
+    s.out_f64.reserve((nc as usize) * (nc as usize));
+    for row in mat {
+        s.out_f64.extend_from_slice(&row);
+    }
+    nc
+}
+
+/// Zero-copy `f32` PAE chain-pair ipTM fallback (`nc * nc` f64s written to `out_f64`).
+#[no_mangle]
+pub extern "C" fn wasm_pae_chain_pair_iptm_f32(
+    pae_ptr: *const f32,
     pae_dim: u32,
     starts_ptr: *const u32,
     ends_ptr: *const u32,
@@ -371,16 +586,8 @@ fn unpack_coords(flat: &[f64]) -> Vec<ResidueCoord> {
     out
 }
 
-/// Compute all directed `(i, j)` pair metrics + `lis_map` + `clis_map` for `universal.html`.
-///
-/// Outputs:
-/// - `out_f32`: `[lis_map (n_total * n_total), clis_map (n_total * n_total)]`
-/// - `out_f64`: `30 * n_pairs` numbers per directed pair `(i, j)`
-/// - `out_u32`: `8 * n_pairs` `(offset, len)` descriptors followed by 1-based residue index arrays
-/// Returns `n_pairs`.
-#[no_mangle]
-pub extern "C" fn wasm_compute_model_pairs(
-    pae_ptr: *const f64,
+fn compute_model_pairs_impl<P: PaeScalar>(
+    pae: &[P],
     pae_dim: u32,
     n_total: u32,
     cb_ptr: *const f64,
@@ -400,7 +607,6 @@ pub extern "C" fn wasm_compute_model_pairs(
     let nt = n_total as usize;
     let nc_usize = nc as usize;
 
-    let pae = unsafe { slice_or_empty(pae_ptr, dim * dim) };
     let cb_flat = unsafe { slice_or_empty(cb_ptr, (n_cb as usize) * 4) };
     let ca_flat = unsafe { slice_or_empty(ca_ptr, (n_ca as usize) * 4) };
     let plddt_flat = unsafe { slice_or_empty(plddt_ptr, n_plddt as usize) };
@@ -515,4 +721,59 @@ pub extern "C" fn wasm_compute_model_pairs(
     }
 
     n_pairs as u32
+}
+
+/// Compute all directed `(i, j)` pair metrics + `lis_map` + `clis_map` (`f64` PAE legacy ABI).
+#[no_mangle]
+pub extern "C" fn wasm_compute_model_pairs(
+    pae_ptr: *const f64,
+    pae_dim: u32,
+    n_total: u32,
+    cb_ptr: *const f64,
+    n_cb: u32,
+    ca_ptr: *const f64,
+    n_ca: u32,
+    plddt_ptr: *const f64,
+    n_plddt: u32,
+    starts_ptr: *const u32,
+    sizes_ptr: *const u32,
+    nc: u32,
+    pair_iptm_ptr: *const f64,
+    pae_cutoff: f64,
+    cb_cutoff: f64,
+) -> u32 {
+    let dim = pae_dim as usize;
+    let pae_f64 = unsafe { slice_or_empty(pae_ptr, dim * dim) };
+    let pae_f32: Vec<f32> = pae_f64.iter().map(|&v| v as f32).collect();
+    compute_model_pairs_impl(
+        &pae_f32, pae_dim, n_total, cb_ptr, n_cb, ca_ptr, n_ca, plddt_ptr, n_plddt, starts_ptr,
+        sizes_ptr, nc, pair_iptm_ptr, pae_cutoff, cb_cutoff,
+    )
+}
+
+/// Compute all directed `(i, j)` pair metrics + `lis_map` + `clis_map` directly from flat `f32` PAE.
+#[no_mangle]
+pub extern "C" fn wasm_compute_model_pairs_f32(
+    pae_ptr: *const f32,
+    pae_dim: u32,
+    n_total: u32,
+    cb_ptr: *const f64,
+    n_cb: u32,
+    ca_ptr: *const f64,
+    n_ca: u32,
+    plddt_ptr: *const f64,
+    n_plddt: u32,
+    starts_ptr: *const u32,
+    sizes_ptr: *const u32,
+    nc: u32,
+    pair_iptm_ptr: *const f64,
+    pae_cutoff: f64,
+    cb_cutoff: f64,
+) -> u32 {
+    let dim = pae_dim as usize;
+    let pae = unsafe { slice_or_empty(pae_ptr, dim * dim) };
+    compute_model_pairs_impl(
+        pae, pae_dim, n_total, cb_ptr, n_cb, ca_ptr, n_ca, plddt_ptr, n_plddt, starts_ptr,
+        sizes_ptr, nc, pair_iptm_ptr, pae_cutoff, cb_cutoff,
+    )
 }

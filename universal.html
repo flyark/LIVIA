@@ -304,7 +304,7 @@
 <script src="js/livia-maps.js?v=20261117b"></script>
 <script src="js/clip-resolver.js?v=20261116a"></script>
 <script src="js/remotezip.js?v=20260918" defer></script>
-<script src="js/livia-wasm.js?v=20261115a"></script>
+<script src="js/livia-wasm.js?v=20261201a"></script>
 </head>
 <body>
 
@@ -1520,6 +1520,7 @@ function _getZipPaeWorker() {
     try {
         const src = `
 let fflateLoaded = false;
+let wasmAttempted = false;
 function ensureFflate() {
     if (fflateLoaded && self.fflate) return true;
     try {
@@ -1528,6 +1529,15 @@ function ensureFflate() {
     } catch (e) { fflateLoaded = false; }
     return fflateLoaded;
 }
+function ensureWasm(wasmUrl) {
+    if (self.LiviaWasm && self.LiviaWasm.isReady()) return true;
+    if (wasmAttempted || !wasmUrl) return !!(self.LiviaWasm && self.LiviaWasm.isReady());
+    wasmAttempted = true;
+    try {
+        importScripts(wasmUrl);
+    } catch (_e) {}
+    return !!(self.LiviaWasm && self.LiviaWasm.isReady());
+}
 function extractPaeFromJsonObj(json) {
     if (!json || typeof json !== 'object') return null;
     const toFlat = (mat) => {
@@ -1535,7 +1545,7 @@ function extractPaeFromJsonObj(json) {
         if (Array.isArray(mat[0])) {
             const dim = mat.length;
             if (mat[0].length !== dim) return null;
-            const flat = new Float64Array(dim * dim);
+            const flat = new Float32Array(dim * dim);
             for (let i = 0; i < dim; i++) {
                 const row = mat[i];
                 const base = i * dim;
@@ -1545,7 +1555,7 @@ function extractPaeFromJsonObj(json) {
         }
         const n = Math.round(Math.sqrt(mat.length));
         if (n > 0 && n * n === mat.length) {
-            const flat = new Float64Array(mat.length);
+            const flat = new Float32Array(mat.length);
             for (let k = 0; k < mat.length; k++) flat[k] = mat[k];
             return { dim: n, flat };
         }
@@ -1555,7 +1565,7 @@ function extractPaeFromJsonObj(json) {
         if (json[0] && json[0].predicted_aligned_error) return toFlat(json[0].predicted_aligned_error);
         return null;
     }
-    const cands = [json.pae, json.predicted_aligned_error, json.pae_matrix, json.predicted_aligned_error_matrix, json.pde, json.token_pair_pae];
+    const cands = [json.pae, json.predicted_aligned_error, json.pae_matrix, json.predicted_aligned_error_matrix, json.token_pair_pae, json.pde];
     for (let i = 0; i < cands.length; i++) {
         if (cands[i]) {
             const got = toFlat(cands[i]);
@@ -1593,6 +1603,7 @@ self.onmessage = function(ev) {
     const m = ev.data;
     const td = new TextDecoder();
     const texts = {}, bins = {}, pngs = {}, paes = {}, xfer = [];
+    const hasWasm = ensureWasm(m.wasmUrl);
     const handleEntry = (path, u8) => {
         const fname = path.split('/').pop();
         if (!fname) return;
@@ -1604,16 +1615,34 @@ self.onmessage = function(ev) {
             return;
         }
         if (low.endsWith('.json')) {
-            const s = td.decode(u8);
             if (u8.byteLength > 160000) {
+                if (hasWasm && self.LiviaWasm && self.LiviaWasm.parsePaeJsonBytes) {
+                    try {
+                        const wr = self.LiviaWasm.parsePaeJsonBytes(u8);
+                        if (wr && wr.dim > 0 && wr.flat) {
+                            texts[path] = wr.slimJson || '{}';
+                            paes[path] = {
+                                dim: wr.dim,
+                                flat: wr.flat,
+                                chainNames: wr.chainNames || [],
+                                chainSizes: wr.chainSizes || [],
+                                tokenCount: wr.tokenCount || 0,
+                                tokenChainIds: null,
+                            };
+                            xfer.push(wr.flat.buffer);
+                            return;
+                        }
+                    } catch (_we) {}
+                }
                 try {
+                    const s = td.decode(u8);
                     const r = slimJsonString(s);
                     texts[path] = r.text;
                     if (r.pae) { paes[path] = r.pae; xfer.push(r.pae.flat.buffer); }
                     return;
                 } catch (_e) {}
             }
-            texts[path] = s;
+            texts[path] = td.decode(u8);
         } else if (low.endsWith('.cif') || low.endsWith('.pdb') || low.endsWith('.csv') || low.endsWith('.txt')) {
             texts[path] = td.decode(u8);
         } else if (low.endsWith('.npz') || low.endsWith('.npy')) {
@@ -1633,11 +1662,12 @@ self.onmessage = function(ev) {
             for (const path of Object.keys(out)) {
                 if (path.endsWith('/') || path.startsWith('__MACOSX') || path.includes('/__MACOSX/') || path.includes('/msas/') || path.includes('/templates/')) continue;
                 handleEntry(path, out[path]);
+                delete out[path];
             }
         } else if (m.cmd === 'json') {
             handleEntry(m.path, new Uint8Array(m.buf));
         }
-        self.postMessage({ id: m.id, ok: true, texts, bins, pngs, paes }, xfer);
+        self.postMessage({ id: m.id, ok: true, texts, bins, pngs, paes, usedWasmPae: hasWasm }, xfer);
     } catch (err) {
         self.postMessage({ id: m.id, ok: false, error: err && err.message ? err.message : String(err) });
     }
@@ -1667,9 +1697,12 @@ function _runWorkerTask(payload, xfer) {
     const w = _getZipPaeWorker();
     if (!w) return Promise.reject(new Error('no worker'));
     const id = ++_zipWorkerSeq;
+    const wasmUrl = (typeof location !== 'undefined' && /^https?:$/i.test(location.protocol))
+        ? new URL('js/livia-wasm.js?v=20261201a', location.href).href
+        : null;
     return new Promise((resolve, reject) => {
         _zipWorkerJobs.set(id, { resolve, reject });
-        w.postMessage(Object.assign({ id }, payload), xfer || []);
+        w.postMessage(Object.assign({ id, wasmUrl }, payload), xfer || []);
     });
 }
 function _applyWorkerResult(res) {
@@ -1680,30 +1713,53 @@ function _applyWorkerResult(res) {
 }
 
 async function loadFilesIntoState(files, isFolder, folderName) {
+    const _tLoadStart = performance.now();
     if (!uniState.loadedImages) uniState.loadedImages = {};
     // Check if all files are zips
     const zipFiles = files.filter(f => f.name.endsWith('.zip'));
     const nonZipFiles = files.filter(f => !f.name.endsWith('.zip') && !f.name.endsWith('.md'));
     if (zipFiles.length > 0 && nonZipFiles.length === 0) {
         setStatus(`Reading ${zipFiles.length} zip file(s)...`, 'loading');
+        let _zipUsedWorker = false, _zipUsedWasmPae = false;
         for (const zipFile of zipFiles) {
-            const rawBuf = await zipFile.arrayBuffer();
             let usedWorker = false;
             if (!_zipWorkerFailed) {
                 try {
-                    const wBuf = rawBuf.slice(0);
+                    const wBuf = await zipFile.arrayBuffer();
                     const res = await _runWorkerTask({ cmd: 'zip', buf: wBuf }, [wBuf]);
                     _applyWorkerResult(res);
                     usedWorker = true;
+                    _zipUsedWorker = true;
+                    if (res && res.usedWasmPae) _zipUsedWasmPae = true;
                 } catch (_we) { usedWorker = false; }
             }
             if (usedWorker) continue;
+            const rawBuf = await zipFile.arrayBuffer();
             const zip = await JSZip.loadAsync(rawBuf);
             for (const [path, entry] of Object.entries(zip.files)) {
                 if (entry.dir || path.startsWith('__MACOSX') || path.includes('/__MACOSX/')) continue;
                 const fname = path.split('/').pop();
                 if (!fname) continue;
-                if (fname.endsWith('.cif') || fname.endsWith('.pdb') || fname.endsWith('.json') || fname.endsWith('.csv') || fname.endsWith('.txt')) {
+                if (fname.endsWith('.json')) {
+                    if (window.LiviaWasm && window.LiviaWasm.isReady() && window.LiviaWasm.parsePaeJsonBytes && entry._data && (entry._data.uncompressedSize || 0) > 160000) {
+                        const u8 = await entry.async('uint8array');
+                        const wr = window.LiviaWasm.parsePaeJsonBytes(u8);
+                        if (wr && wr.dim > 0 && wr.flat) {
+                            uniState.loadedFiles[path] = wr.slimJson || '{}';
+                            _preparsedPAE.set(path, {
+                                dim: wr.dim, flat: wr.flat,
+                                chainNames: wr.chainNames || [],
+                                chainSizes: wr.chainSizes || [],
+                                tokenCount: wr.tokenCount || 0,
+                                tokenChainIds: null,
+                            });
+                            continue;
+                        }
+                        uniState.loadedFiles[path] = new TextDecoder().decode(u8);
+                    } else {
+                        uniState.loadedFiles[path] = await entry.async('string');
+                    }
+                } else if (fname.endsWith('.cif') || fname.endsWith('.pdb') || fname.endsWith('.csv') || fname.endsWith('.txt')) {
                     uniState.loadedFiles[path] = await entry.async('string');
                 } else if (fname.endsWith('.npz') || fname.endsWith('.npy')) {
                     uniState.loadedFiles[path] = await entry.async('arraybuffer');
@@ -1728,6 +1784,11 @@ async function loadFilesIntoState(files, isFolder, folderName) {
                 }
             }
         }
+        window.__liviaLastZipTiming = {
+            msZipAndPae: Math.round((performance.now() - _tLoadStart) * 10) / 10,
+            usedWorker: _zipUsedWorker,
+            usedWasmPae: _zipUsedWasmPae,
+        };
         dropZone.classList.add('has-file');
         if (!document.getElementById('file-name').textContent.includes('/'))
             document.getElementById('file-name').textContent = zipFiles.length === 1 ? zipFiles[0].name : `${zipFiles.length} zip files`;
@@ -3058,6 +3119,8 @@ async function extractPAE(paeSource, platform) {
     if (prep && prep.flat && prep.dim > 0) {
         const rows = new Array(prep.dim);
         for (let i = 0; i < prep.dim; i++) rows[i] = prep.flat.subarray(i * prep.dim, (i + 1) * prep.dim);
+        rows._flat = prep.flat;
+        rows._dim = prep.dim;
         return rows;
     }
     const content = uniState.loadedFiles[paeSource];
@@ -3114,8 +3177,28 @@ async function extractPAE(paeSource, platform) {
         return null;
     }
 
-    // JSON file
+    // JSON file — try zero-DOM WASM streaming byte parser first on large JSONs
     if (typeof content !== 'string') return null;
+    if (content.length > 160000 && window.LiviaWasm && window.LiviaWasm.isReady() && window.LiviaWasm.parsePaeJsonBytes) {
+        try {
+            const wr = window.LiviaWasm.parsePaeJsonBytes(content);
+            if (wr && wr.dim > 0 && wr.flat) {
+                _preparsedPAE.set(paeSource, {
+                    dim: wr.dim,
+                    flat: wr.flat,
+                    chainNames: wr.chainNames || [],
+                    chainSizes: wr.chainSizes || [],
+                    tokenCount: wr.tokenCount || 0,
+                    tokenChainIds: null,
+                });
+                const rows = new Array(wr.dim);
+                for (let i = 0; i < wr.dim; i++) rows[i] = wr.flat.subarray(i * wr.dim, (i + 1) * wr.dim);
+                rows._flat = wr.flat;
+                rows._dim = wr.dim;
+                return rows;
+            }
+        } catch (_we) {}
+    }
     try {
         const json = JSON.parse(content);
         _paeJson.set(paeSource, json);
@@ -4094,6 +4177,11 @@ async function processFiles() {
         const paeCutoff = parseFloat(document.getElementById('pae-cutoff').value) || 12;
         const cbCutoff = parseFloat(document.getElementById('cb-cutoff').value) || 8;
 
+        if (window.LiviaWasm) await window.LiviaWasm.ready();
+        const useWasm = !!(window.LiviaWasm && window.LiviaWasm.isReady());
+        const _tProcStart = performance.now();
+        let _msPae = 0, _msStruct = 0, _msCompute = 0, _usedWasmStruct = false, _usedWasmPae = false;
+
         let globalConfidenceScores = {};
 
         for (let mi = 0; mi < modelIndices.length; mi++) {
@@ -4114,10 +4202,13 @@ async function processFiles() {
             uniState.structureFormat = model.format;
 
             // Extract PAE
+            const _tPae0 = performance.now();
             const pae = await extractPAE(model.paeSource, uniState.platform);
+            _msPae += performance.now() - _tPae0;
             if (!pae) {
                 throw new Error(`Could not extract PAE matrix from ${model.paeSource || 'any file'}. PAE data is required for LIS/cLIS/iLIS calculation.`);
             }
+            if (pae._flat instanceof Float32Array) _usedWasmPae = true;
 
             // Extract confidence scores
             const scores = extractConfidenceScores(model.confidencePath, uniState.platform);
@@ -4132,14 +4223,39 @@ async function processFiles() {
             if (scores.ipTMNote === 'iptm_plus_ptm') uniState.ipTMIsRankingScore = true;
             if (mi === 0) globalConfidenceScores = scores;
 
-            // Parse chain info from structure
-            const chainInfo = getChainsFromStructure(structText, model.format);
+            // Single-pass Rust/WASM structure parse (replaces 4-5 separate JS scans of CIF/PDB)
+            const _tStr0 = performance.now();
+            const parsedStruct = (useWasm && window.LiviaWasm.parseStructureAll)
+                ? window.LiviaWasm.parseStructureAll(structText, model.format === 'pdb')
+                : null;
+            let chainInfo;
+            if (parsedStruct) {
+                _usedWasmStruct = true;
+                if (parsedStruct.hasPtmOrCov) {
+                    chainInfo = getChainsFromStructure(structText, model.format);
+                } else {
+                    chainInfo = {
+                        names: parsedStruct.chainNames,
+                        sizes: parsedStruct.chainSizes,
+                        types: parsedStruct.chainTypes,
+                        ptm: {},
+                        covalentLinks: {},
+                    };
+                }
+            } else {
+                chainInfo = getChainsFromStructure(structText, model.format);
+            }
 
-            // For AF3, we can get chain IDs from full_data JSON
+            // For AF3, we can get chain IDs from full_data JSON (zero-alloc chainNames/chainSizes from WASM PAE parser)
             let chainIds = null;
+            let prepChainNames = null, prepChainSizes = null, prepTokenCount = 0;
             if (uniState.platform === 'alphafold3' && model.paeSource) {
                 const prep = _preparsedPAE.get(model.paeSource);
-                if (prep && prep.tokenChainIds) {
+                if (prep && prep.chainNames && prep.chainNames.length > 0) {
+                    prepChainNames = prep.chainNames;
+                    prepChainSizes = prep.chainSizes;
+                    prepTokenCount = prep.tokenCount || prep.chainSizes.reduce((a, b) => a + b, 0);
+                } else if (prep && prep.tokenChainIds) {
                     chainIds = prep.tokenChainIds;
                 } else {
                     try {
@@ -4152,7 +4268,14 @@ async function processFiles() {
 
             // Build chain boundaries
             let chainNames, sizes, nTotal, types;
-            if (chainIds) {
+            if (prepChainNames) {
+                chainNames = prepChainNames;
+                sizes = prepChainSizes;
+                nTotal = prepTokenCount;
+                const structTypes = {};
+                if (chainInfo.types) chainInfo.names.forEach((n, i) => { structTypes[n] = chainInfo.types[i]; });
+                types = chainNames.map((n, i) => structTypes[n] || (sizes[i] === 1 ? 'ion' : 'protein'));
+            } else if (chainIds) {
                 const chainMap = new Map();
                 for (const c of chainIds) chainMap.set(c, (chainMap.get(c) || 0) + 1);
                 chainNames = [...chainMap.keys()];
@@ -4170,7 +4293,7 @@ async function processFiles() {
             }
 
             // Ensure PAE size matches
-            const paeSize = pae.length;
+            const paeSize = pae._dim || pae.length;
             if (paeSize !== nTotal) {
                 // Try to reconcile - use PAE size as authoritative
                 if (Math.abs(paeSize - nTotal) > 5) {
@@ -4184,14 +4307,24 @@ async function processFiles() {
             for (const s of sizes) { acc += s; cumSum.push(acc); }
             const starts = [0, ...cumSum.slice(0, -1)];
 
-            if (window.LiviaWasm) await window.LiviaWasm.ready();
-            const useWasm = !!(window.LiviaWasm && window.LiviaWasm.isReady());
-
             // Coordinates and per-residue B-factors (pLDDT)
-            const coords = parseStructureCoords(structText, model.format);
-            const caCoords = parseStructureCaCoords(structText, model.format);
-            const bfsAll = structText ? parseBfactorsPerResidue(structText, model.format) : new Map();
+            let coords = null, caCoords = null, bfsAll = null, plddtFlat = null;
+            if (parsedStruct) {
+                plddtFlat = parsedStruct.getAlignedPlddt(chainNames, sizes);
+                // Warm B-factor cache for the default active model so 3D pLDDT coloring is instant
+                if (mi === 0 && typeof _BF_CACHE !== 'undefined') {
+                    let by = _BF_CACHE.get(structText);
+                    if (!by) { if (_BF_CACHE.size >= _BF_CACHE_MAX) _BF_CACHE.delete(_BF_CACHE.keys().next().value); by = {}; _BF_CACHE.set(structText, by); }
+                    by[model.format] = parsedStruct.getBfsMap();
+                }
+            } else {
+                coords = parseStructureCoords(structText, model.format);
+                caCoords = parseStructureCaCoords(structText, model.format);
+                bfsAll = structText ? parseBfactorsPerResidue(structText, model.format) : new Map();
+            }
+            _msStruct += performance.now() - _tStr0;
 
+            const _tCmp0 = performance.now();
             // ipTM: per-chain-pair matrix (AF3) or global value (ColabFold/Boltz/etc)
             let iptmMatrix = scores.chainPairIptm || null;
             const globalIptm = scores.ipTM || 0;
@@ -4213,7 +4346,11 @@ async function processFiles() {
             const nc = chainNames.length;
 
             if (useWasm) {
-                const wRes = window.LiviaWasm.computeModelPairs({
+                const wRes = window.LiviaWasm.computeModelPairs(parsedStruct ? {
+                    pae, nTotal, chainNames, starts, sizes,
+                    cbFlat: parsedStruct.cbFlat, caFlat: parsedStruct.caFlat, plddtFlat,
+                    structText, iptmMatrix, globalIptm, paeCutoff, cbCutoff,
+                } : {
                     pae, nTotal, chainNames, starts, sizes,
                     coords, caCoords, structText, bfsAll,
                     iptmMatrix, globalIptm, paeCutoff, cbCutoff,
@@ -4248,6 +4385,9 @@ async function processFiles() {
             }
 
             if (!lisMap.length) {
+                if (!coords) coords = parsedStruct ? parsedStruct.getCoords() : parseStructureCoords(structText, model.format);
+                if (!caCoords) caCoords = parseStructureCaCoords(structText, model.format);
+                if (!bfsAll) bfsAll = parsedStruct ? parsedStruct.getBfsMap() : (structText ? parseBfactorsPerResidue(structText, model.format) : new Map());
                 // Pure-JavaScript fallback when WebAssembly is unavailable or blocked.
                 const transformed = new Float32Array(nTotal * nTotal);
                 const within = new Uint8Array(nTotal * nTotal);
@@ -4474,18 +4614,32 @@ async function processFiles() {
             if (!uniState.ptmResidues) uniState.ptmResidues = chainInfo.ptm || {};   // modified/PTM residues → shown as sticks in 3D
             if (!uniState.covalentLinks) uniState.covalentLinks = chainInfo.covalentLinks || {};   // _struct_conn glycan/ligand -> polymer attachments
 
+            _msCompute += performance.now() - _tCmp0;
+
             // Build flat per-residue pLDDT array (0-100 scale, NaN if absent) for PAE pLDDT track & tooltips
             const plddtArr = new Float32Array(nTotal);
             plddtArr.fill(NaN);
             let plddtMax = 0, plddtCnt = 0;
-            for (let k = 0; k < chainNames.length; k++) {
-                const cn = chainNames[k], s0 = starts[k], L = sizes[k];
-                for (let r = 1; r <= L; r++) {
-                    const bf = bfsAll.get(`${cn}:${r}`);
-                    if (bf != null && !isNaN(bf)) {
-                        plddtArr[s0 + r - 1] = bf;
+            if (plddtFlat) {
+                const lim = Math.min(nTotal, plddtFlat.length);
+                for (let k = 0; k < lim; k++) {
+                    const bf = plddtFlat[k];
+                    if (!isNaN(bf)) {
+                        plddtArr[k] = bf;
                         if (bf > plddtMax) plddtMax = bf;
                         plddtCnt++;
+                    }
+                }
+            } else if (bfsAll) {
+                for (let k = 0; k < chainNames.length; k++) {
+                    const cn = chainNames[k], s0 = starts[k], L = sizes[k];
+                    for (let r = 1; r <= L; r++) {
+                        const bf = bfsAll.get(`${cn}:${r}`);
+                        if (bf != null && !isNaN(bf)) {
+                            plddtArr[s0 + r - 1] = bf;
+                            if (bf > plddtMax) plddtMax = bf;
+                            plddtCnt++;
+                        }
                     }
                 }
             }
@@ -4501,6 +4655,18 @@ async function processFiles() {
                 structFormat: model.format,
             });
         }
+        window.__liviaLastProcessTiming = {
+            models: modelIndices.length,
+            nTotal: uniState.nTotal,
+            nChains: uniState.chainNames ? uniState.chainNames.length : 0,
+            msPae: Math.round(_msPae * 10) / 10,
+            msStruct: Math.round(_msStruct * 10) / 10,
+            msCompute: Math.round(_msCompute * 10) / 10,
+            msTotal: Math.round((performance.now() - _tProcStart) * 10) / 10,
+            usedWasmPae: _usedWasmPae,
+            usedWasmStruct: _usedWasmStruct,
+            wasmVersion: window.LiviaWasm ? window.LiviaWasm.version : 'none',
+        };
 
         setStatus('Computing results...', 'loading');
         await sleep(10);
@@ -7932,7 +8098,34 @@ function _clisColorFn() {
         return base(0.26 + 0.74 * t, 0, 1);
     };
 }
-function _paintClisDots(data, plotW, plotH, nR, nC, getVal, dotPx, colorFn, exportScale) {
+const _IS_LE_RGBA = new Uint8Array(new Uint32Array([1]).buffer)[0] === 1;
+function _buildColorLut32(colorFn, vmin, vmax) {
+    const lut = new Uint32Array(1024);
+    const span = vmax - vmin;
+    for (let k = 0; k < 1024; k++) {
+        const v = vmin + (k / 1023) * span;
+        const c = colorFn(v, vmin, vmax);
+        const r = c[0] & 255, g = c[1] & 255, b = c[2] & 255;
+        lut[k] = _IS_LE_RGBA
+            ? ((255 << 24) | (b << 16) | (g << 8) | r) >>> 0
+            : ((r << 24) | (g << 16) | (b << 8) | 255) >>> 0;
+    }
+    return lut;
+}
+function _getClisSparseNz(map2d, n) {
+    if (!map2d || !map2d._flat || map2d._flat.length !== n * n) return null;
+    if (map2d._nz && map2d._nz.n === n) return map2d._nz;
+    const flat = map2d._flat;
+    const len = flat.length;
+    const idxList = [], valList = [];
+    for (let k = 0; k < len; k++) {
+        const v = flat[k];
+        if (v > 0) { idxList.push(k); valList.push(v); }
+    }
+    map2d._nz = { idx: Uint32Array.from(idxList), val: Float32Array.from(valList), n };
+    return map2d._nz;
+}
+function _paintClisDots(data, plotW, plotH, nR, nC, getVal, dotPx, colorFn, exportScale, map2d) {
     // Pure crisp white background
     data.fill(255);
     if (!nR || !nC || !plotW || !plotH) return;
@@ -7945,47 +8138,63 @@ function _paintClisDots(data, plotW, plotH, nR, nC, getVal, dotPx, colorFn, expo
     const useDisc = (effDot >= 2.5 * HIRES * (exportScale || 1)) && (radX > sx * 0.65 || radY > sy * 0.65);
     const invRx2 = 1 / Math.max(0.25, radX * radX);
     const invRy2 = 1 / Math.max(0.25, radY * radY);
-    for (let ri = 0; ri < nR; ri++) {
+    const stampDot = (ri, ci, v) => {
         const cy = (ri + 0.5) * sy;
         let y0 = Math.max(0, Math.ceil(cy - radY - 0.5));
         let y1 = Math.min(plotH - 1, Math.floor(cy + radY - 0.5));
         if (y1 < y0) { y0 = y1 = Math.min(plotH - 1, Math.max(0, Math.floor(cy))); }
-        for (let ci = 0; ci < nC; ci++) {
-            const v = getVal(ri, ci);
-            if (!v || v <= 0) continue;
-            const cx = (ci + 0.5) * sx;
-            let x0 = Math.max(0, Math.ceil(cx - radX - 0.5));
-            let x1 = Math.min(plotW - 1, Math.floor(cx + radX - 0.5));
-            if (x1 < x0) { x0 = x1 = Math.min(plotW - 1, Math.max(0, Math.floor(cx))); }
-            if (!useDisc) {
-                for (let py = y0; py <= y1; py++) {
-                    const rowOff = py * plotW;
-                    for (let px = x0; px <= x1; px++) {
-                        if (v > maxBuf[rowOff + px]) maxBuf[rowOff + px] = v;
-                    }
+        const cx = (ci + 0.5) * sx;
+        let x0 = Math.max(0, Math.ceil(cx - radX - 0.5));
+        let x1 = Math.min(plotW - 1, Math.floor(cx + radX - 0.5));
+        if (x1 < x0) { x0 = x1 = Math.min(plotW - 1, Math.max(0, Math.floor(cx))); }
+        if (!useDisc) {
+            for (let py = y0; py <= y1; py++) {
+                const rowOff = py * plotW;
+                for (let px = x0; px <= x1; px++) {
+                    if (v > maxBuf[rowOff + px]) maxBuf[rowOff + px] = v;
                 }
-            } else {
-                for (let py = y0; py <= y1; py++) {
-                    const dy = (py + 0.5) - cy;
-                    const dyTerm = dy * dy * invRy2;
-                    if (dyTerm > 1.15) continue;
-                    const rowOff = py * plotW;
-                    for (let px = x0; px <= x1; px++) {
-                        const dx = (px + 0.5) - cx;
-                        if (dx * dx * invRx2 + dyTerm <= 1.15) {
-                            if (v > maxBuf[rowOff + px]) maxBuf[rowOff + px] = v;
-                        }
+            }
+        } else {
+            for (let py = y0; py <= y1; py++) {
+                const dy = (py + 0.5) - cy;
+                const dyTerm = dy * dy * invRy2;
+                if (dyTerm > 1.15) continue;
+                const rowOff = py * plotW;
+                for (let px = x0; px <= x1; px++) {
+                    const dx = (px + 0.5) - cx;
+                    if (dx * dx * invRx2 + dyTerm <= 1.15) {
+                        if (v > maxBuf[rowOff + px]) maxBuf[rowOff + px] = v;
                     }
                 }
             }
         }
+    };
+    const nz = (nR === nC && map2d) ? _getClisSparseNz(map2d, nR) : null;
+    if (nz) {
+        const nzIdx = nz.idx, nzVal = nz.val;
+        for (let p = 0, len = nzIdx.length; p < len; p++) {
+            const k = nzIdx[p];
+            const ri = (k / nC) | 0;
+            const ci = k - ri * nC;
+            stampDot(ri, ci, nzVal[p]);
+        }
+    } else {
+        for (let ri = 0; ri < nR; ri++) {
+            for (let ci = 0; ci < nC; ci++) {
+                const v = getVal(ri, ci);
+                if (!v || v <= 0) continue;
+                stampDot(ri, ci, v);
+            }
+        }
     }
+    const lut = _buildColorLut32(colorFn, 0, 1);
+    const u32 = new Uint32Array(data.buffer, data.byteOffset, plotW * plotH);
     for (let idx = 0, len = maxBuf.length; idx < len; idx++) {
         const v = maxBuf[idx];
         if (v > 0) {
-            const [r, g, b] = colorFn(v, 0, 1);
-            const k = idx * 4;
-            data[k] = r; data[k + 1] = g; data[k + 2] = b; data[k + 3] = 255;
+            let b = (v * 1023 + 0.5) | 0;
+            if (b < 0) b = 0; else if (b > 1023) b = 1023;
+            u32[idx] = lut[b];
         }
     }
 }
@@ -10669,19 +10878,26 @@ function drawMapCanvas(canvas, map2d, n, chainSizes, chainNames, colorFn, vmin, 
         _paintClisDots(
             data, plotPx, plotPx, n, n,
             (i, j) => { const row = map2d[i]; return row ? row[j] : 0; },
-            opts.clisDotPx || uniState.clisDotPx || 3, colorFn, expScale
+            opts.clisDotPx || uniState.clisDotPx || 3, colorFn, expScale, map2d
         );
     } else {
+        const lut = _buildColorLut32(colorFn, vmin, vmax);
+        const invSpan = vmax > vmin ? (1023 / (vmax - vmin)) : 0;
+        const colIdx = new Int32Array(plotPx);
+        for (let px = 0; px < plotPx; px++) {
+            colIdx[px] = Math.min(n - 1, Math.floor(px / scale));
+        }
+        const u32 = new Uint32Array(data.buffer, data.byteOffset, plotPx * plotPx);
         for (let py = 0; py < plotPx; py++) {
             const i = Math.min(n - 1, Math.floor(py / scale));
             const row = map2d[i];
             if (!row) continue;
+            const rowOff = py * plotPx;
             for (let px = 0; px < plotPx; px++) {
-                const j = Math.min(n - 1, Math.floor(px / scale));
-                const val = row[j] !== undefined ? row[j] : 0;
-                const [r, g, b] = colorFn(val, vmin, vmax);
-                const idx = (py * plotPx + px) * 4;
-                data[idx] = r; data[idx + 1] = g; data[idx + 2] = b; data[idx + 3] = 255;
+                const val = row[colIdx[px]];
+                let b = (val !== undefined && val === val) ? ((val - vmin) * invSpan + 0.5) | 0 : 0;
+                if (b < 0) b = 0; else if (b > 1023) b = 1023;
+                u32[rowOff + px] = lut[b];
             }
         }
     }
