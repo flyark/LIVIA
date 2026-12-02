@@ -14,6 +14,7 @@ use std::time::Instant;
 
 use flate2::read::GzDecoder;
 use livia_core::metrics::{analyze_single_model, format_csv_row, ConfidenceInputs, CSV_HEADER};
+use livia_core::pae::parse_pae_json_bytes;
 use rayon::prelude::*;
 use regex::Regex;
 use serde_json::Value;
@@ -22,6 +23,12 @@ use serde_json::Value;
 enum VirtualSource {
     Disk(PathBuf),
     Bytes(Arc<Vec<u8>>),
+    /// Lazy parallel ZIP entry: central directory scanned once, inflated on-demand across Rayon workers.
+    ZipEntry {
+        archive: Arc<Vec<u8>>,
+        index: usize,
+        uncomp_size: usize,
+    },
 }
 
 struct VirtualFs {
@@ -36,6 +43,17 @@ impl VirtualFs {
         let raw = match src {
             VirtualSource::Disk(p) => fs::read(p).ok()?,
             VirtualSource::Bytes(b) => (**b).clone(),
+            VirtualSource::ZipEntry {
+                archive,
+                index,
+                uncomp_size,
+            } => {
+                let mut z = zip::ZipArchive::new(Cursor::new(archive.as_slice())).ok()?;
+                let mut f = z.by_index(*index).ok()?;
+                let mut buf = Vec::with_capacity(*uncomp_size);
+                f.read_to_end(&mut buf).ok()?;
+                buf
+            }
         };
         let lower = vpath.to_ascii_lowercase();
         if lower.ends_with(".gz") && !lower.ends_with(".tar.gz") {
@@ -50,6 +68,21 @@ impl VirtualFs {
         } else {
             Some(raw)
         }
+    }
+
+    /// Borrow uncompressed in-memory bytes zero-copy when possible, otherwise read/inflate on demand.
+    fn with_bytes<R>(&self, vpath: &str, f: impl FnOnce(&[u8]) -> R) -> Option<R> {
+        let src = self.entries.get(vpath)?;
+        let lower = vpath.to_ascii_lowercase();
+        let needs_decomp = (lower.ends_with(".gz") && !lower.ends_with(".tar.gz"))
+            || (lower.ends_with(".xz") && !lower.ends_with(".tar.xz"));
+        if !needs_decomp {
+            if let VirtualSource::Bytes(b) = src {
+                return Some(f(b.as_slice()));
+            }
+        }
+        let owned = self.read_bytes(vpath)?;
+        Some(f(&owned))
     }
 
     fn read_text(&self, vpath: &str) -> Option<String> {
@@ -81,38 +114,56 @@ fn scan_directory_recursive(root: &Path, cur: &Path, filenames: &mut Vec<String>
     }
 }
 
-fn ingest_zip_bytes(
+fn is_ignored_archive_entry(path: &str) -> bool {
+    path.starts_with("__MACOSX")
+        || path.contains("/__MACOSX/")
+        || path.contains("/msas/")
+        || path.contains("/templates/")
+        || path.ends_with(".png")
+        || path.ends_with(".PNG")
+}
+
+fn ingest_zip_arc(
     prefix: &str,
-    data: &[u8],
+    archive_arc: Arc<Vec<u8>>,
     filenames: &mut Vec<String>,
     entries: &mut HashMap<String, VirtualSource>,
     depth: usize,
 ) -> Result<(), String> {
-    let mut archive = zip::ZipArchive::new(Cursor::new(data)).map_err(|e| e.to_string())?;
+    let mut archive =
+        zip::ZipArchive::new(Cursor::new(archive_arc.as_slice())).map_err(|e| e.to_string())?;
     for i in 0..archive.len() {
         let mut file = archive.by_index(i).map_err(|e| e.to_string())?;
         if file.is_dir() {
             continue;
         }
         let raw_name = file.name().trim_start_matches('/').to_string();
-        if raw_name.is_empty() {
+        if raw_name.is_empty() || is_ignored_archive_entry(&raw_name) {
             continue;
         }
-        let mut buf = Vec::with_capacity(file.size() as usize);
-        file.read_to_end(&mut buf).map_err(|e| e.to_string())?;
         let full_vpath = if prefix.is_empty() {
             raw_name.clone()
         } else {
             format!("{prefix}/{raw_name}")
         };
         let lower = raw_name.to_ascii_lowercase();
-        // Expand nested `.zip` archives (not `.npz`!).
+        // Expand nested `.zip` archives eagerly (not `.npz`!); keep regular entries lazy for parallel Rayon inflate.
         if depth < 3 && lower.ends_with(".zip") {
+            let mut buf = Vec::with_capacity(file.size() as usize);
+            file.read_to_end(&mut buf).map_err(|e| e.to_string())?;
             let sub_prefix = full_vpath.trim_end_matches(".zip").trim_end_matches(".ZIP");
-            let _ = ingest_zip_bytes(sub_prefix, &buf, filenames, entries, depth + 1);
+            let _ = ingest_zip_arc(sub_prefix, Arc::new(buf), filenames, entries, depth + 1);
         } else {
+            let uncomp_size = file.size().min(512 * 1024 * 1024) as usize;
             filenames.push(full_vpath.clone());
-            entries.insert(full_vpath, VirtualSource::Bytes(Arc::new(buf)));
+            entries.insert(
+                full_vpath,
+                VirtualSource::ZipEntry {
+                    archive: Arc::clone(&archive_arc),
+                    index: i,
+                    uncomp_size,
+                },
+            );
         }
     }
     Ok(())
@@ -137,14 +188,14 @@ fn ingest_tar_reader<R: Read>(
             .trim_start_matches("./")
             .trim_start_matches('/')
             .to_string();
-        if path_str.is_empty() {
+        if path_str.is_empty() || is_ignored_archive_entry(&path_str) {
             continue;
         }
         let mut buf = Vec::new();
         entry.read_to_end(&mut buf).map_err(|e| e.to_string())?;
         if path_str.to_ascii_lowercase().ends_with(".zip") {
             let sub_prefix = path_str.trim_end_matches(".zip").trim_end_matches(".ZIP");
-            let _ = ingest_zip_bytes(sub_prefix, &buf, filenames, entries, 1);
+            let _ = ingest_zip_arc(sub_prefix, Arc::new(buf), filenames, entries, 1);
         } else {
             filenames.push(path_str.clone());
             entries.insert(path_str, VirtualSource::Bytes(Arc::new(buf)));
@@ -169,7 +220,7 @@ fn scan_files(path: &Path) -> Result<VirtualFs, String> {
 
     if name_lower.ends_with(".zip") {
         let bytes = fs::read(path).map_err(|e| e.to_string())?;
-        ingest_zip_bytes("", &bytes, &mut filenames, &mut entries, 0)?;
+        ingest_zip_arc("", Arc::new(bytes), &mut filenames, &mut entries, 0)?;
     } else if name_lower.ends_with(".tar.gz") || name_lower.ends_with(".tgz") {
         let f = File::open(path).map_err(|e| e.to_string())?;
         ingest_tar_reader(GzDecoder::new(BufReader::new(f)), &mut filenames, &mut entries)?;
@@ -1316,52 +1367,103 @@ fn json_val_to_square_pae(v: &Value) -> Option<(Vec<f32>, usize)> {
     }
 }
 
+struct FastPaeBundle {
+    pae: Vec<f32>,
+    dim: usize,
+    slim_json: Option<String>,
+    token_chain_ids: Option<Vec<String>>,
+}
+
 fn extract_pae(pae_source: &str, pae_key: Option<&str>, vfs: &VirtualFs) -> Option<(Vec<f32>, usize)> {
+    extract_pae_fast(pae_source, pae_key, vfs).map(|b| (b.pae, b.dim))
+}
+
+fn extract_pae_fast(pae_source: &str, pae_key: Option<&str>, vfs: &VirtualFs) -> Option<FastPaeBundle> {
     let base = posix_basename(pae_source).to_ascii_lowercase();
     if base.ends_with(".npy") {
-        let bytes = vfs.read_bytes(pae_source)?;
-        return parse_npy_matrix(&bytes);
+        return vfs.with_bytes(pae_source, parse_npy_matrix).flatten().map(|(pae, dim)| {
+            FastPaeBundle { pae, dim, slim_json: None, token_chain_ids: None }
+        });
     }
     if base.ends_with(".npz") {
-        let bytes = vfs.read_bytes(pae_source)?;
-        return parse_npz_matrix(&bytes);
+        return vfs.with_bytes(pae_source, parse_npz_matrix).flatten().map(|(pae, dim)| {
+            FastPaeBundle { pae, dim, slim_json: None, token_chain_ids: None }
+        });
     }
-    let txt = vfs.read_text(pae_source)?;
-    let data: Value = serde_json::from_str(&txt).ok()?;
 
-    if let Some(k) = pae_key {
-        if let Some(v) = data.get(k) {
-            if let Some(res) = json_val_to_square_pae(v) {
-                return Some(res);
-            }
+    // Fast path: zero-DOM streaming byte PAE parser (1 pass instead of 3 serde_json DOM parses!).
+    if pae_key.is_none() {
+        if let Some(Some(parsed)) = vfs.with_bytes(pae_source, parse_pae_json_bytes) {
+            let token_chain_ids = if !parsed.chain_names.is_empty() && parsed.token_count > 0 {
+                let mut tci = Vec::with_capacity(parsed.token_count);
+                for (name, &cnt) in parsed.chain_names.iter().zip(parsed.chain_sizes.iter()) {
+                    for _ in 0..cnt {
+                        tci.push(name.clone());
+                    }
+                }
+                Some(tci)
+            } else {
+                None
+            };
+            return Some(FastPaeBundle {
+                pae: parsed.pae,
+                dim: parsed.dim,
+                slim_json: Some(parsed.slim_json),
+                token_chain_ids,
+            });
         }
     }
 
-    if let Some(arr) = data.as_array() {
-        if let Some(first) = arr.first() {
-            if let Some(v) = first.get("predicted_aligned_error") {
-                if let Some(res) = json_val_to_square_pae(v) {
-                    return Some(res);
+    // Fallback for custom manifest `pae_key` or unusual JSON schemas
+    let txt = vfs.read_text(pae_source)?;
+    let data: Value = serde_json::from_str(&txt).ok()?;
+    let mut found: Option<(Vec<f32>, usize)> = None;
+
+    if let Some(k) = pae_key {
+        if let Some(v) = data.get(k) {
+            found = json_val_to_square_pae(v);
+        }
+    }
+    if found.is_none() {
+        if let Some(arr) = data.as_array() {
+            if let Some(first) = arr.first() {
+                if let Some(v) = first.get("predicted_aligned_error") {
+                    found = json_val_to_square_pae(v);
                 }
             }
         }
     }
-
-    for key in [
-        "pae",
-        "predicted_aligned_error",
-        "pae_matrix",
-        "predicted_aligned_error_matrix",
-        "pde",
-        "token_pair_pae",
-    ] {
-        if let Some(v) = data.get(key) {
-            if let Some(res) = json_val_to_square_pae(v) {
-                return Some(res);
+    if found.is_none() {
+        for key in [
+            "pae",
+            "predicted_aligned_error",
+            "pae_matrix",
+            "predicted_aligned_error_matrix",
+            "token_pair_pae",
+            "pde",
+        ] {
+            if let Some(v) = data.get(key) {
+                if let Some(res) = json_val_to_square_pae(v) {
+                    found = Some(res);
+                    break;
+                }
             }
         }
     }
-    None
+    let (pae, dim) = found?;
+    let token_chain_ids = data.get("token_chain_ids").and_then(|v| v.as_array()).and_then(|arr| {
+        let mut out = Vec::with_capacity(arr.len());
+        for item in arr {
+            out.push(item.as_str()?.to_string());
+        }
+        (!out.is_empty()).then_some(out)
+    });
+    Some(FastPaeBundle {
+        pae,
+        dim,
+        slim_json: None,
+        token_chain_ids,
+    })
 }
 
 fn unwrap_scalar(v: &Value) -> Option<f64> {
@@ -1399,12 +1501,9 @@ fn parse_matrix_2d(v: &Value) -> Option<Vec<Vec<Option<f64>>>> {
     Some(mat)
 }
 
-fn extract_confidence_scores(scores_path: &str, vfs: &VirtualFs) -> ConfidenceInputs {
+fn extract_confidence_scores_from_str(txt: &str) -> ConfidenceInputs {
     let mut out = ConfidenceInputs::default();
-    let Some(txt) = vfs.read_text(scores_path) else {
-        return out;
-    };
-    let Ok(data) = serde_json::from_str::<Value>(&txt) else {
+    let Ok(data) = serde_json::from_str::<Value>(txt) else {
         return out;
     };
     let Some(obj) = data.as_object() else {
@@ -1540,6 +1639,13 @@ fn extract_confidence_scores(scores_path: &str, vfs: &VirtualFs) -> ConfidenceIn
     out
 }
 
+fn extract_confidence_scores(scores_path: &str, vfs: &VirtualFs) -> ConfidenceInputs {
+    let Some(txt) = vfs.read_text(scores_path) else {
+        return ConfidenceInputs::default();
+    };
+    extract_confidence_scores_from_str(&txt)
+}
+
 fn extract_alphapulldown_scalars(
     struct_path: &str,
     model_label: &str,
@@ -1582,24 +1688,6 @@ fn extract_alphapulldown_scalars(
     (iptm, ptm)
 }
 
-fn extract_token_chain_ids(pae_path: &str, vfs: &VirtualFs) -> Option<Vec<String>> {
-    if !pae_path.to_ascii_lowercase().ends_with(".json") {
-        return None;
-    }
-    let txt = vfs.read_text(pae_path)?;
-    let v: Value = serde_json::from_str(&txt).ok()?;
-    let arr = v.get("token_chain_ids")?.as_array()?;
-    let mut out = Vec::with_capacity(arr.len());
-    for item in arr {
-        if let Some(s) = item.as_str() {
-            out.push(s.to_string());
-        } else {
-            return None;
-        }
-    }
-    (!out.is_empty()).then_some(out)
-}
-
 fn process_one_model(
     spec: &ModelSpec,
     detected: &str,
@@ -1614,17 +1702,27 @@ fn process_one_model(
         .pae_path
         .as_deref()
         .ok_or_else(|| "missing PAE path".to_string())?;
-    let (pae, pae_dim) = extract_pae(pae_path, spec.pae_key.as_deref(), vfs)
+    let pae_bundle = extract_pae_fast(pae_path, spec.pae_key.as_deref(), vfs)
         .ok_or_else(|| format!("PAE not found or unreadable: {pae_path}"))?;
 
-    let mut scores = spec
-        .scores_path
-        .as_deref()
-        .map(|sp| extract_confidence_scores(sp, vfs))
-        .unwrap_or_default();
+    let mut scores = match spec.scores_path.as_deref() {
+        Some(sp) if sp == pae_path => {
+            if let Some(ref slim) = pae_bundle.slim_json {
+                extract_confidence_scores_from_str(slim)
+            } else {
+                extract_confidence_scores(sp, vfs)
+            }
+        }
+        Some(sp) => extract_confidence_scores(sp, vfs),
+        None => ConfidenceInputs::default(),
+    };
 
     if spec.scores_path.as_deref() != Some(pae_path) {
-        let fallback = extract_confidence_scores(pae_path, vfs);
+        let fallback = if let Some(ref slim) = pae_bundle.slim_json {
+            extract_confidence_scores_from_str(slim)
+        } else {
+            extract_confidence_scores(pae_path, vfs)
+        };
         if scores.ptm.is_none() {
             scores.ptm = fallback.ptm;
         }
@@ -1654,7 +1752,7 @@ fn process_one_model(
     }
 
     let token_chain_ids = if matches!(detected, "alphafold3" | "openfold3") {
-        extract_token_chain_ids(pae_path, vfs)
+        pae_bundle.token_chain_ids
     } else {
         None
     };
@@ -1662,8 +1760,8 @@ fn process_one_model(
     let pairs = analyze_single_model(
         &struct_text,
         spec.is_pdb,
-        &pae,
-        pae_dim,
+        &pae_bundle.pae,
+        pae_bundle.dim,
         token_chain_ids.as_deref(),
         &scores,
         pae_cutoff,
