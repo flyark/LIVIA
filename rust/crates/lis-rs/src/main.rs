@@ -19,20 +19,55 @@ use rayon::prelude::*;
 use regex::Regex;
 use serde_json::Value;
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum CompressionKind {
+    None,
+    Gz,
+    Xz,
+}
+
 #[derive(Clone)]
 enum VirtualSource {
-    Disk(PathBuf),
-    Bytes(Arc<Vec<u8>>),
+    Disk(PathBuf, CompressionKind),
+    Bytes(Arc<Vec<u8>>, CompressionKind),
     /// Lazy parallel ZIP entry: central directory scanned once, inflated on-demand across Rayon workers.
     ZipEntry {
         archive: Arc<Vec<u8>>,
         index: usize,
         uncomp_size: usize,
+        comp: CompressionKind,
     },
 }
 
+fn strip_compression_ext(vpath: &str) -> (String, CompressionKind) {
+    let lower = vpath.to_ascii_lowercase();
+    if lower.ends_with(".gz") && !lower.ends_with(".tar.gz") {
+        (vpath[..vpath.len() - 3].to_string(), CompressionKind::Gz)
+    } else if lower.ends_with(".xz") && !lower.ends_with(".tar.xz") {
+        (vpath[..vpath.len() - 3].to_string(), CompressionKind::Xz)
+    } else {
+        (vpath.to_string(), CompressionKind::None)
+    }
+}
+
+fn register_virtual_entry(
+    raw_vpath: String,
+    src_from_kind: impl FnOnce(CompressionKind) -> VirtualSource,
+    filenames: &mut Vec<String>,
+    entries: &mut HashMap<String, VirtualSource>,
+) {
+    let (vpath, kind) = strip_compression_ext(&raw_vpath);
+    if !entries.contains_key(&vpath) {
+        filenames.push(vpath.clone());
+        entries.insert(vpath, src_from_kind(kind));
+    } else if kind == CompressionKind::None {
+        // Prefer uncompressed file over .gz/.xz when both exist
+        entries.insert(vpath, src_from_kind(kind));
+    }
+}
+
 struct VirtualFs {
-    /// Ordered relative POSIX paths (`a/b/c.cif`).
+    /// Ordered relative POSIX paths (`a/b/c.cif`), with `.gz`/`.xz` stripped (matching python/lis.py).
     filenames: Vec<String>,
     entries: HashMap<String, VirtualSource>,
 }
@@ -40,46 +75,43 @@ struct VirtualFs {
 impl VirtualFs {
     fn read_bytes(&self, vpath: &str) -> Option<Vec<u8>> {
         let src = self.entries.get(vpath)?;
-        let raw = match src {
-            VirtualSource::Disk(p) => fs::read(p).ok()?,
-            VirtualSource::Bytes(b) => (**b).clone(),
+        let (raw, kind) = match src {
+            VirtualSource::Disk(p, k) => (fs::read(p).ok()?, *k),
+            VirtualSource::Bytes(b, k) => ((**b).clone(), *k),
             VirtualSource::ZipEntry {
                 archive,
                 index,
                 uncomp_size,
+                comp,
             } => {
                 let mut z = zip::ZipArchive::new(Cursor::new(archive.as_slice())).ok()?;
                 let mut f = z.by_index(*index).ok()?;
                 let mut buf = Vec::with_capacity(*uncomp_size);
                 f.read_to_end(&mut buf).ok()?;
-                buf
+                (buf, *comp)
             }
         };
-        let lower = vpath.to_ascii_lowercase();
-        if lower.ends_with(".gz") && !lower.ends_with(".tar.gz") {
-            let mut dec = GzDecoder::new(Cursor::new(raw));
-            let mut out = Vec::new();
-            dec.read_to_end(&mut out).ok()?;
-            Some(out)
-        } else if lower.ends_with(".xz") && !lower.ends_with(".tar.xz") {
-            let mut out = Vec::new();
-            lzma_rs::xz_decompress(&mut Cursor::new(raw), &mut out).ok()?;
-            Some(out)
-        } else {
-            Some(raw)
+        match kind {
+            CompressionKind::Gz => {
+                let mut dec = GzDecoder::new(Cursor::new(raw));
+                let mut out = Vec::new();
+                dec.read_to_end(&mut out).ok()?;
+                Some(out)
+            }
+            CompressionKind::Xz => {
+                let mut out = Vec::new();
+                lzma_rs::xz_decompress(&mut Cursor::new(raw), &mut out).ok()?;
+                Some(out)
+            }
+            CompressionKind::None => Some(raw),
         }
     }
 
     /// Borrow uncompressed in-memory bytes zero-copy when possible, otherwise read/inflate on demand.
     fn with_bytes<R>(&self, vpath: &str, f: impl FnOnce(&[u8]) -> R) -> Option<R> {
         let src = self.entries.get(vpath)?;
-        let lower = vpath.to_ascii_lowercase();
-        let needs_decomp = (lower.ends_with(".gz") && !lower.ends_with(".tar.gz"))
-            || (lower.ends_with(".xz") && !lower.ends_with(".tar.xz"));
-        if !needs_decomp {
-            if let VirtualSource::Bytes(b) = src {
-                return Some(f(b.as_slice()));
-            }
+        if let VirtualSource::Bytes(b, CompressionKind::None) = src {
+            return Some(f(b.as_slice()));
         }
         let owned = self.read_bytes(vpath)?;
         Some(f(&owned))
@@ -102,13 +134,17 @@ fn scan_directory_recursive(root: &Path, cur: &Path, filenames: &mut Vec<String>
             scan_directory_recursive(root, &p, filenames, entries);
         } else if ft.is_file() {
             if let Ok(rel) = p.strip_prefix(root) {
-                let vpath = rel
+                let raw_vpath = rel
                     .components()
                     .map(|c| c.as_os_str().to_string_lossy().into_owned())
                     .collect::<Vec<_>>()
                     .join("/");
-                filenames.push(vpath.clone());
-                entries.insert(vpath, VirtualSource::Disk(p));
+                register_virtual_entry(
+                    raw_vpath,
+                    |k| VirtualSource::Disk(p, k),
+                    filenames,
+                    entries,
+                );
             }
         }
     }
@@ -155,14 +191,17 @@ fn ingest_zip_arc(
             let _ = ingest_zip_arc(sub_prefix, Arc::new(buf), filenames, entries, depth + 1);
         } else {
             let uncomp_size = file.size().min(512 * 1024 * 1024) as usize;
-            filenames.push(full_vpath.clone());
-            entries.insert(
+            let arc_clone = Arc::clone(&archive_arc);
+            register_virtual_entry(
                 full_vpath,
-                VirtualSource::ZipEntry {
-                    archive: Arc::clone(&archive_arc),
+                |comp| VirtualSource::ZipEntry {
+                    archive: arc_clone,
                     index: i,
                     uncomp_size,
+                    comp,
                 },
+                filenames,
+                entries,
             );
         }
     }
@@ -197,8 +236,12 @@ fn ingest_tar_reader<R: Read>(
             let sub_prefix = path_str.trim_end_matches(".zip").trim_end_matches(".ZIP");
             let _ = ingest_zip_arc(sub_prefix, Arc::new(buf), filenames, entries, 1);
         } else {
-            filenames.push(path_str.clone());
-            entries.insert(path_str, VirtualSource::Bytes(Arc::new(buf)));
+            register_virtual_entry(
+                path_str,
+                |k| VirtualSource::Bytes(Arc::new(buf), k),
+                filenames,
+                entries,
+            );
         }
     }
     Ok(())
@@ -405,7 +448,7 @@ fn find_models(raw_filenames: &[String], platform: &str, vfs: &VirtualFs) -> Vec
         basenames_map.insert(posix_basename(f).to_string(), f.clone());
     }
 
-    match platform {
+    let models = match platform {
         "colabfold" => find_colabfold(&filenames),
         "alphafold3" | "openfold3" => {
             let v = find_af3(&filenames, &basenames_map);
@@ -421,11 +464,44 @@ fn find_models(raw_filenames: &[String], platform: &str, vfs: &VirtualFs) -> Vec
         "boltz" => find_boltz(&filenames),
         "chai" => find_chai(&filenames, &basenames_map),
         _ => find_generic(&filenames, vfs),
+    };
+
+    // Warn loudly if any structure files (.pdb/.cif, including decompressed .gz/.xz) were skipped
+    let matched_structs: HashSet<&str> = models.iter().map(|m| m.struct_path.as_str()).collect();
+    let skipped_structs: Vec<&String> = filenames
+        .iter()
+        .filter(|f| {
+            let low = posix_basename(f).to_ascii_lowercase();
+            (low.ends_with(".pdb") || low.ends_with(".cif")) && !matched_structs.contains(f.as_str())
+        })
+        .collect();
+    if !skipped_structs.is_empty() {
+        eprintln!(
+            "[LIS-RS] WARN: {} structure file(s) skipped (unmatched in platform='{}'; e.g. {})",
+            skipped_structs.len(),
+            platform,
+            skipped_structs[0]
+        );
     }
+    models
 }
 
 fn find_colabfold(filenames: &[String]) -> Vec<ModelSpec> {
-    let rx = Regex::new(r"^(.+)_unrelaxed_rank_(\d+)(.*)\.(pdb|cif)$").unwrap();
+    let rx = Regex::new(r"^(.+)_(?:unrelaxed|relaxed)_rank_(\d+)(.*)\.(pdb|cif)$").unwrap();
+    // Pre-index *_scores_*.json by prefix for O(N) discovery even on 100k-file folders
+    let mut scores_by_prefix: HashMap<String, Vec<String>> = HashMap::new();
+    for fn_cand in filenames {
+        let fb = posix_basename(fn_cand);
+        if fb.ends_with(".json") {
+            if let Some(pos) = fb.find("_scores_") {
+                scores_by_prefix
+                    .entry(fb[..pos].to_string())
+                    .or_default()
+                    .push(fn_cand.clone());
+            }
+        }
+    }
+
     let mut out = Vec::new();
     for name in filenames {
         let base = posix_basename(name);
@@ -434,33 +510,27 @@ fn find_colabfold(filenames: &[String]) -> Vec<ModelSpec> {
         let rank_num: usize = caps[2].parse().unwrap_or(0);
         let rank = rank_num.to_string();
         let is_pdb = &caps[4] == "pdb";
-        let padded = format!("{rank_num:03}");
-        let scores_prefix = format!("{prefix}_scores_");
+        let padded = format!("rank_{rank_num:03}");
+        let unpadded = format!("rank_{rank}");
 
         let mut scores_path = None;
-        for fn_cand in filenames {
-            let fb = posix_basename(fn_cand);
-            if fb.starts_with(&scores_prefix) && fb.contains(&format!("rank_{padded}")) && fb.ends_with(".json") {
-                scores_path = Some(fn_cand.clone());
-                break;
-            }
-        }
-        if scores_path.is_none() {
-            for fn_cand in filenames {
-                let fb = posix_basename(fn_cand);
-                if fb.starts_with(&scores_prefix) && fb.contains(&format!("rank_{rank}")) && fb.ends_with(".json") {
+        if let Some(cands) = scores_by_prefix.get(prefix) {
+            for fn_cand in cands {
+                if posix_basename(fn_cand).contains(&padded) {
                     scores_path = Some(fn_cand.clone());
                     break;
                 }
             }
-        }
-        if scores_path.is_none() {
-            for fn_cand in filenames {
-                let fb = posix_basename(fn_cand);
-                if fb.starts_with(&scores_prefix) && fb.ends_with(".json") {
-                    scores_path = Some(fn_cand.clone());
-                    break;
+            if scores_path.is_none() {
+                for fn_cand in cands {
+                    if posix_basename(fn_cand).contains(&unpadded) {
+                        scores_path = Some(fn_cand.clone());
+                        break;
+                    }
                 }
+            }
+            if scores_path.is_none() {
+                scores_path = cands.first().cloned();
             }
         }
 
