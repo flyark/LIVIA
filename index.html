@@ -257,7 +257,7 @@
     <div class="notes-box">
         <strong>Browser:</strong> Tested on Chrome and Safari (macOS/iOS). All analysis runs in your browser, and your files are never uploaded. To add names, domains and reported interactions, some pages look things up at public services (UniProt, EBI BLAST, AlphaFold DB, MIST, BioGRID): see <a href="about.html#data">what leaves your browser</a>.
         <br>
-        <strong>Reference Cutoffs:</strong> The <code>iLIS</code> reference cutoffs (<code>0.223</code> / <code>0.339</code> / <code>0.551</code>, corresponding to 10% / 5% / 1% empirical FPR) were calibrated on the top-ranked of five heterodimer models predicted with <strong>AlphaFold-Multimer v2.3</strong> weights (ColabFold <code>--model-type alphafold2_multimer_v3</code>). For other predictors (AlphaFold 3, Boltz, Chai-1, etc.), single-model runs, homodimers, and multichain assemblies, these values serve as standardized reference tiers rather than exact empirical FPRs.
+        <strong>Confidence Tiers:</strong> The <code>iLIS</code> confidence tiers (<strong>Moderate</strong> &ge; <code>0.223</code>, <strong>High</strong> &ge; <code>0.339</code>, <strong>Very high</strong> &ge; <code>0.551</code>; corresponding to 10% / 5% / 1% empirical FPR) were calibrated on the top-ranked of five heterodimer models predicted with <strong>AlphaFold-Multimer v2.3</strong> weights (ColabFold <code>--model-type alphafold2_multimer_v3</code>). For other predictors (AlphaFold 3, Boltz, Chai-1, etc.), single-model runs, homodimers, and multichain assemblies, these values serve as standardized reference tiers rather than exact empirical FPRs.
     </div>
 </div>
 

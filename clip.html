@@ -199,11 +199,11 @@
     <div class="row" style="margin-top:1rem">
       <label>Query protein: <select id="gene"><option>—</option></select></label>
       <label title="every model that reaches the cutoff is clustered, whatever its rank">iLIS ≥ <input id="ilis" type="number" value="0.223" step="0.01" style="width:92px"></label>
-      <label title="iLIS reference cutoffs (0.223 / 0.339 / 0.551; 10% / 5% / 1% empirical FPR) calibrated on the top-ranked of five heterodimer models predicted with AlphaFold-Multimer v2.3 weights (ColabFold --model-type alphafold2_multimer_v3); reference tiers only for other predictors or homodimers">Ref. tier <select id="fpr">
+      <label title="iLIS confidence tiers (Moderate ≥ 0.223, High ≥ 0.339, Very high ≥ 0.551; 10% / 5% / 1% empirical FPR) calibrated on the top-ranked of five heterodimer models predicted with AlphaFold-Multimer v2.3 weights (ColabFold --model-type alphafold2_multimer_v3); reference tiers only for other predictors or homodimers">Confidence <select id="fpr">
         <option value="">custom</option>
-        <option value="0.223" selected>10% ref. (0.223)</option>
-        <option value="0.339">5% ref. (0.339)</option>
-        <option value="0.551">1% ref. (0.551)</option>
+        <option value="0.223" selected>Moderate (0.223)</option>
+        <option value="0.339">High (0.339)</option>
+        <option value="0.551">Very high (0.551)</option>
       </select></label>
       <label title="the N highest-iLIS predictions (partners, when one prediction per partner is on)">top N <input id="topn" type="number" placeholder="all" step="5" style="width:64px"></label>
       <label title="Cluster each partner once, on its best-iLIS prediction among its models that pass (any model of a partner that passes counts), instead of every passing model"><input type="checkbox" id="one-per-partner"> one prediction per partner</label>
@@ -426,7 +426,7 @@ function amColor(v){ const t=Math.max(0,Math.min(1,v));   // AlphaMissense: beni
   const c = t<0.5 ? lerp([44,123,182],[224,224,224],t/0.5) : lerp([224,224,224],[215,25,28],(t-0.5)/0.5);
   return '#' + c.map(x => x.toString(16).padStart(2, '0')).join('');
 }
-const FPR_ILIS = [['10% FPR', 0.223], ['5% FPR', 0.339], ['1% FPR', 0.551]];
+const FPR_ILIS = [['Moderate', 0.223], ['High', 0.339], ['Very high', 0.551]];
 // Shared residue x-axis layout so the frequency plot and the fingerprint heatmap align column-for-column.
 // AX_L holds the heatmap's dendrogram + cluster strip (and the frequency plot's y-axis) → shared = aligned.
 const PLOT_W = 900, AX_L = 58, AX_R = 46;
