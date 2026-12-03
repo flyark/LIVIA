@@ -695,8 +695,269 @@
     }
   }
 
+  // ── Shared Progressive-Disclosure UI Runtime (LSDS): .qi tooltips, .livia-pop dropdowns,
+  //    post-load .card.is-collapsed bars, dismissible .bm-banner, ?expand=presets ──
+  function initLiviaUI() {
+    if (window.__liviaUiMounted) return;
+    window.__liviaUiMounted = true;
+
+    // Minimal fallback styles for pages that do not load css/livia.css (index, about, tutorials, bookmarklet)
+    const hasLiviaCss = !!document.querySelector('link[href*="livia.css"]');
+    if (!hasLiviaCss && !document.getElementById('livia-ui-fallback-css')) {
+      const st = document.createElement('style');
+      st.id = 'livia-ui-fallback-css';
+      st.textContent = [
+        '.qi{display:inline-grid;place-items:center;width:17px;height:17px;margin-left:4px;padding:0;border-radius:50%;border:1px solid #cdd6e0;background:#fff;color:#627085;font:700 10.5px/1 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;vertical-align:1px;cursor:help;flex-shrink:0;}',
+        '.qi:hover,.qi:focus-visible{color:#2471A3;border-color:#2471A3;background:#E8F1F8;outline:2px solid rgba(36,113,163,0.22);outline-offset:1px;}',
+        '.livia-tip{position:fixed;left:0;top:0;z-index:9999;pointer-events:none;background:rgba(23,38,58,0.96);color:#fff;font:400 12.5px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;padding:8px 11px;border-radius:8px;max-width:min(370px,calc(100vw - 20px));box-shadow:0 8px 24px rgba(0,0,0,0.24);white-space:pre-line;}',
+        '.livia-tip[hidden]{display:none!important;}',
+        'details.livia-drawer{margin:0.55rem 0;border:1px solid #DDE3EA;border-radius:9px;background:#FAFBFC;}',
+        'details.livia-drawer>summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:0.45rem;flex-wrap:wrap;padding:0.55rem 0.85rem;font-size:0.86rem;font-weight:600;color:#1A5276;user-select:none;}',
+        'details.livia-drawer>summary::-webkit-details-marker{display:none;}',
+        'details.livia-drawer>summary::before{content:"\\25B8";font-size:0.78rem;color:#627085;display:inline-block;transition:transform .15s;}',
+        'details.livia-drawer[open]>summary::before{transform:rotate(90deg);}',
+        'details.livia-drawer>.drawer-body{padding:0.75rem 0.95rem 0.9rem;border-top:1px solid #DDE3EA;background:#fff;border-radius:0 0 9px 9px;}',
+        'details.livia-drawer .drawer-meta{font-weight:400;font-size:0.78rem;color:#627085;}',
+        '.btn-sm{display:inline-flex;align-items:center;gap:0.3rem;padding:0.28rem 0.68rem;border-radius:6px;border:1px solid #cbd5e1;background:#f8fafc;color:#1A5276;font:600 0.78rem/1.3 inherit;cursor:pointer;white-space:nowrap;}',
+        '.btn-sm:hover{background:#E8F1F8;border-color:#2471A3;color:#2471A3;}'
+      ].join('\n');
+      document.head.appendChild(st);
+    }
+
+    // 1. Accessible floating tooltip for [data-tip] / .qi (safe textContent only)
+    let tipEl = document.getElementById('livia-tip');
+    if (!tipEl) {
+      tipEl = document.createElement('div');
+      tipEl.id = 'livia-tip';
+      tipEl.className = 'livia-tip';
+      tipEl.setAttribute('role', 'tooltip');
+      tipEl.hidden = true;
+      document.body.appendChild(tipEl);
+    }
+    let openEl = null, lastPtr = 'mouse', downAt = 0, shownAt = 0;
+    const tipTarget = (e) => (e.target && e.target.closest ? e.target.closest('[data-tip]') : null);
+    const hideTip = () => {
+      if (openEl) openEl.removeAttribute('aria-describedby');
+      openEl = null;
+      tipEl.hidden = true;
+    };
+    const showTipFor = (el) => {
+      const txt = el && el.getAttribute('data-tip');
+      if (!txt) return;
+      openEl = el;
+      shownAt = Date.now();
+      tipEl.textContent = txt;
+      tipEl.hidden = false;
+      el.setAttribute('aria-describedby', 'livia-tip');
+      const b = el.getBoundingClientRect();
+      const w = tipEl.offsetWidth || 260;
+      const h = tipEl.offsetHeight || 40;
+      const m = 10;
+      let left = b.left + b.width / 2 - w / 2;
+      let top = b.top - h - 10;
+      if (top < m) top = b.bottom + 10;
+      if (top + h > window.innerHeight - m) top = Math.max(m, window.innerHeight - h - m);
+      left = Math.max(m, Math.min(window.innerWidth - w - m, left));
+      tipEl.style.transform = 'translate3d(' + Math.round(left) + 'px,' + Math.round(top) + 'px,0)';
+    };
+    document.addEventListener('pointerdown', (e) => { lastPtr = e.pointerType || 'mouse'; downAt = Date.now(); }, true);
+    document.addEventListener('keydown', (e) => {
+      lastPtr = 'keyboard';
+      if (e.key === 'Escape') {
+        hideTip();
+        document.querySelectorAll('details.livia-pop[open]').forEach((d) => { d.open = false; });
+      }
+    }, true);
+    document.addEventListener('pointerover', (e) => {
+      if (e.pointerType !== 'mouse') return;
+      const k = tipTarget(e);
+      if (k) showTipFor(k);
+    });
+    document.addEventListener('pointerout', (e) => {
+      if (e.pointerType === 'mouse' && tipTarget(e)) hideTip();
+    });
+    document.addEventListener('focusin', (e) => {
+      const k = tipTarget(e);
+      if (k && Date.now() - downAt > 350) showTipFor(k);
+    });
+    document.addEventListener('focusout', (e) => {
+      if (tipTarget(e)) hideTip();
+    });
+    document.addEventListener('click', (e) => {
+      const k = tipTarget(e);
+      if (!k) { hideTip(); return; }
+      e.stopPropagation();
+      e.preventDefault();
+      if (openEl === k && (lastPtr === 'touch' || lastPtr === 'pen' || Date.now() - shownAt > 250)) hideTip();
+      else showTipFor(k);
+    }, true);
+    window.addEventListener('scroll', () => { if (openEl && Date.now() - shownAt > 350) hideTip(); }, { passive: true });
+    window.addEventListener('resize', () => { if (openEl) showTipFor(openEl); }, { passive: true });
+
+    // 2. Smart viewport-clamped positioning for details.livia-pop dropdown panels
+    function positionPop(det) {
+      if (!det || !det.open) return;
+      const sum = det.querySelector(':scope > summary');
+      const panel = det.querySelector(':scope > .livia-pop-panel');
+      if (!sum || !panel) return;
+      const sb = sum.getBoundingClientRect();
+      panel.style.left = '0px';
+      panel.style.top = '0px';
+      const pw = Math.min(panel.offsetWidth || 260, window.innerWidth - 20);
+      const ph = panel.offsetHeight || 120;
+      const m = 10;
+      let left = sb.left;
+      if (left + pw > window.innerWidth - m) left = window.innerWidth - pw - m;
+      if (left < m) left = m;
+      let top = sb.bottom + 6;
+      if (top + ph > window.innerHeight - m && sb.top - ph - 6 >= m) top = sb.top - ph - 6;
+      else if (top + ph > window.innerHeight - m) top = Math.max(m, window.innerHeight - ph - m);
+      panel.style.left = Math.round(left) + 'px';
+      panel.style.top = Math.round(top) + 'px';
+    }
+    document.addEventListener('toggle', (e) => {
+      const det = e.target;
+      if (!det || !det.matches || !det.matches('details.livia-pop')) return;
+      if (det.open) {
+        document.querySelectorAll('details.livia-pop[open]').forEach((other) => { if (other !== det) other.open = false; });
+        requestAnimationFrame(() => positionPop(det));
+      }
+    }, true);
+    document.addEventListener('click', (e) => {
+      document.querySelectorAll('details.livia-pop[open]').forEach((det) => {
+        if (!det.contains(e.target)) det.open = false;
+      });
+    });
+    window.addEventListener('resize', () => {
+      document.querySelectorAll('details.livia-pop[open]').forEach(positionPop);
+    }, { passive: true });
+    window.addEventListener('scroll', () => {
+      document.querySelectorAll('details.livia-pop[open]').forEach(positionPop);
+    }, { passive: true });
+
+    // 3. Delegated input-card collapse/expand toggle ([data-toggle-input])
+    document.addEventListener('click', (e) => {
+      const btn = e.target && e.target.closest ? e.target.closest('[data-toggle-input]') : null;
+      if (!btn) return;
+      const card = btn.closest('.card');
+      if (!card) return;
+      const nowCollapsed = card.classList.toggle('is-collapsed');
+      card.querySelectorAll('[data-toggle-input]').forEach((b) => {
+        b.setAttribute('aria-expanded', String(!nowCollapsed));
+      });
+    });
+
+    // 4. Dismissible bookmarklet banners (persisted in localStorage)
+    try {
+      const hiddenBm = localStorage.getItem('livia_hide_bm_v1') === '1';
+      document.querySelectorAll('.bm-banner').forEach((bn) => {
+        if (hiddenBm) { bn.style.display = 'none'; return; }
+        const x = bn.querySelector('.bm-close');
+        if (x && !x._bmBound) {
+          x._bmBound = true;
+          x.addEventListener('click', (ev) => {
+            ev.preventDefault();
+            ev.stopPropagation();
+            bn.style.display = 'none';
+            try { localStorage.setItem('livia_hide_bm_v1', '1'); } catch (_e) {}
+          });
+        }
+      });
+    } catch (_e) {}
+
+    // 5. ?expand=presets URL parameter (preserves Supp. Fig. 1a figure-capture parity)
+    try {
+      const exp = new URLSearchParams(location.search).get('expand');
+      if (exp && exp.split(',').includes('presets')) {
+        const dr = document.getElementById('script-customize-drawer');
+        if (dr) dr.open = true;
+      }
+    } catch (_e) {}
+
+    // 6. Keep script drawer summary synced when preset chips are clicked on any page
+    document.addEventListener('click', (e) => {
+      if (e.target && e.target.closest && e.target.closest('.preset-chip')) {
+        setTimeout(() => { if (window.LiviaUI) window.LiviaUI.syncScriptSummary(); }, 0);
+      }
+    });
+  }
+
+  window.LiviaUI = {
+    collapseInput: function (cardOrId, metaText, toggleLabel) {
+      const card = typeof cardOrId === 'string' ? document.getElementById(cardOrId) : cardOrId;
+      if (!card) return;
+      card.classList.add('has-loaded', 'is-collapsed');
+      const meta = card.querySelector('.in-bar .in-meta');
+      if (meta && metaText != null) meta.textContent = metaText;
+      const btn = card.querySelector('.in-bar [data-toggle-input]');
+      if (btn) {
+        if (toggleLabel) btn.textContent = toggleLabel;
+        btn.setAttribute('aria-expanded', 'false');
+      }
+    },
+    expandInput: function (cardOrId) {
+      const card = typeof cardOrId === 'string' ? document.getElementById(cardOrId) : cardOrId;
+      if (!card) return;
+      card.classList.remove('is-collapsed');
+      card.querySelectorAll('[data-toggle-input]').forEach((b) => b.setAttribute('aria-expanded', 'true'));
+    },
+    openCutoffs: function () {
+      const pop = document.getElementById('cutoffs-pop');
+      if (!pop) return;
+      pop.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      pop.open = true;
+      setTimeout(() => { if (window.LiviaUI) window.LiviaUI.positionPop(pop); }, 180);
+    },
+    syncScriptSummary: function () {
+      const paeEl = document.getElementById('pae-cutoff');
+      const cbEl = document.getElementById('cb-cutoff');
+      const inPae = paeEl ? (parseFloat(paeEl.value) || 12) : null;
+      const inCb = cbEl ? (parseFloat(cbEl.value) || 8) : null;
+      let appPae = inPae, appCb = inCb;
+      if (typeof window.__liviaAppliedCutoffs === 'function') {
+        const c = window.__liviaAppliedCutoffs();
+        if (c && Number.isFinite(c.pae)) appPae = c.pae;
+        if (c && Number.isFinite(c.cb)) appCb = c.cb;
+      } else if (typeof uniState !== 'undefined' && uniState && uniState.computedPaeCutoff != null) {
+        appPae = uniState.computedPaeCutoff;
+        appCb = uniState.computedCbCutoff != null ? uniState.computedCbCutoff : inCb;
+      }
+      const isDirty = (inPae != null && appPae != null && inPae !== appPae) || (inCb != null && appCb != null && inCb !== appCb);
+      const isCustom = (appPae != null && appPae !== 12) || (appCb != null && appCb !== 8);
+
+      const pop = document.getElementById('cutoffs-pop');
+      const popLbl = document.getElementById('cutoffs-pop-label');
+      if (popLbl && appPae != null && appCb != null) {
+        popLbl.textContent = 'Cutoffs: PAE \u2264' + appPae + ' \u00c5 \u00b7 C\u03b2 \u2264' + appCb + ' \u00c5' + (isDirty ? ' (unapplied)' : '');
+      }
+      if (pop) pop.classList.toggle('cutoff-dirty', isDirty);
+      const customPill = document.getElementById('custom-cutoffs-pill');
+      if (customPill) customPill.hidden = !isCustom;
+
+      const el = document.getElementById('script-customize-summary');
+      if (!el) return;
+      const parts = [];
+      const activeChip = document.querySelector('#script-customize-drawer .preset-chip.active, #script-card .preset-chip.active');
+      if (activeChip) parts.push((activeChip.textContent || '').trim());
+      if (appPae != null && appCb != null) {
+        parts.push('PAE \u2264' + appPae + ' \u00c5 \u00b7 C\u03b2 \u2264' + appCb + ' \u00c5' + (isDirty ? ' (unapplied)' : ''));
+      }
+      const gap = document.getElementById('gap-fill-input');
+      if (gap) parts.push('gaps \u2264' + gap.value);
+      const minSeg = document.getElementById('min-segment-input');
+      if (minSeg) parts.push('min seg \u2265' + minSeg.value);
+      el.textContent = parts.join(' \u00b7 ');
+    },
+    positionPop: function (det) {
+      if (!det || !det.open) return;
+      det.dispatchEvent(new Event('toggle'));
+    }
+  };
+
   function stamp() {
+    initLiviaUI();
     mountCopyButton();
+    if (window.LiviaUI) window.LiviaUI.syncScriptSummary();
     if (document.getElementById('livia-build')) return;
     const foot = document.querySelector('.footer');
     const d = document.createElement('div'); d.id = 'livia-build';

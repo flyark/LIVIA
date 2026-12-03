@@ -114,6 +114,10 @@
         .footer { text-align: center; padding: 1.5rem 2rem; font-size: 0.8rem; color: #707070; }
         .footer a { color: #2471A3; text-decoration: none; }
         .footer a:hover { text-decoration: underline; }
+        @media print {
+            details.livia-drawer > .drawer-body { display: block !important; }
+            #tools-expand-all { display: none !important; }
+        }
     </style>
 </head>
 <body>
@@ -144,7 +148,7 @@
     </div>
 </div>
 
-<div class="container" id="main-content" role="main">
+<div class="container" id="main-content" role="main" data-subnav>
 
     <div class="prereq">
         <ul>
@@ -158,7 +162,7 @@
     <!-- WHAT LEAVES YOUR BROWSER (every outside request LIVIA makes; keep in step with the code) -->
     <!-- ================================================================ -->
     <div class="tool-section" id="data">
-        <h2 class="tool-title">What leaves your browser</h2>
+        <h2 class="tool-title" data-nav="Privacy">What leaves your browser</h2>
         <p style="font-size:0.9rem; color:#555; line-height:1.7;">LIVIA has no server for your data. Every file you load (structures, PAE and confidence files, lis.py CSVs, bundles) is read and analyzed in your browser and is never uploaded. To add names, domains and reported interactions, some pages look things up at public services. This is everything they send:</p>
         <div class="about-tbl-wrap" style="margin-top:0.6rem;">
         <table class="data-table about-tbl" style="font-size:0.88rem;">
@@ -178,11 +182,35 @@
     </div>
 
     <!-- ================================================================ -->
-    <!-- TOOL 2: UNIVERSAL -->
+    <!-- TOOLS OVERVIEW & COLLAPSIBLE GUIDES -->
     <!-- ================================================================ -->
-    <div class="tool-section">
-        <h2 class="tool-title">1. Prediction Analysis</h2>
+    <div class="tool-section" id="tools">
+        <h2 class="tool-title" data-nav="Tools">Tools Overview &amp; Guides</h2>
+        <p style="font-size:0.9rem; color:#555; line-height:1.6; margin-bottom:0.8rem;">All interactive tools share the same core visualization suite (sequence viewer with LIR/cLIR highlights, contact maps, Mol* 3D viewer, and ChimeraX/PyMOL script export where applicable). Expand any tool below for Quick Start steps and full feature details.</p>
+        <div class="about-tbl-wrap" style="margin-bottom:1rem;">
+            <table class="about-tbl" style="font-size:0.84rem;">
+                <thead><tr><th>Tool</th><th>Input</th><th>Primary Outputs</th></tr></thead>
+                <tbody>
+                    <tr><td><a href="universal.html" style="color:#2471A3; font-weight:600;">1. Prediction Analysis</a></td><td>AF3, AF2, ColabFold, Boltz, Chai-1, OpenFold3, Protenix, ESMFold2, Bundles</td><td>PAE/LIS/cLIS maps, Score matrix, Linear &amp; Circular maps, 3D viewer, Scripts, Bundles, Refold inputs</td></tr>
+                    <tr><td><a href="flypredictome.html" style="color:#2471A3; font-weight:600;">2. FlyPredictome</a></td><td><em>Drosophila</em> gene / pair search or FlyPredictome URL</td><td>5-rank summary, MIST/BioGRID, PAE, Linear &amp; Circular maps, 3D viewer, Scripts</td></tr>
+                    <tr><td><a href="ortholog_predictome.html" style="color:#2471A3; font-weight:600;">3. Ortholog Interactome</a></td><td>Human / Mouse / Zebrafish / Worm / Yeast gene search or URL</td><td>Atlas redirect or full 5-rank pipeline, Contact maps, 3D viewer, Scripts</td></tr>
+                    <tr><td><a href="dimer.html" style="color:#2471A3; font-weight:600;">4. AFDB Dimer</a></td><td>UniProt ID, AFDB model ID, or URL</td><td>Dimer search table, PAE/LIS/cLIS maps, Dimer vs Monomer comparison, 3D, Scripts</td></tr>
+                    <tr><td><a href="monomer.html" style="color:#2471A3; font-weight:600;">5. AFDB Monomer</a></td><td>UniProt ID, gene symbol, or AFDB URL</td><td>Auto-detected subdomains, Intramolecular iLIS/iLISA matrix, Domain &amp; Chord maps, 3D, Scripts</td></tr>
+                    <tr><td><a href="clip.html" style="color:#2471A3; font-weight:600;">6. cLIP</a></td><td><code>lis.py</code> CSV/XLSX/ZIP (+ optional FASTA / Identity map / PDB)</td><td>cLIR frequency + pLDDT/AM, Clustered fingerprint, Interface map, 3D consensus, Scatter, HTML report</td></tr>
+                    <tr><td><a href="network.html" style="color:#2471A3; font-weight:600;">7. PPI Network</a></td><td><code>lis.py</code> CSV/XLSX/ZIP (+ optional FASTA / subset / clusters)</td><td>Interactive Leiden community graph (WASM), Layouts, SVG/CSV/GraphML export, cLIP hand-off</td></tr>
+                    <tr><td><a href="https://flyark.github.io/livia-atlas/" target="_blank" rel="noopener" style="color:#2471A3; font-weight:600;">8. LIVIA Atlas</a></td><td>Proteome-scale precomputed index (40+ species)</td><td>Instant search (<code>/</code>), In-browser cLIP, Motif/residue lookup, Byte-range 3D hand-off, Markdown API</td></tr>
+                </tbody>
+            </table>
+        </div>
 
+        <div style="display:flex; align-items:center; justify-content:space-between; gap:0.5rem; flex-wrap:wrap; margin:0 0 0.45rem;">
+            <span style="font-size:0.8rem; color:#627085;">8 tool guides below &middot; expand all to search the page with Cmd/Ctrl+F</span>
+            <button type="button" class="btn-sm" id="tools-expand-all" aria-expanded="false" style="display:inline-flex; align-items:center; gap:0.3rem; padding:0.28rem 0.68rem; border-radius:6px; border:1px solid #cbd5e1; background:#f8fafc; color:#1A5276; font:600 0.78rem/1.3 inherit; cursor:pointer;">Expand all &#9662;</button>
+        </div>
+        <div id="tools-drawers" style="display:flex; flex-direction:column; gap:0.55rem;">
+        <details class="livia-drawer">
+            <summary>1. Prediction Analysis <span class="drawer-meta">&middot; Quick Start, 10 supported platforms &amp; features</span></summary>
+            <div class="drawer-body">
         <div class="subsection">
             <h3>Quick Start</h3>
             <ol class="quick-steps">
@@ -233,15 +261,12 @@
                 <li><strong>Exports</strong> &mdash; <code>.cxc</code>/<code>.pml</code> scripts, structure files, CSV with full metrics, one-click <strong>Copy Markdown</strong> summary, and ready-to-refold <strong>FASTA</strong>, <strong>AlphaFold 3 JSON</strong>, and <strong>Boltz-2 YAML</strong> inputs (full-length or interface-only)</li>
             </ul>
         </div>
-    </div>
+            </div>
+        </details>
 
-    <!-- ================================================================ -->
-    <!-- ================================================================ -->
-    <!-- TOOL 1: FLYPREDICTOME -->
-    <!-- ================================================================ -->
-    <div class="tool-section">
-        <h2 class="tool-title">2. FlyPredictome Analysis</h2>
-
+        <details class="livia-drawer">
+            <summary>2. FlyPredictome Analysis <span class="drawer-meta">&middot; Quick Start &amp; features</span></summary>
+            <div class="drawer-body">
         <div class="subsection">
             <h3>Quick Start</h3>
             <ol class="quick-steps">
@@ -266,14 +291,12 @@
                 <li><strong>Downloads</strong> &mdash; .cxc script, .pdb structure, and CSV of all ranks with full metrics</li>
             </ul>
         </div>
-    </div>
+            </div>
+        </details>
 
-    <!-- ================================================================ -->
-    <!-- ================================================================ -->
-    <!-- TOOL 5: ORTHOLOG INTERACTOME -->
-    <!-- ================================================================ -->
-    <div class="tool-section">
-        <h2 class="tool-title">3. Ortholog Interactome</h2>
+        <details class="livia-drawer">
+            <summary>3. Ortholog Interactome <span class="drawer-meta">&middot; Quick Start &amp; features</span></summary>
+            <div class="drawer-body">
         <div class="subsection">
             <h3>Quick Start</h3>
             <ol class="quick-steps">
@@ -293,15 +316,12 @@
                 <li><strong>Full analysis pipeline</strong> &mdash; same as FlyPredictome (ranks, Linear Contact Map, Mol* viewer, scripts)</li>
             </ul>
         </div>
-    </div>
+            </div>
+        </details>
 
-    <!-- ================================================================ -->
-    <!-- ================================================================ -->
-    <!-- TOOL 3: DIMER -->
-    <!-- ================================================================ -->
-    <div class="tool-section">
-        <h2 class="tool-title">4. AlphaFold DB Dimer Analysis</h2>
-
+        <details class="livia-drawer">
+            <summary>4. AlphaFold DB Dimer Analysis <span class="drawer-meta">&middot; Quick Start &amp; features</span></summary>
+            <div class="drawer-body">
         <div class="subsection">
             <h3>Quick Start</h3>
             <ol class="quick-steps">
@@ -331,15 +351,12 @@
                 <li><strong>Downloads</strong> &mdash; .cxc script, .cif structure, CSV with full metrics and LIR/cLIR indices</li>
             </ul>
         </div>
-    </div>
+            </div>
+        </details>
 
-    <!-- ================================================================ -->
-    <!-- ================================================================ -->
-    <!-- TOOL 4: MONOMER -->
-    <!-- ================================================================ -->
-    <div class="tool-section">
-        <h2 class="tool-title">5. AlphaFold DB Monomer Subdomain Analysis</h2>
-
+        <details class="livia-drawer">
+            <summary>5. AlphaFold DB Monomer Subdomain Analysis <span class="drawer-meta">&middot; Quick Start &amp; auto-detection parameters</span></summary>
+            <div class="drawer-body">
         <div class="subsection">
             <h3>Quick Start</h3>
             <ol class="quick-steps">
@@ -374,14 +391,12 @@
                 <li><strong>Downloads</strong> &mdash; .cxc script, .pdb structure, CSV with domain pair metrics</li>
             </ul>
         </div>
-    </div>
+            </div>
+        </details>
 
-    <!-- ================================================================ -->
-    <!-- TOOL 6: cLIP -->
-    <!-- ================================================================ -->
-    <div class="tool-section">
-        <h2 class="tool-title">6. cLIP (clustered Local Interaction Profiler)</h2>
-
+        <details class="livia-drawer">
+            <summary>6. cLIP (clustered Local Interaction Profiler) <span class="drawer-meta">&middot; Quick Start &amp; features</span></summary>
+            <div class="drawer-body">
         <div class="subsection">
             <p>cLIP takes the output of a screen &mdash; one bait against many partners &mdash; and clusters the partners by <strong>which residues of the bait they contact</strong>. Partners that bind the same surface fall into the same cluster, so a large screen resolves into a handful of interaction modes. Everything runs in the browser from <code>lis.py</code> output; no structure files are required.</p>
             <h3>Quick Start</h3>
@@ -411,14 +426,12 @@
                 <li><strong>Examples</strong> &mdash; bundled human kinase&times;TF and <em>Drosophila</em> TF&times;kinase screens, each with lis.py output and FASTA</li>
             </ul>
         </div>
-    </div>
+            </div>
+        </details>
 
-    <!-- ================================================================ -->
-    <!-- TOOL 7: PPI NETWORK -->
-    <!-- ================================================================ -->
-    <div class="tool-section">
-        <h2 class="tool-title">7. PPI Network (Network Builder)</h2>
-
+        <details class="livia-drawer">
+            <summary>7. PPI Network (Network Builder) <span class="drawer-meta">&middot; Quick Start &amp; features</span></summary>
+            <div class="drawer-body">
         <div class="subsection">
             <p>PPI Network turns an all-by-all screen into an interaction graph and finds communities of densely connected proteins. Community detection runs locally in the browser using LIVIA&rsquo;s WebAssembly graph engine &mdash; no server, no installation.</p>
             <h3>Quick Start</h3>
@@ -443,14 +456,12 @@
                 <li><strong>Hand-off to cLIP</strong> &mdash; open any hub's partners directly in cLIP for contact-residue clustering, carrying that node's sequences so the sequence viewer works immediately</li>
             </ul>
         </div>
-    </div>
+            </div>
+        </details>
 
-    <!-- ================================================================ -->
-    <!-- TOOL 8: LIVIA ATLAS & MARKDOWN / PROGRAMMATIC EXPORT -->
-    <!-- ================================================================ -->
-    <div class="tool-section">
-        <h2 class="tool-title">8. LIVIA Atlas &amp; Programmatic Export</h2>
-
+        <details class="livia-drawer">
+            <summary>8. LIVIA Atlas &amp; Programmatic Export <span class="drawer-meta">&middot; Proteome-scale index, API &amp; llms.txt</span></summary>
+            <div class="drawer-body">
         <div class="subsection">
             <p><a href="https://flyark.github.io/livia-atlas/" target="_blank" rel="noopener">LIVIA Atlas</a> indexes proteome-scale AlphaFold-Multimer interaction screens across human, mouse, rat, fly, zebrafish, worm, yeast, viruses, and over 40 additional species, resolved to individual contact residues.</p>
             <ul class="features-list">
@@ -461,13 +472,16 @@
                 <li><strong>One-click Copy Markdown &amp; JavaScript API</strong> &mdash; every LIVIA analysis page and every Atlas protein, pair, and network view includes a <strong>Copy Markdown</strong> button for structured summaries, alongside read-only browser APIs (<code>window.LIVIA</code>, <code>window.LIVIA_ATLAS</code>) and machine-readable navigation guides (<a href="llms.txt">LIVIA llms.txt</a>, <a href="https://flyark.github.io/livia-atlas/llms.txt" target="_blank" rel="noopener">Atlas llms.txt</a>)</li>
             </ul>
         </div>
+            </div>
+        </details>
+        </div>
     </div>
 
     <!-- ================================================================ -->
     <!-- LIR DISPLAY OPTIONS -->
     <!-- ================================================================ -->
     <div class="tool-section">
-        <h2 class="tool-title">LIR Display Options</h2>
+        <h2 class="tool-title" data-nav="LIR &amp; Seq">LIR Display Options</h2>
         <div class="subsection">
             <p>All tools include adjustable LIR display settings that affect the visualization script and 3D viewer:</p>
             <ul class="features-list">
@@ -480,7 +494,7 @@
     <!-- SEQUENCE VIEWER -->
     <!-- ================================================================ -->
     <div class="tool-section">
-        <h2 class="tool-title">Sequence Viewer</h2>
+        <h2 class="tool-title" data-nav="">Sequence Viewer</h2>
 
         <div class="subsection">
             <p>The analysis tools include a <strong>sequence viewer</strong> that displays the actual amino acid sequence (one-letter codes) for each chain or domain. Residues are color-coded based on their interaction status:</p>
@@ -497,7 +511,7 @@
     <!-- COLOR SCHEMES -->
     <!-- ================================================================ -->
     <div class="tool-section">
-        <h2 class="tool-title">Color Scheme Reference</h2>
+        <h2 class="tool-title" data-nav="Colors">Color Scheme Reference</h2>
 
         <div class="subsection">
             <h3>Map Colormaps</h3>
@@ -553,8 +567,8 @@
     <!-- ================================================================ -->
     <!-- METRICS -->
     <!-- ================================================================ -->
-    <div class="tool-section">
-        <h2 class="tool-title">Score Metrics</h2>
+    <div class="tool-section" id="metrics">
+        <h2 class="tool-title" data-nav="Metrics">Score Metrics</h2>
 
         <div class="about-tbl-wrap" style="margin-bottom:1.5rem;">
             <table class="about-tbl">
@@ -618,7 +632,7 @@
     <!-- LIGHTWEIGHT BUNDLE -->
     <!-- ================================================================ -->
     <div class="tool-section" id="lightweight-bundle">
-        <h2 class="tool-title">Lightweight Bundle</h2>
+        <h2 class="tool-title" data-nav="Bundles">Lightweight Bundle</h2>
         <div class="subsection">
             <p>A lightweight bundle shrinks a full prediction &mdash; which for a higher-order complex can be tens to hundreds of MB, dominated by the numeric PAE &mdash; down to a <strong>~1&ndash;5&nbsp;MB</strong> package that LIVIA renders with no loss of any figure: the 3D viewer, chord diagram, contact map, score matrix, and sequence viewer all work exactly like a full load. This works because LIVIA only ever uses the numeric PAE at one point &mdash; computing the LIS metrics and interaction residues &mdash; and those are already in the scores CSV; the bundle keeps that CSV and trades the numeric PAE for a static PAE image.</p>
             <p style="margin-top:0.8rem;"><strong>In-browser, one click:</strong> after loading any prediction, a <strong>&#8595; Lightweight bundle</strong> button appears next to <strong>Download CSV</strong> at the top of the results &mdash; no install, no Python. Adjustable PAE color scale, image size, and font scale before export. To try one immediately, open <a href="universal.html" style="color:#2471A3;">Prediction Analysis</a> and click any of the 6- to 14-subunit higher-order examples (<strong>ORC&ndash;Cdc6</strong>, <strong>CCT/TRiC</strong>, <strong>eIF3</strong>, or <strong>Complex I</strong>, 4.6&ndash;5.9&nbsp;MB each).</p>
@@ -639,7 +653,7 @@
     <!-- BATCH ANALYSIS -->
     <!-- ================================================================ -->
     <div class="tool-section">
-        <h2 class="tool-title">Batch Analysis</h2>
+        <h2 class="tool-title" data-nav="Batch">Batch Analysis</h2>
         <div class="subsection">
             <p>For large-scale batch analysis of many predictions, use <code>lis.py</code> from the <a href="https://github.com/flyark/AFM-LIS" target="_blank" style="color:#2471A3; font-weight:600;">AFM-LIS</a> repository. It supports all the same platforms (AlphaFold3, ColabFold, Boltz, Chai-1, OpenFold3, Protenix-v2, ESMFold2), auto-detects the prediction format, and outputs CSV.</p>
             <div style="background:#1e1e2e; color:#cdd6f4; border-radius:8px; padding:0.8rem; font-family:monospace; font-size:0.82rem; line-height:1.6; margin-top:0.6rem; overflow-x:auto;">
@@ -661,7 +675,7 @@
     <!-- REFERENCES -->
     <!-- ================================================================ -->
     <div class="tool-section">
-        <h2 class="tool-title">References</h2>
+        <h2 class="tool-title" data-nav="References">References</h2>
         <div style="font-size:0.9rem; color:#555; line-height:1.8;">
             <p><strong>AFM-LIS</strong></p>
             <ul style="padding-left:1.2rem; margin-bottom:1rem;">
@@ -739,6 +753,51 @@
 <script>window.goatcounter = { path: function () { return location.pathname.replace(/index\.html$/, ''); }, title: 'LIVIA ' + (location.pathname.split('/').pop() || 'index.html') };   /* the page only: never the file, pair or query */</script>
 <script data-goatcounter="https://livia.goatcounter.com/count"
         async src="https://gc.zgo.at/count.js"></script>
-<script src="js/livia-version.js?v=20261117b"></script>
+<script src="js/livia-subnav.js?v=20261203"></script>
+<script src="js/livia-version.js?v=20261203"></script>
+<script>
+// Tool guide drawers: Expand all / Collapse all (Safari & Firefox find-in-page cannot search closed <details>),
+// open every drawer for printing, and open the drawer that encloses a #hash target.
+(function () {
+  const drawers = () => Array.from(document.querySelectorAll('#tools-drawers > details.livia-drawer'));
+  const btn = document.getElementById('tools-expand-all');
+  const syncBtn = () => {
+    if (!btn) return;
+    const all = drawers();
+    const allOpen = all.length > 0 && all.every((d) => d.open);
+    btn.textContent = allOpen ? 'Collapse all \u25B4' : 'Expand all \u25BE';
+    btn.setAttribute('aria-expanded', String(allOpen));
+  };
+  if (btn) {
+    btn.addEventListener('click', () => {
+      const all = drawers();
+      const open = !all.every((d) => d.open);
+      all.forEach((d) => { d.open = open; });
+      syncBtn();
+    });
+  }
+  drawers().forEach((d) => d.addEventListener('toggle', syncBtn));
+  let printOpened = [];
+  window.addEventListener('beforeprint', () => {
+    printOpened = Array.from(document.querySelectorAll('details.livia-drawer:not([open])'));
+    printOpened.forEach((d) => { d.open = true; });
+  });
+  window.addEventListener('afterprint', () => { printOpened.forEach((d) => { d.open = false; }); printOpened = []; syncBtn(); });
+  const openForHash = () => {
+    const id = decodeURIComponent((location.hash || '').slice(1));
+    if (!id) return;
+    const el = document.getElementById(id);
+    if (!el) return;
+    let p = el.closest('details');
+    while (p) { p.open = true; p = p.parentElement ? p.parentElement.closest('details') : null; }
+    if (el.tagName === 'DETAILS') el.open = true;
+    syncBtn();
+    requestAnimationFrame(() => el.scrollIntoView({ block: 'start' }));
+  };
+  window.addEventListener('hashchange', openForHash);
+  openForHash();
+  syncBtn();
+})();
+</script>
 </body>
 </html>

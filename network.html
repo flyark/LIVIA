@@ -90,6 +90,7 @@
   .hint{ color:var(--mut); font-size:13px; }
   .hint code{ background:#f0f0f0; padding:.1rem .3rem; border-radius:4px; }
   .hidden{ display:none!important; }
+  .disp-mob-toggle{ display:none; }
   @media(max-width:1000px){ .main{ grid-template-columns:1fr; } #modules{ max-height:none; } }
   @media(max-width:768px){
     .zones3{ grid-template-columns:1fr; }
@@ -99,6 +100,16 @@
     #nodeinfo{ top:auto; bottom:12px; left:12px; right:12px; width:auto; max-height:46%; overflow-y:auto; z-index:6; }
     .ctrlbar{ gap:10px; padding:0.75rem 0.9rem; }
     .ctrlbar .fpr-seg button{ height:34px; padding:0 10px; }
+  }
+  @media(max-width:640px){
+    .disp-mob-toggle{ display:inline-flex; align-items:center; gap:0.35rem; background:#fff; border:1px solid var(--line); border-radius:8px; padding:6px 12px; font-size:13px; font-weight:600; color:var(--accent); cursor:pointer; margin-bottom:0.45rem; box-shadow:0 1px 2px rgba(0,0,0,0.05); }
+    #display:not(.mob-open) #disp-main-bar, #display:not(.mob-open) #dispmore{ display:none!important; }
+    #buildbar{ gap:8px; padding:0.55rem 0.75rem; margin-bottom:0.6rem; }
+    #cut{ display:none; }
+    #net{ height:460px; }
+    #netsearch{ position:static; margin-bottom:8px; box-shadow:0 1px 2px rgba(0,0,0,0.05); width:100%; box-sizing:border-box; }
+    #netsearch input{ flex:1; width:auto; }
+    .statbar{ gap:12px; margin-bottom:8px; }
   }
 </style>
 </head>
@@ -208,7 +219,8 @@
   </div>
 
   <div id="display" class="hidden">
-    <div class="ctrlbar tight">
+    <button id="disp-mob-toggle" class="disp-mob-toggle" type="button" aria-expanded="false">&#9881; Display &amp; layout &#9662;</button>
+    <div class="ctrlbar tight" id="disp-main-bar">
       <span><label class="lb" for="colorby">color by</label> <select id="colorby" aria-label="Color nodes by"><option value="community">community</option><option value="degree">degree</option><option value="strength">strength (Σ iLIS)</option><option value="uniform">uniform</option></select> <input id="unicolor" aria-label="Uniform node color" type="color" value="#2471A3" class="hidden"></span>
       <span id="colorlegend" class="hint hidden"></span>
       <span><label class="lb" for="layout">layout</label> <select id="layout" aria-label="Network layout"><option value="force">force (live)</option><option value="fr">spring (FR)</option><option value="kk">Kamada-Kawai</option><option value="drl">DrL</option><option value="community">community</option><option value="circle">circle</option><option value="grid">grid</option></select></span>
@@ -241,8 +253,8 @@
 
   <div class="main">
     <div class="netwrap">
-      <div id="net"></div>
       <div id="netsearch" class="hidden"><input id="net-search-input" aria-label="Find protein in network" type="search" list="net-node-list" placeholder="🔍 find protein…" autocomplete="off" spellcheck="false"><span class="clr" id="net-search-clr" title="clear">×</span><datalist id="net-node-list"></datalist></div>
+      <div id="net"></div>
       <div id="nodeinfo" class="hidden"><span class="x" id="ni-x">×</span><div class="nm" id="ni-name"></div><div class="meta" id="ni-meta"></div><button id="ni-clip">Open in cLIP →</button><button id="ni-ego" style="margin-top:6px; background:#eef3f8; color:var(--accent)">◎ Neighbors only</button><button id="ni-layer" style="margin-top:6px; background:#eef3f8; color:var(--accent)">⊕ Layers from here</button></div>
     </div>
     <div id="modules"><h3>Modules</h3><div class="hint">Build a network to see communities.</div></div>
@@ -1131,6 +1143,7 @@ $('expset').addEventListener('click', exportSettings);
 $('impset-btn').addEventListener('click', e=>{ e.preventDefault(); $('impset').click(); });
 $('chgfiles').addEventListener('click', e=>{ e.preventDefault(); $('incard').classList.remove('collapsed'); });
 $('moredisp').addEventListener('click', ()=>{ const open=$('dispmore').classList.toggle('hidden')===false; $('moredisp').textContent='More display '+(open?'▾':'▸'); $('moredisp').setAttribute('aria-expanded', open); });
+{ const dmt = $('disp-mob-toggle'); if (dmt) dmt.addEventListener('click', () => { const open = $('display').classList.toggle('mob-open'); dmt.textContent = '⚙ Display & layout ' + (open ? '▴' : '▾'); dmt.setAttribute('aria-expanded', open); }); }
 // one popover open at a time; a click outside or on a menu item closes it
 document.addEventListener('click', e=>{ document.querySelectorAll('details.pop[open]').forEach(d=>{ if(!d.contains(e.target) || e.target.closest('.panel.menu button')) d.open=false; }); });
 $('impset').addEventListener('change', e=>{ if(e.target.files[0]) importSettings(e.target.files[0]); });

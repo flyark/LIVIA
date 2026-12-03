@@ -25,15 +25,14 @@
   .seq-flow { font:14px/2.6 ui-monospace,SFMono-Regular,Menlo,monospace; margin-top:.5rem; color:#1a2733; }
   .seq-flow .g10 { position:relative; margin-right:.75em; white-space:nowrap; }
   .seq-flow .g10::before { content:attr(data-n); position:absolute; top:-1.05em; right:.05em; font-size:.6rem; line-height:1; color:#8a93a0; font-weight:400; letter-spacing:0; }
-  .dropgrid { display:grid; grid-template-columns:repeat(4,1fr); gap:.8rem; }
-  .dz { border:2px dashed #b7c6d6; border-radius:10px; padding:1rem .8rem; text-align:center; color:#557; cursor:pointer; transition:.15s; }
+  .dropgrid { display:grid; grid-template-columns:repeat(2,1fr); gap:.75rem; }
+  .dz { border:2px dashed #b7c6d6; border-radius:10px; padding:.75rem .7rem; text-align:center; color:#557; cursor:pointer; transition:.15s; }
   .dz.hover { border-color:#2471A3; background:#eef5fb; }
-  .dz-ic { font-size:1.4rem; }
-  .dz-t { font-weight:600; color:#334; margin-top:.2rem; }
+  .dz-ic { font-size:1.3rem; }
+  .dz-t { font-weight:600; color:#334; margin-top:.15rem; }
   .dz-h { font-size:.72rem; color:#5E5E6E; margin-top:.15rem; }
-  .dz-l { font-size:.8rem; color:#2471A3; font-weight:600; margin-top:.4rem; min-height:1em; }
+  .dz-l { font-size:.8rem; color:#2471A3; font-weight:600; margin-top:.35rem; min-height:1em; }
   .opt { font-weight:400; font-size:.72rem; color:#5E6C6C; }
-  @media (max-width:900px){ .dropgrid { grid-template-columns:repeat(2,1fr); } }
   @media (max-width:520px){ .dropgrid { grid-template-columns:1fr; } }
   .chips { display:flex; flex-wrap:wrap; gap:.4rem; }
   .cchip { display:inline-flex; align-items:center; gap:.35rem; padding:.22rem .6rem; border:1px solid #d0d8e0; border-radius:14px; font-size:.78rem; cursor:pointer; background:#fff; user-select:none; transition:.12s; }
@@ -120,136 +119,173 @@
 </div>
 
 <div class="container" id="main-content" role="main">
-  <div class="card">
-      <div style="font-size:0.82rem; color:#6B6B6B; margin-bottom:0.8rem;">
-    Need the input? Generate it with <code style="background:#d6e9f8; color:#33414E; padding:0.1rem 0.3rem; border-radius:3px; font-size:0.75rem;">lis.py</code> from <a href="https://github.com/flyark/AFM-LIS" target="_blank" style="color:#2471A3; font-weight:600;">AFM-LIS</a>.
+  <div class="card" id="clip-input-card">
+    <div class="in-bar">
+      <span class="in-meta" id="clip-in-meta"></span>
+      <div class="in-actions">
+        <button type="button" class="btn-sm" data-toggle-input="clip-input-card" id="clip-in-toggle">Change files &amp; examples &#9662;</button>
+      </div>
+    </div>
+    <div class="in-body">
+      <div style="display:flex; align-items:center; justify-content:space-between; gap:0.5rem; flex-wrap:wrap; margin-bottom:0.55rem;">
+        <div class="card-sub" style="margin:0;">Need input? Generate with <code style="background:#d6e9f8; color:#33414E; padding:0.08rem 0.28rem; border-radius:3px; font-size:0.75rem;">lis.py</code> (<a href="https://github.com/flyark/AFM-LIS" target="_blank" rel="noopener" style="color:#2471A3; font-weight:600;">AFM-LIS</a>).<button type="button" class="qi" data-tip="3D structures are resolved from AlphaFold DB by exact FASTA sequence or protein name + length. Proteins not resolving? Drop the FASTA used for prediction (truncated/engineered chains match by exact sequence), upload an identity map, or use Auto-convert. Still stuck? Open an issue on github.com/flyark/LIVIA." aria-label="Input format and protein resolution help">?</button></div>
+        <button type="button" class="btn-sm in-collapse-btn" data-toggle-input="clip-input-card">Hide upload &#9652;</button>
       </div>
     <div class="dropgrid">
       <div class="dz" id="dz-csv">
         <div class="dz-ic">📄</div><div class="dz-t">lis.py output <b style="color:#c0392b">*</b> <span class="opt">+ FASTA</span></div>
-        <div class="dz-h">Drop lis.py output and FASTA here — CSV, XLSX, FASTA, or zips. Sorted automatically.</div>
+        <div class="dz-h">Drop CSV, XLSX, FASTA, or zip files (sorted automatically).</div>
         <div class="dz-l" id="ld-csv"></div>
         <input id="in-csv" type="file" accept=".csv,.tsv,.txt,.zip,.xlsx,.fasta,.fa,.faa,.fas,.fna,.mfa,.pep,.seq" multiple class="hidden">
       </div>
       <div class="dz" id="dz-fasta">
-        <div class="dz-ic">🧬</div><div class="dz-t">FASTA <span class="opt">optional · or drop with the lis.py file</span></div>
-        <div class="dz-h">Predicted sequences → color cLIR on the 3D structure and fill the sequence viewer (you can also drop these with the lis.py file)</div>
+        <div class="dz-ic">🧬</div><div class="dz-t">FASTA <span class="opt">optional · or drop with lis.py</span></div>
+        <div class="dz-h">Predicted sequences for exact UniProt matching, 3D coloring, and sequence viewer.</div>
         <div class="dz-l" id="ld-fasta"></div>
         <input id="in-fasta" type="file" accept=".fasta,.fa,.faa,.fas,.fna,.mfa,.pep,.seq,.txt,.zip" multiple class="hidden">
       </div>
-      <div class="dz" id="dz-meta">
-        <div class="dz-ic">🏷️</div><div class="dz-t">Identity map <span class="opt">optional</span></div>
-        <div class="dz-h"><b>name, chain</b> + ID columns (uniprot / gene / label — any scheme) · resolves arbitrary prediction names</div>
-        <div class="dz-l" id="ld-meta"></div>
-        <input id="in-meta" type="file" accept=".csv,.tsv,.txt" class="hidden">
+    </div>
+    <details class="livia-drawer" id="clip-opt-files" style="margin-top:.55rem;">
+      <summary>Optional files <span class="drawer-meta">(Identity map &middot; Custom PDB/CIF)</span></summary>
+      <div class="drawer-body">
+        <div class="dropgrid">
+          <div class="dz" id="dz-meta">
+            <div class="dz-ic">🏷️</div><div class="dz-t">Identity map <span class="opt">optional</span></div>
+            <div class="dz-h"><b>name, chain</b> + ID columns (uniprot / gene / label) &middot; resolves arbitrary names</div>
+            <div class="dz-l" id="ld-meta"></div>
+            <input id="in-meta" type="file" accept=".csv,.tsv,.txt" class="hidden">
+          </div>
+          <div class="dz" id="dz-struct">
+            <div class="dz-ic">🧊</div><div class="dz-t">Structure <span class="opt">optional</span></div>
+            <div class="dz-h">Upload PDB/CIF to use instead of AlphaFold DB</div>
+            <div class="dz-l" id="ld-struct"></div>
+            <input id="in-struct" type="file" accept=".pdb,.cif,.bcif,.ent,.mmcif" class="hidden">
+          </div>
+        </div>
       </div>
-      <div class="dz" id="dz-struct">
-        <div class="dz-ic">🧊</div><div class="dz-t">Structure <span class="opt">optional</span></div>
-        <div class="dz-h">Drag or click to upload a structure (PDB/CIF) to use instead of AlphaFold DB</div>
-        <div class="dz-l" id="ld-struct"></div>
-        <input id="in-struct" type="file" accept=".pdb,.cif,.bcif,.ent,.mmcif" class="hidden">
-      </div>
-    </div>
-    <div style="background:#eaf2f8; border:1px solid #b8d4e8; border-left:4px solid #2471A3; border-radius:6px; padding:.5rem .7rem; margin-top:.7rem; font-size:.82rem; color:#1f4e6b;">
-      <strong>Proteins not resolving?</strong> Drop the <strong>FASTA used for the prediction</strong> — proteins are matched by exact sequence, so a truncated or engineered chain will not resolve from its name alone. Otherwise fill in the identity-map template below, or use auto-convert. Tested with ColabFold inputs. Still stuck? <a href="https://github.com/flyark/LIVIA/issues" target="_blank" style="color:#2471A3; font-weight:600;">Open an issue on GitHub</a>.
-    </div>
-    <div id="meta-label-wrap" class="hidden" style="margin-top:.6rem; font-size:.85rem; color:#556;">
-      🏷️ Identity map · <span id="meta-stat"></span> · Label by: <select id="meta-label" aria-label="Identity map label column" style="font-size:.85rem; padding:2px 6px"></select>
-    </div>
-    <div id="skel-wrap" class="hidden" style="margin-top:.5rem; font-size:.82rem; color:#556;">
-      <b>Names showing as IDs</b> (UniProt accession, FlyBase, entry name) instead of gene symbols? &nbsp;<a href="#" id="mg-convert" style="display:inline-block; padding:3px 10px; background:#2471A3; color:#fff; border-radius:5px; font-weight:600; text-decoration:none">✨ Auto-convert names → gene symbols</a> &nbsp;— looks each ID up via mygene.info + UniProt. <select id="mg-species" aria-label="Species for ID conversion" style="font-size:.8rem; padding:1px 4px"><option value="">all species</option><option value="7227">fly</option><option value="9606">human</option><option value="10090">mouse</option><option value="10116">rat</option><option value="6239">worm</option><option value="7955">zebrafish</option><option value="559292">yeast</option><option value="3702">arabidopsis</option><option value="83333">E. coli</option></select> <label style="margin-left:2px; display:inline; font-weight:400;"><input type="checkbox" id="mg-auto" style="accent-color:#1a5276"> auto on load</label>
-      <br><span style="color:#5E5E6E; font-size:.78rem;">Or <a href="#" id="skel-link" style="color:#2471A3; font-weight:600">↓ download an identity-map template</a> to name each chain yourself.</span>
-    </div>
-    <div style="margin-top:.7rem; font-size:.85rem; color:#556;">
-      ▶ Try examples — kinase-transcription factor screen (<a href="https://www.biorxiv.org/content/10.1101/2025.10.10.681672" target="_blank" style="color:#2471A3">Kim et al. 2025</a>):<br>
-      <span style="color:#5E5E6E; font-size:.8rem;">fly TF &rarr;</span>
-      <a href="#" class="load-ex" data-file="ftz_kinase_screen.zip" data-gene="ftz" style="color:#2471A3; font-weight:600; text-decoration:none;">ftz</a> ·
-      <a href="#" class="load-ex" data-file="eve_kinase_screen.zip" data-gene="eve" style="color:#2471A3; font-weight:600; text-decoration:none;">eve</a> ·
-      <a href="#" class="load-ex" data-file="antp_kinase_screen.zip" data-gene="Antp" style="color:#2471A3; font-weight:600; text-decoration:none;">Antp</a>
-      &nbsp; <span style="color:#5E5E6E; font-size:.8rem;">fly kinase &rarr;</span>
-      <a href="#" class="load-ex" data-file="apkc_tf_screen.zip" data-gene="aPKC" style="color:#2471A3; font-weight:600; text-decoration:none;">aPKC</a> ·
-      <a href="#" class="load-ex" data-file="pdk1_tf_screen.zip" data-gene="Pdk1" style="color:#2471A3; font-weight:600; text-decoration:none;">Pdk1</a> ·
-      <a href="#" class="load-ex" data-file="s6k_tf_screen.zip" data-gene="S6k" style="color:#2471A3; font-weight:600; text-decoration:none;">S6k</a><br>
-      <span style="color:#5E5E6E; font-size:.8rem;">human TF &rarr;</span>
-      <a href="#" class="load-ex" data-file="jun_kinase_screen.zip" data-gene="JUN" style="color:#2471A3; font-weight:600; text-decoration:none;">JUN</a> ·
+    </details>
+    <div style="margin-top:.6rem; font-size:.83rem; color:#556; display:flex; align-items:center; gap:.35rem .55rem; flex-wrap:wrap; line-height:1.6;">
+      <span style="font-weight:600; color:#1a5276;">Quick examples:</span>
+      <span style="color:#5E5E6E; font-size:.76rem;">human TF &rarr;</span>
       <a href="#" class="load-ex" data-file="tp53_kinase_screen.zip" data-gene="TP53" style="color:#2471A3; font-weight:600; text-decoration:none;">TP53</a> ·
+      <a href="#" class="load-ex" data-file="jun_kinase_screen.zip" data-gene="JUN" style="color:#2471A3; font-weight:600; text-decoration:none;">JUN</a> ·
       <a href="#" class="load-ex" data-file="myc_kinase_screen.zip" data-gene="MYC" style="color:#2471A3; font-weight:600; text-decoration:none;">MYC</a>
-      &nbsp; <span style="color:#5E5E6E; font-size:.8rem;">human kinase &rarr;</span>
-      <a href="#" class="load-ex" data-file="akt1_tf_screen.zip" data-gene="AKT1" style="color:#2471A3; font-weight:600; text-decoration:none;">AKT1</a> ·
-      <a href="#" class="load-ex" data-file="p38a_tf_screen.zip" data-gene="MAPK14" style="color:#2471A3; font-weight:600; text-decoration:none;">p38&alpha;</a> ·
-      <a href="#" class="load-ex" data-file="chk1_tf_screen.zip" data-gene="CHEK1" style="color:#2471A3; font-weight:600; text-decoration:none;">CHK1</a>
-    </div>
-    <div style="margin-top:.55rem; font-size:.85rem; color:#556;">
-      ▶ …or one gene's evidence-supported interactome (fly literature or conserved interologs), from <a href="https://flyark.github.io/FlyPredictome-network/" target="_blank" style="color:#2471A3">FlyPredictome</a> (<a href="https://doi.org/10.64898/2026.04.14.718529" target="_blank" style="color:#2471A3">Kim et al. 2026</a>):<br>
-      <span style="color:#5E5E6E; font-size:.8rem;">RTK&ndash;Ras&ndash;MAPK &rarr;</span>
-      <a href="#" class="load-ex" data-file="https://flyark.github.io/FlyPredictome-clip-data/FBgn0003731.zip" data-gene="Egfr" style="color:#2471A3; font-weight:600; text-decoration:none;">Egfr</a> <span style="color:#667080; font-size:.72rem;">(EGFR)</span> ·
-      <a href="#" class="load-ex" data-file="https://flyark.github.io/FlyPredictome-clip-data/FBgn0283499.zip" data-gene="InR" style="color:#2471A3; font-weight:600; text-decoration:none;">InR</a> <span style="color:#667080; font-size:.72rem;">(insulin R)</span> ·
-      <a href="#" class="load-ex" data-file="https://flyark.github.io/FlyPredictome-clip-data/FBgn0285896.zip" data-gene="btl" style="color:#2471A3; font-weight:600; text-decoration:none;">btl</a> <span style="color:#667080; font-size:.72rem;">(FGFR)</span> ·
-      <a href="#" class="load-ex" data-file="https://flyark.github.io/FlyPredictome-clip-data/FBgn0003205.zip" data-gene="Ras85D" style="color:#2471A3; font-weight:600; text-decoration:none;">Ras85D</a> <span style="color:#667080; font-size:.72rem;">(Ras)</span> ·
-      <a href="#" class="load-ex" data-file="https://flyark.github.io/FlyPredictome-clip-data/FBgn0003256.zip" data-gene="rl" style="color:#2471A3; font-weight:600; text-decoration:none;">rl</a> <span style="color:#667080; font-size:.72rem;">(ERK)</span><br>
-      <span style="color:#5E5E6E; font-size:.8rem;">Notch &rarr;</span>
-      <a href="#" class="load-ex" data-file="https://flyark.github.io/FlyPredictome-clip-data/FBgn0004647.zip" data-gene="N" style="color:#2471A3; font-weight:600; text-decoration:none;">N</a> <span style="color:#667080; font-size:.72rem;">(Notch)</span> ·
-      <a href="#" class="load-ex" data-file="https://flyark.github.io/FlyPredictome-clip-data/FBgn0000463.zip" data-gene="Delta" style="color:#2471A3; font-weight:600; text-decoration:none;">Delta</a> ·
-      <a href="#" class="load-ex" data-file="https://flyark.github.io/FlyPredictome-clip-data/FBgn0004197.zip" data-gene="Ser" style="color:#2471A3; font-weight:600; text-decoration:none;">Ser</a> <span style="color:#667080; font-size:.72rem;">(Jagged)</span> ·
-      <a href="#" class="load-ex" data-file="https://flyark.github.io/FlyPredictome-clip-data/FBgn0004837.zip" data-gene="Su(H)" style="color:#2471A3; font-weight:600; text-decoration:none;">Su(H)</a> <span style="color:#667080; font-size:.72rem;">(CSL)</span> ·
-      <a href="#" class="load-ex" data-file="https://flyark.github.io/FlyPredictome-clip-data/FBgn0002973.zip" data-gene="numb" style="color:#2471A3; font-weight:600; text-decoration:none;">numb</a><br>
-      <span style="color:#5E5E6E; font-size:.8rem;">Wnt &rarr;</span>
-      <a href="#" class="load-ex" data-file="https://flyark.github.io/FlyPredictome-clip-data/FBgn0284084.zip" data-gene="wg" style="color:#2471A3; font-weight:600; text-decoration:none;">wg</a> <span style="color:#667080; font-size:.72rem;">(Wnt)</span> ·
-      <a href="#" class="load-ex" data-file="https://flyark.github.io/FlyPredictome-clip-data/FBgn0001085.zip" data-gene="fz" style="color:#2471A3; font-weight:600; text-decoration:none;">fz</a> <span style="color:#667080; font-size:.72rem;">(Frizzled)</span> ·
-      <a href="#" class="load-ex" data-file="https://flyark.github.io/FlyPredictome-clip-data/FBgn0000499.zip" data-gene="dsh" style="color:#2471A3; font-weight:600; text-decoration:none;">dsh</a> <span style="color:#667080; font-size:.72rem;">(Dishevelled)</span> ·
-      <a href="#" class="load-ex" data-file="https://flyark.github.io/FlyPredictome-clip-data/FBgn0000117.zip" data-gene="arm" style="color:#2471A3; font-weight:600; text-decoration:none;">arm</a> <span style="color:#667080; font-size:.72rem;">(&beta;-catenin)</span> ·
-      <a href="#" class="load-ex" data-file="https://flyark.github.io/FlyPredictome-clip-data/FBgn0003371.zip" data-gene="sgg" style="color:#2471A3; font-weight:600; text-decoration:none;">sgg</a> <span style="color:#667080; font-size:.72rem;">(GSK-3)</span><br>
-      <span style="color:#5E5E6E; font-size:.8rem;">BMP / TGF-&beta; &rarr;</span>
-      <a href="#" class="load-ex" data-file="https://flyark.github.io/FlyPredictome-clip-data/FBgn0000490.zip" data-gene="dpp" style="color:#2471A3; font-weight:600; text-decoration:none;">dpp</a> <span style="color:#667080; font-size:.72rem;">(BMP)</span> ·
-      <a href="#" class="load-ex" data-file="https://flyark.github.io/FlyPredictome-clip-data/FBgn0003716.zip" data-gene="tkv" style="color:#2471A3; font-weight:600; text-decoration:none;">tkv</a> <span style="color:#667080; font-size:.72rem;">(BMPR-I)</span> ·
-      <a href="#" class="load-ex" data-file="https://flyark.github.io/FlyPredictome-clip-data/FBgn0003169.zip" data-gene="put" style="color:#2471A3; font-weight:600; text-decoration:none;">put</a> <span style="color:#667080; font-size:.72rem;">(BMPR-II)</span> ·
-      <a href="#" class="load-ex" data-file="https://flyark.github.io/FlyPredictome-clip-data/FBgn0011648.zip" data-gene="Mad" style="color:#2471A3; font-weight:600; text-decoration:none;">Mad</a> <span style="color:#667080; font-size:.72rem;">(Smad1/5)</span> ·
-      <a href="#" class="load-ex" data-file="https://flyark.github.io/FlyPredictome-clip-data/FBgn0011655.zip" data-gene="Med" style="color:#2471A3; font-weight:600; text-decoration:none;">Med</a> <span style="color:#667080; font-size:.72rem;">(Smad4)</span><br>
-      <span style="color:#5E5E6E; font-size:.8rem;">or jump to any gene &rarr;</span>
-      <input id="clip-gene-jump" aria-label="Jump to FlyPredictome network gene" list="clip-gene-list" placeholder="e.g. aPKC, ci, Stat92E&hellip;" autocomplete="off" spellcheck="false" style="font-size:.8rem; padding:2px 7px; border:1px solid #ccd; border-radius:6px; width:160px;">
+      <span style="color:#5E5E6E; font-size:.76rem;">&nbsp;human kinase &rarr;</span>
+      <a href="#" class="load-ex" data-file="akt1_tf_screen.zip" data-gene="AKT1" style="color:#2471A3; font-weight:600; text-decoration:none;">AKT1</a>
+      <span style="color:#5E5E6E; font-size:.76rem;">&nbsp;fly TF &rarr;</span>
+      <a href="#" class="load-ex" data-file="ftz_kinase_screen.zip" data-gene="ftz" style="color:#2471A3; font-weight:600; text-decoration:none;">ftz</a>
+      <span style="color:#5E5E6E; font-size:.76rem;">&nbsp;FlyPredictome &rarr;</span>
+      <a href="#" class="load-ex" data-file="https://flyark.github.io/FlyPredictome-clip-data/FBgn0003731.zip" data-gene="Egfr" style="color:#2471A3; font-weight:600; text-decoration:none;">Egfr</a>
+      <span style="color:#5E5E6E; font-size:.76rem;">&middot; jump to fly gene:</span>
+      <input id="clip-gene-jump" aria-label="Jump to FlyPredictome network gene" list="clip-gene-list" placeholder="e.g. aPKC, ci, Stat92E&hellip;" autocomplete="off" spellcheck="false" style="font-size:.78rem; padding:2px 7px; border:1px solid #ccd; border-radius:6px; width:155px;">
       <datalist id="clip-gene-list"></datalist>
-      &nbsp; <a href="https://flyark.github.io/FlyPredictome-network/" target="_blank" rel="noopener" style="color:#2471A3; font-weight:600; text-decoration:none;">browse the full network &rarr;</a>
     </div>
-    <div class="row" style="margin-top:1rem">
-      <label>Query protein: <select id="gene"><option>—</option></select></label>
-      <label title="every model that reaches the cutoff is clustered, whatever its rank">iLIS ≥ <input id="ilis" type="number" value="0.223" step="0.01" style="width:92px"></label>
-      <label title="iLIS confidence tiers (Moderate ≥ 0.223, High ≥ 0.339, Very high ≥ 0.551; 10% / 5% / 1% empirical FPR) calibrated on the top-ranked of five heterodimer models predicted with AlphaFold-Multimer v2.3 weights (ColabFold --model-type alphafold2_multimer_v3); reference tiers only for other predictors or homodimers">Confidence <select id="fpr">
-        <option value="">custom</option>
-        <option value="0.223" selected>Moderate (0.223)</option>
-        <option value="0.339">High (0.339)</option>
-        <option value="0.551">Very high (0.551)</option>
-      </select></label>
-      <label title="the N highest-iLIS predictions (partners, when one prediction per partner is on)">top N <input id="topn" type="number" placeholder="all" step="5" style="width:64px"></label>
-      <label title="Cluster each partner once, on its best-iLIS prediction among its models that pass (any model of a partner that passes counts), instead of every passing model"><input type="checkbox" id="one-per-partner"> one prediction per partner</label>
-      <button id="run" class="btn btn-primary" disabled>Generate report</button>
-      <span id="status" role="status" aria-live="polite"></span>
-    </div>
-    <div id="subset-wrap" class="hidden" style="margin-top:.7rem; font-size:.85rem; color:#556;">
-      🔎 Include partners: <span id="subset-stat"></span>
-      &nbsp;<a href="#" id="subset-all" style="color:#2471A3; font-weight:600">all</a> ·
-      <a href="#" id="subset-none" style="color:#2471A3; font-weight:600">none</a>
-      &nbsp;·&nbsp;<a href="#" id="subset-dl" style="color:#2471A3; font-weight:600">↓ review list</a> ·
-      <label style="color:#2471A3; font-weight:600; cursor:pointer">↑ upload<input type="file" id="subset-ul" accept=".csv,.tsv,.txt" class="hidden"></label> ·
-      <a href="#" id="subset-dl-lis" style="color:#2471A3; font-weight:600">↓ lis.py output (selected)</a> ·
-      <a href="#" id="subset-dl-fasta" style="color:#2471A3; font-weight:600">↓ FASTA (selected)</a>
-      <div id="subset-list" style="margin-top:.4rem; max-height:150px; overflow:auto; display:flex; flex-wrap:wrap; gap:.3rem .8rem;"></div>
-    </div>
-    <div id="clip-clust-wrap" class="hidden" style="margin-top:.5rem; font-size:.85rem; color:#556;">
-      🎨 Cluster assignment: <span id="clip-clust-stat">fingerprint clustering (automatic)</span>
-      &nbsp;·&nbsp;<label style="color:#2471A3; font-weight:600; cursor:pointer">↑ upload <code>partner,cluster</code><input type="file" id="clip-clust-ul" accept=".csv,.tsv,.txt" class="hidden"></label>
-      <span id="clip-clust-mode-wrap" class="hidden">&nbsp;·&nbsp;<select id="clip-clustmode" style="font-size:.8rem; padding:1px 4px; border:1px solid #ccd; border-radius:5px"><option value="user">use my clusters</option><option value="fingerprint">fingerprint clustering</option></select> · <a href="#" id="clip-clust-clear" style="color:#c0392b; font-weight:600">✕ clear</a></span>
-    </div>
-    <div class="row" style="margin-top:.6rem; font-size:.85rem; color:#556">
-      <span class="muted">3D structure via AlphaFold DB — resolved from FASTA sequence (exact) or protein name + length.</span>
+    <details class="livia-drawer" style="margin-top:.45rem;">
+      <summary>More screen &amp; FlyPredictome examples <span class="drawer-meta">(26 genes)</span></summary>
+      <div class="drawer-body" style="font-size:.83rem; color:#556; line-height:1.75;">
+        <div>
+          Kinase-TF screen (<a href="https://www.biorxiv.org/content/10.1101/2025.10.10.681672" target="_blank" rel="noopener" style="color:#2471A3">Kim et al. 2025</a>):<br>
+          <span style="color:#5E5E6E; font-size:.78rem;">fly TF &rarr;</span>
+          <a href="#" class="load-ex" data-file="eve_kinase_screen.zip" data-gene="eve" style="color:#2471A3; font-weight:600; text-decoration:none;">eve</a> ·
+          <a href="#" class="load-ex" data-file="antp_kinase_screen.zip" data-gene="Antp" style="color:#2471A3; font-weight:600; text-decoration:none;">Antp</a>
+          &nbsp; <span style="color:#5E5E6E; font-size:.78rem;">fly kinase &rarr;</span>
+          <a href="#" class="load-ex" data-file="apkc_tf_screen.zip" data-gene="aPKC" style="color:#2471A3; font-weight:600; text-decoration:none;">aPKC</a> ·
+          <a href="#" class="load-ex" data-file="pdk1_tf_screen.zip" data-gene="Pdk1" style="color:#2471A3; font-weight:600; text-decoration:none;">Pdk1</a> ·
+          <a href="#" class="load-ex" data-file="s6k_tf_screen.zip" data-gene="S6k" style="color:#2471A3; font-weight:600; text-decoration:none;">S6k</a>
+          &nbsp; <span style="color:#5E5E6E; font-size:.78rem;">human kinase &rarr;</span>
+          <a href="#" class="load-ex" data-file="p38a_tf_screen.zip" data-gene="MAPK14" style="color:#2471A3; font-weight:600; text-decoration:none;">p38&alpha;</a> ·
+          <a href="#" class="load-ex" data-file="chk1_tf_screen.zip" data-gene="CHEK1" style="color:#2471A3; font-weight:600; text-decoration:none;">CHK1</a>
+        </div>
+        <div style="margin-top:.45rem;">
+          Evidence-supported fly interactomes from <a href="https://flyark.github.io/FlyPredictome-network/" target="_blank" rel="noopener" style="color:#2471A3">FlyPredictome</a> (<a href="https://doi.org/10.64898/2026.04.14.718529" target="_blank" rel="noopener" style="color:#2471A3">Kim et al. 2026</a>):<br>
+          <span style="color:#5E5E6E; font-size:.78rem;">RTK&ndash;Ras&ndash;MAPK &rarr;</span>
+          <a href="#" class="load-ex" data-file="https://flyark.github.io/FlyPredictome-clip-data/FBgn0283499.zip" data-gene="InR" style="color:#2471A3; font-weight:600; text-decoration:none;">InR</a> <span style="color:#667080; font-size:.72rem;">(insulin R)</span> ·
+          <a href="#" class="load-ex" data-file="https://flyark.github.io/FlyPredictome-clip-data/FBgn0285896.zip" data-gene="btl" style="color:#2471A3; font-weight:600; text-decoration:none;">btl</a> <span style="color:#667080; font-size:.72rem;">(FGFR)</span> ·
+          <a href="#" class="load-ex" data-file="https://flyark.github.io/FlyPredictome-clip-data/FBgn0003205.zip" data-gene="Ras85D" style="color:#2471A3; font-weight:600; text-decoration:none;">Ras85D</a> <span style="color:#667080; font-size:.72rem;">(Ras)</span> ·
+          <a href="#" class="load-ex" data-file="https://flyark.github.io/FlyPredictome-clip-data/FBgn0003256.zip" data-gene="rl" style="color:#2471A3; font-weight:600; text-decoration:none;">rl</a> <span style="color:#667080; font-size:.72rem;">(ERK)</span><br>
+          <span style="color:#5E5E6E; font-size:.78rem;">Notch &rarr;</span>
+          <a href="#" class="load-ex" data-file="https://flyark.github.io/FlyPredictome-clip-data/FBgn0004647.zip" data-gene="N" style="color:#2471A3; font-weight:600; text-decoration:none;">N</a> <span style="color:#667080; font-size:.72rem;">(Notch)</span> ·
+          <a href="#" class="load-ex" data-file="https://flyark.github.io/FlyPredictome-clip-data/FBgn0000463.zip" data-gene="Delta" style="color:#2471A3; font-weight:600; text-decoration:none;">Delta</a> ·
+          <a href="#" class="load-ex" data-file="https://flyark.github.io/FlyPredictome-clip-data/FBgn0004197.zip" data-gene="Ser" style="color:#2471A3; font-weight:600; text-decoration:none;">Ser</a> <span style="color:#667080; font-size:.72rem;">(Jagged)</span> ·
+          <a href="#" class="load-ex" data-file="https://flyark.github.io/FlyPredictome-clip-data/FBgn0004837.zip" data-gene="Su(H)" style="color:#2471A3; font-weight:600; text-decoration:none;">Su(H)</a> <span style="color:#667080; font-size:.72rem;">(CSL)</span> ·
+          <a href="#" class="load-ex" data-file="https://flyark.github.io/FlyPredictome-clip-data/FBgn0002973.zip" data-gene="numb" style="color:#2471A3; font-weight:600; text-decoration:none;">numb</a><br>
+          <span style="color:#5E5E6E; font-size:.78rem;">Wnt &rarr;</span>
+          <a href="#" class="load-ex" data-file="https://flyark.github.io/FlyPredictome-clip-data/FBgn0284084.zip" data-gene="wg" style="color:#2471A3; font-weight:600; text-decoration:none;">wg</a> <span style="color:#667080; font-size:.72rem;">(Wnt)</span> ·
+          <a href="#" class="load-ex" data-file="https://flyark.github.io/FlyPredictome-clip-data/FBgn0001085.zip" data-gene="fz" style="color:#2471A3; font-weight:600; text-decoration:none;">fz</a> <span style="color:#667080; font-size:.72rem;">(Frizzled)</span> ·
+          <a href="#" class="load-ex" data-file="https://flyark.github.io/FlyPredictome-clip-data/FBgn0000499.zip" data-gene="dsh" style="color:#2471A3; font-weight:600; text-decoration:none;">dsh</a> <span style="color:#667080; font-size:.72rem;">(Dishevelled)</span> ·
+          <a href="#" class="load-ex" data-file="https://flyark.github.io/FlyPredictome-clip-data/FBgn0000117.zip" data-gene="arm" style="color:#2471A3; font-weight:600; text-decoration:none;">arm</a> <span style="color:#667080; font-size:.72rem;">(&beta;-catenin)</span> ·
+          <a href="#" class="load-ex" data-file="https://flyark.github.io/FlyPredictome-clip-data/FBgn0003371.zip" data-gene="sgg" style="color:#2471A3; font-weight:600; text-decoration:none;">sgg</a> <span style="color:#667080; font-size:.72rem;">(GSK-3)</span><br>
+          <span style="color:#5E5E6E; font-size:.78rem;">BMP / TGF-&beta; &rarr;</span>
+          <a href="#" class="load-ex" data-file="https://flyark.github.io/FlyPredictome-clip-data/FBgn0000490.zip" data-gene="dpp" style="color:#2471A3; font-weight:600; text-decoration:none;">dpp</a> <span style="color:#667080; font-size:.72rem;">(BMP)</span> ·
+          <a href="#" class="load-ex" data-file="https://flyark.github.io/FlyPredictome-clip-data/FBgn0003716.zip" data-gene="tkv" style="color:#2471A3; font-weight:600; text-decoration:none;">tkv</a> <span style="color:#667080; font-size:.72rem;">(BMPR-I)</span> ·
+          <a href="#" class="load-ex" data-file="https://flyark.github.io/FlyPredictome-clip-data/FBgn0003169.zip" data-gene="put" style="color:#2471A3; font-weight:600; text-decoration:none;">put</a> <span style="color:#667080; font-size:.72rem;">(BMPR-II)</span> ·
+          <a href="#" class="load-ex" data-file="https://flyark.github.io/FlyPredictome-clip-data/FBgn0011648.zip" data-gene="Mad" style="color:#2471A3; font-weight:600; text-decoration:none;">Mad</a> <span style="color:#667080; font-size:.72rem;">(Smad1/5)</span> ·
+          <a href="#" class="load-ex" data-file="https://flyark.github.io/FlyPredictome-clip-data/FBgn0011655.zip" data-gene="Med" style="color:#2471A3; font-weight:600; text-decoration:none;">Med</a> <span style="color:#667080; font-size:.72rem;">(Smad4)</span>
+          &nbsp;&middot;&nbsp;<a href="https://flyark.github.io/FlyPredictome-network/" target="_blank" rel="noopener" style="color:#2471A3; font-weight:600; text-decoration:none;">browse full network &rarr;</a>
+        </div>
+      </div>
+    </details>
+    </div><!-- /.in-body (upload & examples collapse here; live filters & recovery stay visible below) -->
+
+    <!-- Always-visible live analysis & filters bar -->
+    <div id="clip-filters-bar" style="border-top:1px solid #edf2f7; margin-top:.55rem; padding-top:.55rem;">
+      <div class="row" style="gap:.45rem .8rem; font-size:.84rem;">
+        <label style="font-size:.82rem;">Query: <select id="gene" style="font-size:.82rem; padding:.25rem .45rem; max-width:220px;"><option>—</option></select></label>
+        <label style="font-size:.82rem;" title="Every model that reaches the cutoff is clustered, whatever its rank">iLIS &ge; <input id="ilis" type="number" value="0.223" step="0.01" style="width:74px; font-size:.82rem; padding:.25rem .4rem;"></label>
+        <label style="font-size:.82rem;">Confidence <select id="fpr" style="font-size:.82rem; padding:.25rem .4rem;">
+          <option value="">custom</option>
+          <option value="0.223" selected>Moderate (0.223)</option>
+          <option value="0.339">High (0.339)</option>
+          <option value="0.551">Very high (0.551)</option>
+        </select><button type="button" class="qi" data-tip="iLIS confidence tiers (Moderate ≥ 0.223, High ≥ 0.339, Very high ≥ 0.551; 10% / 5% / 1% empirical FPR) were calibrated on the top-ranked of five heterodimer models predicted with AlphaFold-Multimer v2.3 weights (ColabFold --model-type alphafold2_multimer_v3; Kim et al., 2026). Standardized reference tiers only for other predictors or homodimers." aria-label="About iLIS confidence tiers">?</button></label>
+        <label style="font-size:.82rem;" title="The N highest-iLIS predictions (partners, when one prediction per partner is on)">top N <input id="topn" type="number" placeholder="all" step="5" style="width:56px; font-size:.82rem; padding:.25rem .4rem;"></label>
+        <label style="font-size:.82rem;" title="Cluster each partner once, on its best-iLIS prediction among its models that pass, instead of every passing model"><input type="checkbox" id="one-per-partner"> one per partner</label>
+        <button id="run" class="btn btn-primary" style="padding:.32rem .85rem; font-size:.82rem; margin:0;" disabled>Generate</button>
+        <span id="status" role="status" aria-live="polite" style="font-size:.8rem; margin-left:0;"></span>
+      </div>
+      <div id="resolve-help-box" class="hidden" style="background:#eaf2f8; border:1px solid #b8d4e8; border-left:4px solid #2471A3; border-radius:6px; padding:.45rem .65rem; margin-top:.5rem; font-size:.8rem; color:#1f4e6b;">
+        <strong>Proteins not resolving?</strong> Drop the <strong>FASTA used for the prediction</strong> (exact sequence match), fill in the identity-map template below, or use auto-convert. Still stuck? <a href="https://github.com/flyark/LIVIA/issues" target="_blank" rel="noopener" style="color:#2471A3; font-weight:600;">Open an issue on GitHub</a>.
+      </div>
+      <div id="meta-label-wrap" class="hidden" style="margin-top:.45rem; font-size:.82rem; color:#556;">
+        🏷️ Identity map · <span id="meta-stat"></span> · Label by: <select id="meta-label" aria-label="Identity map label column" style="font-size:.82rem; padding:2px 6px"></select>
+      </div>
+      <div id="skel-wrap" class="hidden" style="margin-top:.4rem; font-size:.79rem; color:#556;">
+        <span>IDs instead of gene symbols?</span> &nbsp;<a href="#" id="mg-convert" style="display:inline-block; padding:2px 8px; background:#2471A3; color:#fff; border-radius:5px; font-weight:600; text-decoration:none">✨ Auto-convert</a> <select id="mg-species" aria-label="Species for ID conversion" style="font-size:.78rem; padding:1px 4px"><option value="">all species</option><option value="7227">fly</option><option value="9606">human</option><option value="10090">mouse</option><option value="10116">rat</option><option value="6239">worm</option><option value="7955">zebrafish</option><option value="559292">yeast</option><option value="3702">arabidopsis</option><option value="83333">E. coli</option></select> <label style="margin-left:2px; display:inline; font-weight:400;"><input type="checkbox" id="mg-auto" style="accent-color:#1a5276"> auto</label>
+        &middot; <a href="#" id="skel-link" style="color:#2471A3; font-weight:600">↓ template</a><button type="button" class="qi" data-tip="Auto-convert looks up UniProt accessions, FlyBase IDs, or entry names via mygene.info + UniProt to map them to official gene symbols. Or download an identity-map template to assign custom names." aria-label="About name conversion">?</button>
+      </div>
+      <details class="livia-drawer hidden" id="clip-partners-drawer" style="margin:.45rem 0 0;">
+        <summary><span>Partners (<span id="clip-partners-count">&mdash;</span>) &amp; exports</span> <span class="drawer-meta">subset checkboxes &middot; filtered CSV/FASTA &middot; custom clusters</span></summary>
+        <div class="drawer-body" style="padding:.55rem .75rem;">
+          <div id="subset-wrap" class="hidden" style="font-size:.83rem; color:#556;">
+            🔎 Include partners: <span id="subset-stat"></span>
+            &nbsp;<a href="#" id="subset-all" style="color:#2471A3; font-weight:600">all</a> ·
+            <a href="#" id="subset-none" style="color:#2471A3; font-weight:600">none</a>
+            &nbsp;·&nbsp;<a href="#" id="subset-dl" style="color:#2471A3; font-weight:600">↓ review list</a> ·
+            <label style="color:#2471A3; font-weight:600; cursor:pointer">↑ upload<input type="file" id="subset-ul" accept=".csv,.tsv,.txt" class="hidden"></label> ·
+            <a href="#" id="subset-dl-lis" style="color:#2471A3; font-weight:600">↓ lis.py output (selected)</a> ·
+            <a href="#" id="subset-dl-fasta" style="color:#2471A3; font-weight:600">↓ FASTA (selected)</a>
+            <div id="subset-list" style="margin-top:.4rem; max-height:150px; overflow:auto; display:flex; flex-wrap:wrap; gap:.3rem .8rem;"></div>
+          </div>
+          <div id="clip-clust-wrap" class="hidden" style="margin-top:.45rem; font-size:.83rem; color:#556;">
+            🎨 Cluster assignment: <span id="clip-clust-stat">fingerprint clustering (automatic)</span>
+            &nbsp;·&nbsp;<label style="color:#2471A3; font-weight:600; cursor:pointer">↑ upload <code>partner,cluster</code><input type="file" id="clip-clust-ul" accept=".csv,.tsv,.txt" class="hidden"></label>
+            <span id="clip-clust-mode-wrap" class="hidden">&nbsp;·&nbsp;<select id="clip-clustmode" style="font-size:.8rem; padding:1px 4px; border:1px solid #ccd; border-radius:5px"><option value="user">use my clusters</option><option value="fingerprint">fingerprint clustering</option></select> · <a href="#" id="clip-clust-clear" style="color:#c0392b; font-weight:600">✕ clear</a></span>
+          </div>
+        </div>
+      </details>
     </div>
   </div>
 
   <div id="report" class="hidden" data-subnav>
     <div class="card">
       <div class="row" style="justify-content:space-between">
-        <div><h2 data-nav="Summary" id="title" style="margin:0"></h2><div class="muted" id="subtitle"></div><div class="muted" id="query-uniprot" style="margin-top:3px"></div>
-          <div class="muted" id="uniprot-fix" style="margin-top:3px; font-size:.78rem">
-            Resolved from the names in your file, so it might land on the wrong protein or species. Not right?
+        <div><h2 data-nav="Summary" id="title" style="margin:0"></h2><div class="muted" id="subtitle"></div>
+          <div style="display:flex; align-items:baseline; gap:0.4rem; flex-wrap:wrap; margin-top:3px;">
+            <span class="muted" id="query-uniprot"></span>
+            <button type="button" id="uniprot-fix-toggle" class="link-btn muted hidden">Wrong UniProt?</button>
+          </div>
+          <div class="muted hidden" id="uniprot-fix" style="margin-top:4px; font-size:.78rem">
+            <span id="uniprot-fix-msg">Resolved by name — wrong protein or species?</span>
             <input id="uniprot-force" aria-label="Override UniProt accession" placeholder="UniProt accession, e.g. Q7KU87" style="font-size:.78rem; padding:1px 4px; width:190px">
             <button class="ghost" id="uniprot-go" style="font-size:.72rem; padding:1px 7px">use this</button>
             <span id="uniprot-forced" class="hidden" style="color:#1a5276; font-weight:600"></span>
@@ -262,20 +298,24 @@
           <span class="stat"><b id="s-len">0</b><span>query length</span></span>
         </div>
       </div>
-    </div>
-
-    <div class="card" style="padding:.5rem 1rem; display:flex; align-items:center; gap:.7rem; flex-wrap:wrap">
-      <span style="font-weight:600; color:#1a5276">Cluster colors</span>
-      <select id="palette" aria-label="Cluster color palette" style="font-size:.9rem; padding:2px 6px"><option value="auto" selected>auto (scales with cluster count)</option><option value="tab10">tab10</option><option value="tab20">tab20</option><option value="tab20b">tab20b</option><option value="tab20c">tab20c</option><option value="distinct">distinct (60+, no repeats)</option></select>
-      <span class="muted">&mdash; applies to all panels (heatmap, frequency, 3D, scatter)</span>
-      <div id="clustercolor-upload" style="flex-basis:100%"></div>
+      <div style="border-top:1px solid #edf2f7; margin-top:.65rem; padding-top:.5rem; display:flex; align-items:center; gap:.55rem .7rem; flex-wrap:wrap; font-size:.83rem;">
+        <span style="font-weight:600; color:#1a5276;">Cluster colors</span>
+        <select id="palette" aria-label="Cluster color palette" style="font-size:.84rem; padding:2px 6px; border:1px solid #ccd6e0; border-radius:6px; background:#fff;"><option value="auto" selected>auto (scales with cluster count)</option><option value="tab10">tab10</option><option value="tab20">tab20</option><option value="tab20b">tab20b</option><option value="tab20c">tab20c</option><option value="distinct">distinct (60+, no repeats)</option></select>
+        <span class="muted">applies to all panels</span>
+        <div id="clustercolor-upload" style="display:inline-flex; flex-wrap:wrap; align-items:center; gap:0.4rem;"></div>
+      </div>
     </div>
 
     <div class="card">
       <h2 data-nav="Frequency" style="display:flex; justify-content:space-between; align-items:baseline; gap:1rem; flex-wrap:wrap">Contact residue frequency
         <span style="font-weight:400; font-size:.76rem; color:#667; display:inline-flex; align-items:center; gap:.4rem; flex-wrap:wrap">style<select class="clip-style freq-style" title="by cluster: each cluster over all models; all models: combined total only; classic: bars colored by the dominant cluster" onchange="setClipStyle(this.value)"><option value="cluster">by cluster</option><option value="total">all models</option><option value="classic">classic</option></select><label class="clip-rlab" style="display:inline-flex;align-items:center;gap:3px;cursor:pointer" title="show cluster names at the right"><input type="checkbox" class="clip-rlabels" checked onchange="setClipLabels(this.checked)">right labels</label> &middot; x-ticks<input id="clip-xticks" type="number" value="15" min="2" max="40" step="1" title="residue x-tick count (frequency + fingerprint)" style="width:44px" onchange="if(LAST){renderFreq(LAST);renderHeatmap(LAST);}"> <button type="button" class="clip-sz-btn" onclick="const b=this.nextElementSibling;b.hidden=!b.hidden;this.textContent=b.hidden?'SVG size ▸':'SVG size ▾'">SVG size ▸</button><span class="clip-sz-box" hidden>w<input id="svg-w" type="number" value="900" step="50" title="width (px)" style="width:62px"> &middot; h<input id="svg-h" type="number" placeholder="auto" step="20" title="height (px; blank = auto)" style="width:56px"> &middot; font<input id="svg-fs" type="number" value="9" step="1" title="font size (pt)" style="width:44px"></span> <button class="ghost" id="svg-freq">&#8595; SVG</button></span>
       </h2>
-      <div class="muted">How often each query residue is a contact residue (cLIR) across predictions (each model of each partner; one per partner when that box is ticked), <span id="freq-style-note">one line per cluster over the total (gray)</span> · click clusters to filter.<br><b>C<i>n</i> (N)</b>: N = predictions (AlphaFold ranks) in that cluster.<br>Tracks below the bars: AlphaFold <b>pLDDT</b> (0&ndash;100) &mdash; <span style="white-space:nowrap"><span style="display:inline-block;width:10px;height:10px;border-radius:2px;vertical-align:-1px;background:#FF7D45"></span> &le;50 &nbsp;<span style="display:inline-block;width:10px;height:10px;border-radius:2px;vertical-align:-1px;background:#FFDB13"></span> 50&ndash;70 &nbsp;<span style="display:inline-block;width:10px;height:10px;border-radius:2px;vertical-align:-1px;background:#65CBF3"></span> 70&ndash;90 &nbsp;<span style="display:inline-block;width:10px;height:10px;border-radius:2px;vertical-align:-1px;background:#0053D6"></span> &gt;90</span><span class="am-only hidden"><br><b style="color:#a33">AM path.</b> = AlphaMissense mean pathogenicity per residue (averaged over all ~19 substitutions at that position; blue = benign &rarr; red = pathogenic; human only, from AlphaFold DB).</span></div>
+      <div class="card-sub">
+        <span>cLIR frequency (<span id="freq-style-note">one line per cluster over total</span>) &middot; click chips to filter &middot; pLDDT:</span>
+        <span style="white-space:nowrap"><span style="display:inline-block;width:9px;height:9px;border-radius:2px;vertical-align:-1px;background:#FF7D45"></span> &le;50 <span style="display:inline-block;width:9px;height:9px;border-radius:2px;vertical-align:-1px;background:#FFDB13"></span> 50&ndash;70 <span style="display:inline-block;width:9px;height:9px;border-radius:2px;vertical-align:-1px;background:#65CBF3"></span> 70&ndash;90 <span style="display:inline-block;width:9px;height:9px;border-radius:2px;vertical-align:-1px;background:#0053D6"></span> &gt;90</span>
+        <span class="am-only hidden">&middot; <b style="color:#a33">AM</b> benign&rarr;pathogenic</span>
+        <button type="button" class="qi" data-tip="Shows how often each query residue is a contact residue (cLIR) across predictions (every passing model of each partner, or one best-iLIS model per partner when that option is checked). Cn (N): N = predictions (AlphaFold ranks) in that cluster. Tracks below bars show AlphaFold pLDDT (0–100) and, for human proteins from AlphaFold DB, AM path. = AlphaMissense mean pathogenicity averaged over all ~19 substitutions per position (blue = benign, red = pathogenic)." aria-label="About frequency plot and tracks">?</button>
+      </div>
       <div id="freq-chips" class="chips" style="margin:.4rem 0"></div>
       <canvas id="freq"></canvas>
       <div id="freq-domains" style="font-size:.8rem; color:#556; margin-top:.35rem; line-height:1.55"></div>
@@ -287,63 +327,67 @@
       <h2 data-nav="Fingerprint" style="display:flex; justify-content:space-between; align-items:baseline; gap:1rem; flex-wrap:wrap">Clustered interaction fingerprint
         <span style="font-weight:400; font-size:.76rem; color:#667; display:inline-flex; align-items:center; gap:.4rem; flex-wrap:wrap">style<select class="clip-style" title="by cluster: each cluster in its own color; classic: one color for every contact" onchange="setClipStyle(this.value)"><option value="cluster">by cluster</option><option value="classic">classic</option></select><label class="clip-rlab" style="display:inline-flex;align-items:center;gap:3px;cursor:pointer" title="show cluster names at the right"><input type="checkbox" class="clip-rlabels" checked onchange="setClipLabels(this.checked)">right labels</label> <button type="button" class="clip-sz-btn" onclick="const b=this.nextElementSibling;b.hidden=!b.hidden;this.textContent=b.hidden?'SVG size ▸':'SVG size ▾'">SVG size ▸</button><span class="clip-sz-box" hidden>w<input id="hm-w" type="number" value="900" step="50" title="width (px)" style="width:62px"> &middot; h<input id="hm-h" type="number" placeholder="auto" step="20" title="height (px; blank = auto)" style="width:56px"> &middot; font<input id="hm-fs" type="number" value="9" step="1" title="font size (pt)" style="width:44px"></span> <button class="ghost" id="svg-heatmap">&#8595; SVG</button></span>
       </h2>
-      <div class="muted" id="fp-note">Rows = partners (dendrogram order), columns = query residues. cLIR contacts in their cluster's color, very light = none; left: dendrogram + cluster strip; right: each cluster, its predictions and the partners with the most predictions.</div>
+      <div class="card-sub"><span id="fp-note">Rows = partners (dendrogram order) &middot; columns = query residues &middot; colored = cLIR contact.</span><button type="button" class="qi" data-tip="Each row is a passing prediction ordered by hierarchical clustering (cosine + average linkage); columns are query residues. Left: dendrogram + cluster strip. Right: each cluster's prediction count and top partners." aria-label="About interaction fingerprint">?</button></div>
       <div id="fp-chips" class="chips" style="margin:.4rem 0"></div>
       <canvas id="heatmap"></canvas>
     </div>
 
     <div class="card">
       <h2 data-nav="Clusters">Cluster info</h2>
-      <div class="muted">Partners in each cluster (dendrogram order) — <b>(proteins / predictions)</b>. A partner can have several AlphaFold ranks (each prediction's own model order, ipTM-based, not the iLIS order), so it may appear at multiple rows and across clusters. With <i>one prediction per partner</i> ticked, each partner is clustered once, on its best-iLIS prediction.</div>
-      <div id="cluster-info" style="margin-top:.5rem; font-size:.85rem; line-height:1.55"></div>
+      <div class="card-sub">Partners per cluster in dendrogram order — <b>(proteins / predictions)</b>.<button type="button" class="qi" data-tip="A partner can have several AlphaFold ranks (ranked by predictor ipTM, not iLIS), so it may appear across multiple rows or clusters. When 'one prediction per partner' is checked, each partner is clustered once on its highest-iLIS passing model." aria-label="About cluster membership counts">?</button></div>
+      <div id="cluster-info" style="margin-top:.45rem; font-size:.85rem; line-height:1.55"></div>
     </div>
 
 
     <div class="card" id="pair-card">
       <h2 data-nav="Residues">Interaction Residues</h2>
-      <div class="muted">The interaction residues on each protein, taken from the lis.py indices. No structure file needed.<br>
-        <b>LIR</b> = local interaction residue (PAE &le; 12&nbsp;&Aring;); <b>cLIR</b> = contact residue (PAE &le; 12&nbsp;&Aring; &amp; C&beta; &le; 8&nbsp;&Aring;).</div>
-      <h3 style="margin-top:.9rem">Interface map</h3>
-      <div style="display:flex; align-items:center; gap:.6rem; flex-wrap:wrap; margin:.4rem 0 .2rem">
+      <div class="card-sub">
+        <span class="seq-badge lir">LIR &le;12 &Aring;</span>
+        <span class="seq-badge clir">cLIR &le;8 &Aring;</span>
+        <span>from lis.py indices (no structure file needed).</span><button type="button" class="qi" data-tip="LIR = local interaction residue (PAE ≤ 12 Å). cLIR = contact local interaction residue (PAE ≤ 12 Å and Cβ ≤ 8 Å). In the sequence viewer below, light highlight = LIR and dark highlight = cLIR." aria-label="About LIR and cLIR residue highlights">?</button>
+      </div>
+      <h3 style="margin-top:.75rem">Interface map</h3>
+      <div style="display:flex; align-items:center; gap:.6rem; flex-wrap:wrap; margin:.35rem 0 .2rem">
         <label style="margin:0">partner <select id="pair-partner" style="max-width:340px"></select></label>
         <input id="pair-partner-search" aria-label="Search partner in interface map" autocomplete="off" placeholder="🔍 search partner…" style="font:inherit; padding:2px 6px; width:170px">
         <label style="margin:0; font-size:.8rem; color:#556">x-ticks <input id="pair-xticks" type="number" value="10" min="2" max="40" step="1" title="residue x-tick count" style="width:44px" onchange="{var p=document.getElementById('pair-partner'); if(LAST&&p&&p.value)drawPairTracks(document.getElementById('pair-canvas'),LAST,p.value);}"></label>
         <span class="muted" id="pair-note" style="font-size:.8rem"></span>
       </div>
       <div id="pair-map-wrap"><canvas id="pair-canvas"></canvas></div>
-      <div id="pair-seq" style="margin-top:1rem; border-top:1px solid var(--line, #e2e6ea); padding-top:.8rem">
+      <div id="pair-seq" style="margin-top:.9rem; border-top:1px solid var(--line, #e2e6ea); padding-top:.75rem">
         <h3 style="margin:0 0 .2rem; display:flex; align-items:baseline; gap:.55rem; flex-wrap:wrap">Sequence viewer <label style="font-size:.78rem; font-weight:400; color:#556"><select id="pair-seq-rank" title="model rank from the prediction — ColabFold/AlphaFold-Multimer rank by ipTM (rank 1 = top model)" style="font:inherit; padding:1px 5px"></select></label></h3>
-        <div class="muted" style="font-size:.8rem">Light background = interaction residue (LIR: PAE &le; 12&nbsp;&Aring;). Dark background = contact residue (cLIR: also C&beta; &le; 8&nbsp;&Aring;).</div>
-        <div id="pair-seq-msg" class="muted" style="font-size:.82rem; margin-top:.5rem"></div>
-        <div id="pair-seq-body" style="font:12.5px/1.65 ui-monospace,SFMono-Regular,Menlo,monospace; margin-top:.5rem; overflow-x:auto"></div>
+        <div id="pair-seq-msg" class="muted" style="font-size:.82rem; margin-top:.35rem"></div>
+        <div id="pair-seq-body" style="font:12.5px/1.65 ui-monospace,SFMono-Regular,Menlo,monospace; margin-top:.45rem; overflow-x:auto"></div>
       </div>
     </div>
     <div class="card">
       <h2 data-nav="3D structure">3D structure <span id="struct-badge" class="muted" style="font-weight:400; font-size:.8rem"></span></h2>
-      <div class="muted">Query protein structure, residues colored by the cluster that consensus-contacts them · click clusters to isolate.<br><b>C<i>n</i> (N)</b>: N = predictions (AlphaFold ranks) in that cluster.</div>
-      <div class="muted" style="margin-top:.35rem">Highlight residues contacted by &ge; <select id="commonality" style="font-size:.82rem; padding:1px 4px" title="Fraction of a cluster's members (predictions) that must contact a residue for it to take the cluster's color"><option value="0.1">10%</option><option value="0.2">20%</option><option value="0.3">30%</option><option value="0.4">40%</option><option value="0.5" selected>50%</option><option value="0.6">60%</option><option value="0.7">70%</option><option value="0.8">80%</option><option value="0.9">90%</option><option value="custom">custom&hellip;</option></select><span id="commonality-custom" class="hidden"> <input type="number" id="commonality-pct" min="1" max="100" step="1" style="width:4.2em; font-size:.82rem; padding:1px 4px" title="Any value from 1 to 100%; applied on Enter or when the field loses focus"> %</span> of a cluster's members (consensus / core residues).</div>
-      <div class="muted" style="margin-top:.25rem">Color only clusters with &ge; <input id="min-cluster" type="number" min="1" value="5" style="width:46px; font-size:.82rem; padding:1px 4px"> predictions (hides tiny clusters).</div>
-      <div id="chip-n-note" class="muted" style="font-size:.78rem; color:#5E5E6E">&nbsp;&nbsp;(the <b>(N)</b> on each cluster chip — AlphaFold ranks, not unique partners).</div>
-      <div id="cluster-chips" class="chips" style="margin:.5rem 0 0"></div>
-      <div class="row" style="margin-top:.5rem; gap:.4rem; align-items:center; flex-wrap:wrap">
-        <span class="muted">Color selection:</span>
+      <div class="row" style="gap:.4rem .85rem; font-size:.82rem; color:#556; margin-bottom:.35rem;">
+        <label style="margin:0;">Consensus &ge; <select id="commonality" style="font-size:.82rem; padding:1px 4px" title="Fraction of a cluster's members that must contact a residue for it to take the cluster's color"><option value="0.1">10%</option><option value="0.2">20%</option><option value="0.3">30%</option><option value="0.4">40%</option><option value="0.5" selected>50%</option><option value="0.6">60%</option><option value="0.7">70%</option><option value="0.8">80%</option><option value="0.9">90%</option><option value="custom">custom&hellip;</option></select><span id="commonality-custom" class="hidden"> <input type="number" id="commonality-pct" min="1" max="100" step="1" style="width:4.2em; font-size:.82rem; padding:1px 4px" title="Any value from 1 to 100%; applied on Enter or blur"> %</span></label>
+        <label style="margin:0;">Min cluster &ge; <input id="min-cluster" type="number" min="1" value="5" style="width:46px; font-size:.82rem; padding:1px 4px"> preds</label>
+        <span id="chip-n-note" class="muted" style="font-size:.77rem;"></span>
+        <button type="button" class="qi" id="v3d-clip-qi" data-tip="Query residues are colored by the cluster whose members consensus-contact them (≥ selected % of predictions in that cluster). Min cluster hides tiny clusters based on the (N) count on each chip (AlphaFold ranks, or unique partners when 'one prediction per partner' is checked; ignored when isolating one cluster). Click cluster chips to isolate." aria-label="About 3D consensus cluster coloring">?</button>
+      </div>
+      <div id="cluster-chips" class="chips" style="margin:.35rem 0 0"></div>
+      <div class="row" style="margin-top:.45rem; gap:.4rem; align-items:center; flex-wrap:wrap">
+        <span class="muted">Color:</span>
         <span class="cchip cmode sel" data-mode="cluster">cluster</span>
         <span class="cchip cmode" data-mode="plddt">pLDDT</span>
         <span class="cchip cmode am-only hidden" data-mode="am">AlphaMissense</span>
-        <span id="am-cut-wrap" class="muted hidden">&middot; AM pathogenicity average &ge; <select id="am-cutoff" style="font-size:.82rem; padding:1px 4px"><option value="0" selected>0%</option><option value="0.1">10%</option><option value="0.2">20%</option><option value="0.3">30%</option><option value="0.4">40%</option><option value="0.5">50%</option><option value="0.6">60%</option><option value="0.7">70%</option><option value="0.8">80%</option><option value="0.9">90%</option><option value="1">100%</option></select></span>
+        <span id="am-cut-wrap" class="muted hidden">&middot; AM path. &ge; <select id="am-cutoff" style="font-size:.82rem; padding:1px 4px"><option value="0" selected>0%</option><option value="0.1">10%</option><option value="0.2">20%</option><option value="0.3">30%</option><option value="0.4">40%</option><option value="0.5">50%</option><option value="0.6">60%</option><option value="0.7">70%</option><option value="0.8">80%</option><option value="0.9">90%</option><option value="1">100%</option></select></span>
       </div>
       <iframe id="viewer3d-frame" style="width:100%; height:600px; border:1px solid var(--line, #e2e6ea); border-radius:8px; background:#fff; margin-top:.5rem" sandbox="allow-scripts allow-downloads" allowfullscreen title="3D structure viewer"></iframe>
     </div>
 
     <div class="card">
       <h2 data-nav="Scatter">Interaction scatter plot</h2>
-      <div class="row" style="font-size:.85rem; margin-bottom:.5rem">
+      <div class="row" style="font-size:.84rem; margin-bottom:.45rem">
         <label style="margin:0">Y <select id="scatter-y"></select></label>
         <label style="margin:0">X <select id="scatter-x"></select></label>
         <label style="margin:0">show <select id="scatter-points"><option value="all">every prediction</option><option value="rank1" title="Each pair's rank-1 model: the predictor's first, by ipTM-based confidence (not necessarily the highest iLIS)">rank-1 per pair</option></select></label>
-        <label style="margin:0; position:relative">find <input id="scatter-search" aria-label="Find partner in scatter plot" type="search" list="scatter-list" placeholder="🔍 partner…" autocomplete="off" spellcheck="false" style="font:inherit; font-size:.85rem; padding:2px 8px; width:130px; border:1px solid #ccd6e0; border-radius:6px"><datalist id="scatter-list"></datalist></label>
-        <span id="scatter-rho" class="muted" style="margin-left:.5rem; font-weight:600; color:#445"></span>
-        <span class="muted">gray = below cutoff / unclustered · colored = clustered. <b>rank</b> = global rank (1..N) by the Y-axis metric across all predictions.</span>
+        <label style="margin:0; position:relative">find <input id="scatter-search" aria-label="Find partner in scatter plot" type="search" list="scatter-list" placeholder="🔍 partner…" autocomplete="off" spellcheck="false" style="font:inherit; font-size:.84rem; padding:2px 8px; width:130px; border:1px solid #ccd6e0; border-radius:6px"><datalist id="scatter-list"></datalist></label>
+        <span id="scatter-rho" class="muted" style="margin-left:.3rem; font-weight:600; color:#445"></span>
+        <span class="muted">gray = unclustered &middot; colored = clustered.<button type="button" class="qi" data-tip="Gray points fall below the iLIS cutoff or are unclustered; colored points belong to the matching cluster. 'rank' is the global rank (1..N) by the Y-axis metric across all predictions." aria-label="About scatter plot legend">?</button></span>
       </div>
       <div id="scatter" style="height:380px"></div>
     </div>
@@ -477,9 +521,9 @@ function setClipStyle(v){
   CLIP_STYLE = v; CLIP_FREQ_STYLE = v;
   document.querySelectorAll('.clip-style').forEach((x) => { x.value = v; });
   document.querySelectorAll('.clip-rlab').forEach((x) => { x.style.display = v === 'cluster' ? 'inline-flex' : 'none'; });
-  { const fn = document.getElementById('freq-style-note'); if (fn) fn.textContent = v === 'cluster' ? 'one line per cluster over the total (gray)' : 'colored by the dominant cluster'; }
-  const nt = document.getElementById('fp-note'); if (nt) nt.innerHTML = v === 'cluster' ? 'Rows = partners (dendrogram order), columns = query residues. cLIR contacts in their cluster\'s color, very light = none; left: dendrogram + cluster strip; right: each cluster, its predictions and the partners with the most predictions.'
-    : 'Rows = partners (dendrogram order), columns = query residues. <span style="color:#08306b;font-weight:600">Dark blue</span> = cLIR contact, very light = none; left: dendrogram + cluster strip.';
+  { const fn = document.getElementById('freq-style-note'); if (fn) fn.textContent = v === 'cluster' ? 'one line per cluster over total' : 'colored by dominant cluster'; }
+  const nt = document.getElementById('fp-note'); if (nt) nt.innerHTML = v === 'cluster' ? 'Rows = partners (dendrogram order) &middot; columns = query residues &middot; colored = cLIR contact.'
+    : 'Rows = partners (dendrogram order) &middot; columns = query residues &middot; <span style="color:#08306b;font-weight:600">dark blue</span> = cLIR contact.';
   if (LAST){ renderFreq(LAST); renderHeatmap(LAST); }
 }
 function clusterBlocks(A, order){   // runs of rows in one cluster, each with its label: 'C1: 21 (MDM2, TADA2A, …)', predictions and the partners with the most predictions
@@ -693,6 +737,7 @@ async function loadExample(file, gene) {
   _clipExAbort = ac;
   _clipExKey = key;
   $('status').textContent = `loading ${gene}…`;
+  { const cm = $('clip-in-meta'); if (cm && $('clip-input-card')?.classList.contains('is-collapsed')) cm.textContent = `Loading ${gene}…`; }
   try {
     // a data-file may be a bundled name (examples/…) or a full hosted URL (FlyPredictome-clip-data)
     const src = /^https?:\/\//.test(file) ? file : 'examples/' + file;
@@ -751,7 +796,12 @@ document.querySelectorAll('.load-ex').forEach(a => a.onclick = (e) => { e.preven
 { const _sk = $('skel-link'); if (_sk) _sk.onclick = (e) => { e.preventDefault(); downloadSkeleton(); }; }
 { const _mc = $('mg-convert'); if (_mc) _mc.onclick = (e) => { e.preventDefault(); autoConvertClip(); };
   const _ms = $('mg-species'); if (_ms) _ms.onchange = () => { if (LAST && !window.__CLIP_DATA__) loadReported(LAST); }; }
-{ const _ug = $('uniprot-go'), _uf = $('uniprot-force');
+{ const _ug = $('uniprot-go'), _uf = $('uniprot-force'), _ut = $('uniprot-fix-toggle');
+  if (_ut) _ut.onclick = () => {
+    const fx = $('uniprot-fix'); if (!fx) return;
+    fx.classList.toggle('hidden');
+    if (!fx.classList.contains('hidden') && _uf) _uf.focus();
+  };
   const applyForce = () => {
     const v = (_uf.value || '').trim().toUpperCase();
     FORCE_ACC = v;
@@ -1084,6 +1134,7 @@ function queryPartners(gene){
 function updateSubsetStat(total){
   const checked = Math.max(0, total - PARTNER_EXCLUDE.size);
   $('subset-stat').textContent = `${checked} / ${total} partners`;
+  const cnt = $('clip-partners-count'); if (cnt) cnt.textContent = `${checked}/${total}`;
 }
 function _renderSubsetCheckboxes(box, partners){
   box.innerHTML = '';
@@ -1101,6 +1152,7 @@ function rebuildSubsetPicker(forceExpand){
   if (!wrap || !box) return;
   const partners = (gene && gene !== '\u2014' && FILES.length) ? queryPartners(gene) : [];
   const cw = $('clip-clust-wrap'); if (cw){ cw.classList.toggle('hidden', partners.length < 2); if (partners.length >= 2) clipClustStat(); }
+  const pd = $('clip-partners-drawer'); if (pd) pd.classList.toggle('hidden', partners.length < 2);
   if (partners.length < 2){ wrap.classList.add('hidden'); return; }
   if (forceExpand === true) _subsetExpanded = true;
   else if (partners.length > 80 && forceExpand !== 'keep') _subsetExpanded = false;
@@ -1271,8 +1323,13 @@ function render(A){
   TABLE_SORT = null; TABLE_FILTER = ''; TABLE_PAGE = 0; TABLE_SHOW_ALL = false; SCATTER_HL = '';
   { const a=$('ptable-search'), b=$('scatter-search'); if(a){a.value='';a.classList.remove('nf');} if(b){b.value='';b.classList.remove('nf');} }
   $('report').classList.remove('hidden');
+  if (!window.__CLIP_DATA__ && window.LiviaUI) {
+    const srcName = FILES.length ? (FILES.length === 1 ? FILES[0].name : `${FILES.length} files`) : 'Loaded data';
+    const cutVal = A.opts && A.opts.ilisCutoff != null ? A.opts.ilisCutoff : 0.223;
+    window.LiviaUI.collapseInput('clip-input-card', `${srcName} · ${uniqueP} partners, ${k} clusters (iLIS ≥ ${cutVal})`, 'Change files & examples ▾');
+  }
   $('title').textContent = A.opts && A.opts.onePerPartner ? `${gene} — interactome (${uniqueP} partners, one prediction each, ${k} clusters)` : `${gene} — interactome (${uniqueP} partners, ${n} predictions, ${k} clusters)`;
-  { const nt = $('chip-n-note'); if (nt) nt.innerHTML = A.opts && A.opts.onePerPartner ? '&nbsp;&nbsp;(the <b>(N)</b> on each cluster chip — partners, one prediction each).' : '&nbsp;&nbsp;(the <b>(N)</b> on each cluster chip — AlphaFold ranks, not unique partners).'; }
+  { const nt = $('chip-n-note'); if (nt) nt.innerHTML = A.opts && A.opts.onePerPartner ? '(<b>N</b> = partners, one prediction each)' : '(<b>N</b> = AlphaFold ranks, not unique partners)'; }
   const _norm = pipe.constructNorm || {};
   $('subtitle').textContent = `query length ${plen} aa · ` + (cl.commNames ? 'clusters: user-defined · tree = fingerprint similarity' : 'cosine + average linkage · silhouette-optimal k')
     + (_norm.remapped ? ` · ⤳ ${_norm.remapped} partial-construct row${_norm.remapped>1?'s':''} remapped to full-length coordinates` : '')
@@ -2326,9 +2383,13 @@ function renderTable(A){
 }
 
 function renderQueryUniprot(meta){
-  const el = $('query-uniprot');
+  const el = $('query-uniprot'), fx = $('uniprot-fix'), ft = $('uniprot-fix-toggle'), fm = $('uniprot-fix-msg');
   if (!el) return;
-  if (!meta || !meta.accession || !/^[A-Za-z0-9_-]{4,20}$/.test(String(meta.accession))){ el.textContent = ''; return; }
+  if (!meta || !meta.accession || !/^[A-Za-z0-9_-]{4,20}$/.test(String(meta.accession))){
+    el.textContent = '';
+    if (ft) ft.classList.add('hidden');
+    return;
+  }
   const acc = String(meta.accession);
   const atlasHref = meta.atlasHref && /^https:\/\//.test(String(meta.atlasHref)) ? String(meta.atlasHref) : null;
   const muts = meta.fragment && Array.isArray(meta.fragment.mutations) && meta.fragment.mutations.length
@@ -2339,6 +2400,12 @@ function renderQueryUniprot(meta){
     + (meta.organism ? ` · ${_esc(meta.organism)}` : '')
     + (meta.matchedBy ? ` · via ${_esc(meta.matchedBy)}` : '')
     + (meta.fragment ? ` · <b>fragment ${Number(meta.fragment.start) || 0}–${Number(meta.fragment.end) || 0}</b>${muts}` : '');
+  const exactSeq = /\bexact\b/i.test(String(meta.matchedBy || ''));
+  if (fm) fm.textContent = exactSeq ? 'Matched by exact sequence — override UniProt if needed:' : 'Resolved from file names or approximate match — wrong protein or species?';
+  if (fx && ft) {
+    if (exactSeq && !FORCE_ACC) { fx.classList.add('hidden'); ft.classList.remove('hidden'); }
+    else { fx.classList.remove('hidden'); ft.classList.add('hidden'); }
+  }
 }
 
 $('export').onclick = async () => {
@@ -2526,6 +2593,7 @@ async function resolve3D(A){
   // bait sequence from FASTA — by symbol/pair-name, else by unique length (arbitrary headers)
   const predSeq = CLIPResolver.baitSequence(FASTA_PARSE, gene, plen);
   if (STRUCT_FILE){                                   // uploaded structure wins (offline / confidential)
+    const rh = $('resolve-help-box'); if (rh) rh.classList.add('hidden');
     badge.textContent = `· uploaded ${STRUCT_FILE.name} (coords 1:1 with predicted)`;
     no3D(''); load3D({ file: STRUCT_FILE }, A); return;
   }
@@ -2540,8 +2608,14 @@ async function resolve3D(A){
   const _xrefish = (s) => _ACC.test(String(s)) || /^(FB(gn|pp|tr)\d+|WBGene\d+|ENS[A-Z]*[GPT]\d+)/i.test(String(s));   // resolve via an accession / xref first — a bare symbol resolves to the human paralog when no organism is set
   const _cands = [..._all.filter(_xrefish), ..._all.filter(x => !_xrefish(x))];   // then the display label / identity-map id columns
   for (const _c of _cands){ let _r = null; try { _r = await CLIPResolver.resolveStructure({ gene: _c, length: plen, seq: predSeq, species }); } catch(e){ console.warn(e); } if (_r && _r.cifUrl){ res = _r; break; } if (_r && !res) res = _r; }
-  if (!res){ badge.textContent = `· no UniProt match (${gene}${species ? ', ' + species : ''}) — drop a structure or set species`; const fr = $('viewer3d-frame'); fr._booted = false; fr.src = 'about:blank';
+  if (!res){
+    const rh = $('resolve-help-box'); if (rh) rh.classList.remove('hidden');
+    const fx = $('uniprot-fix'); if (fx) fx.classList.remove('hidden');
+    const fm = $('uniprot-fix-msg'); if (fm) fm.textContent = 'Could not resolve UniProt automatically — enter an accession:';
+    const ft = $('uniprot-fix-toggle'); if (ft) ft.classList.add('hidden');
+    badge.textContent = `· no UniProt match (${gene}${species ? ', ' + species : ''}) — drop a structure or set species`; const fr = $('viewer3d-frame'); fr._booted = false; fr.src = 'about:blank';
     no3D(`No 3D structure: ${_esc(gene)} could not be matched to a UniProt entry${species ? '' : ' (no species set)'}, so there is no AlphaFold DB model to show. Set the species in the name-conversion bar above, or drop a structure file (.cif or .pdb) of the query to color its clusters in 3D.`); return; }
+  { const rh = $('resolve-help-box'); if (rh) rh.classList.add('hidden'); }
   // UniProt identity — shown whether or not an AFDB structure is available.
   const _atlasSp = typeof LiviaMaps !== 'undefined' && LiviaMaps.atlasSpecies ? LiviaMaps.atlasSpecies(res.taxonId, res.organism) : null;
   const _atlasHref = _atlasSp && res.accession ? LiviaMaps.atlasProteinUrl(_atlasSp, res.accession) : null;

@@ -263,10 +263,9 @@
         </a>
     </div>
 
-    <div class="notes-box">
-        <strong>Browser:</strong> Tested on Chrome and Safari (macOS/iOS). All analysis runs in your browser, and your files are never uploaded. To add names, domains and reported interactions, some pages look things up at public services (UniProt, EBI BLAST, AlphaFold DB, MIST, BioGRID): see <a href="about.html#data">what leaves your browser</a>.
-        <br>
-        <strong>Confidence Tiers:</strong> The <code>iLIS</code> confidence tiers (<strong>Moderate</strong> &ge; <code>0.223</code>, <strong>High</strong> &ge; <code>0.339</code>, <strong>Very high</strong> &ge; <code>0.551</code>; corresponding to 10% / 5% / 1% empirical FPR) were calibrated on the top-ranked of five heterodimer models predicted with <strong>AlphaFold-Multimer v2.3</strong> weights (ColabFold <code>--model-type alphafold2_multimer_v3</code>). For other predictors (AlphaFold 3, Boltz, Chai-1, etc.), single-model runs, homodimers, and multichain assemblies, these values serve as standardized reference tiers rather than exact empirical FPRs.
+    <div class="notes-box" style="display:flex; align-items:center; justify-content:center; flex-wrap:wrap; gap:0.25rem 0.5rem;">
+        <span>Runs locally in Chrome &amp; Safari &middot; files never uploaded (<a href="about.html#data">what leaves your browser</a>) &middot; iLIS tiers: <strong>Moderate</strong> &ge;0.223, <strong>High</strong> &ge;0.339, <strong>Very high</strong> &ge;0.551 (AFM-v2.3 calibrated).</span>
+        <button type="button" class="qi" data-tip="Confidence tiers (Moderate ≥ 0.223, High ≥ 0.339, Very high ≥ 0.551; 10% / 5% / 1% empirical FPR) were calibrated on the top-ranked of five heterodimer models predicted with AlphaFold-Multimer v2.3 weights (ColabFold --model-type alphafold2_multimer_v3). For other predictors (AlphaFold 3, Boltz, Chai-1, etc.), single-model runs, homodimers, and multichain assemblies, these values serve as standardized reference tiers rather than exact empirical FPRs. Public lookups (UniProt, EBI BLAST, AlphaFold DB, MIST, BioGRID) are used only for names, domains, and reported interactions." aria-label="iLIS confidence tiers and privacy details">?</button>
     </div>
 </div>
 
@@ -280,6 +279,6 @@
 <script>window.goatcounter = { path: function () { return location.pathname.replace(/index\.html$/, ''); }, title: 'LIVIA ' + (location.pathname.split('/').pop() || 'index.html') };   /* the page only: never the file, pair or query */</script>
 <script data-goatcounter="https://livia.goatcounter.com/count"
         async src="https://gc.zgo.at/count.js"></script>
-<script src="js/livia-version.js?v=20261117b"></script>
+<script src="js/livia-version.js?v=20261203"></script>
 </body>
 </html>

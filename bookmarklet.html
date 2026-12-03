@@ -169,13 +169,17 @@
             <li>Click the new bookmark: the matching LIVIA page opens in a new tab.</li>
         </ol>
 
-        <h3>If drag doesn't work</h3>
-        <ol>
-            <li>Right-click the bookmarks bar &rarr; <em>Add page</em> (or <em>New bookmark</em>).</li>
-            <li>Name: anything you like (e.g. <code>LIVIA</code>).</li>
-            <li>URL: paste the code below.</li>
-        </ol>
-        <div class="code">javascript:(function(){var h=location.hostname,pn=location.pathname,p=location.origin+pn,t=null,m;if(h==='alphafold.ebi.ac.uk'&&(m=pn.match(/^\/entry\/(AF-\d+)/)))t='https://flyark.github.io/LIVIA/dimer.html?id='+m[1];else if(h==='alphafold.ebi.ac.uk'&&(m=pn.match(/^\/entry\/(?:AF-)?([A-Z][0-9][A-Z0-9]{3}[0-9](?:[A-Z][A-Z0-9]{2}[0-9])?)/i)))t='https://flyark.github.io/LIVIA/monomer.html?id='+m[1].toUpperCase();else if((h==='www.flyrnai.org'||h==='flyrnai.org')&&/^\/tools\/fly_predictome\/web\/famdb_details[a-z_]*\//.test(pn)){var mt=pn.match(/\/(\d+)\/(\d+)\/?$/);t='https://flyark.github.io/LIVIA/'+((/_ortho/.test(pn)||(mt&&mt[1]!=='7227'))?'ortholog_predictome':'flypredictome')+'.html?url='+encodeURIComponent(p);}if(t)window.open(t,'_blank','noopener');else alert('LIVIA bookmarklet is up to date. This page is not an AlphaFold DB entry or a FlyPredictome details page, so there is nothing to open here.');})();</div>
+        <details class="livia-drawer" style="margin-top:0.85rem;">
+            <summary>Add manually (if drag doesn&rsquo;t work) &middot; copy code</summary>
+            <div class="drawer-body">
+                <ol style="margin-top:0;">
+                    <li>Right-click the bookmarks bar &rarr; <em>Add page</em> (or <em>New bookmark</em>).</li>
+                    <li>Name: anything you like (e.g. <code>LIVIA</code>).</li>
+                    <li>URL: copy and paste the code below. <button type="button" class="btn-sm" style="margin-left:0.35rem;" onclick="navigator.clipboard&&navigator.clipboard.writeText(document.getElementById('bm-code').textContent).then(()=>{this.textContent='Copied ✓';setTimeout(()=>{this.textContent='Copy code';},1500);});">Copy code</button></li>
+                </ol>
+                <div class="code" id="bm-code">javascript:(function(){var h=location.hostname,pn=location.pathname,p=location.origin+pn,t=null,m;if(h==='alphafold.ebi.ac.uk'&&(m=pn.match(/^\/entry\/(AF-\d+)/)))t='https://flyark.github.io/LIVIA/dimer.html?id='+m[1];else if(h==='alphafold.ebi.ac.uk'&&(m=pn.match(/^\/entry\/(?:AF-)?([A-Z][0-9][A-Z0-9]{3}[0-9](?:[A-Z][A-Z0-9]{2}[0-9])?)/i)))t='https://flyark.github.io/LIVIA/monomer.html?id='+m[1].toUpperCase();else if((h==='www.flyrnai.org'||h==='flyrnai.org')&&/^\/tools\/fly_predictome\/web\/famdb_details[a-z_]*\//.test(pn)){var mt=pn.match(/\/(\d+)\/(\d+)\/?$/);t='https://flyark.github.io/LIVIA/'+((/_ortho/.test(pn)||(mt&&mt[1]!=='7227'))?'ortholog_predictome':'flypredictome')+'.html?url='+encodeURIComponent(p);}if(t)window.open(t,'_blank','noopener');else alert('LIVIA bookmarklet is up to date. This page is not an AlphaFold DB entry or a FlyPredictome details page, so there is nothing to open here.');})();</div>
+            </div>
+        </details>
         <p style="font-size:0.84rem; color:#6B6B6B; margin-top:0.8rem;">Tested on desktop Chrome. Other browsers (Firefox, Safari, Edge) typically support bookmarklets too, but were not verified.</p>
     </div>
 
@@ -191,6 +195,6 @@
 <script>window.goatcounter = { path: function () { return location.pathname.replace(/index\.html$/, ''); }, title: 'LIVIA ' + (location.pathname.split('/').pop() || 'index.html') };   /* the page only: never the file, pair or query */</script>
 <script data-goatcounter="https://livia.goatcounter.com/count"
         async src="https://gc.zgo.at/count.js"></script>
-<script src="js/livia-version.js?v=20261117b"></script>
+<script src="js/livia-version.js?v=20261203"></script>
 </body>
 </html>

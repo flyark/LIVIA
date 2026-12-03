@@ -165,11 +165,12 @@ function render(withId, subs, pairMap, opts){
     }
     // overflow:hidden (not auto) — we never want a horizontal scrollbar; layout() shrinks --cs so even a
     // single very wide heatmap fits the card. flex-wrap picks 4-up / 2×2 by width.
-    // One statement per line: what a cell is, where the numbers come from, then what to do with it.
-    let html = intro ? '<div style="font-size:0.78rem; color:#777; margin:0 0 0.5rem; line-height:1.55;">'
-        + '<div>Each cell is the number of reported papers for that subunit pair (darker = more)' + (pairs.some(p => p.a === p.b) ? '; the diagonal is a subunit with itself.' : '.') + '</div>'
-        + (introExtra ? '<div>' + introExtra.trim() + '</div>' : '')
-        + '<div><b style="color:#2471A3;">Click a cell to open those papers in PubMed</b>, or expand “Show PMIDs” below to copy the IDs.</div></div>' : '';
+    const tipParts = ['Numbers show unique PubMed publications per subunit pair (darker = more).'];
+    if (pairs.some(p => p.a === p.b)) tipParts.push('Diagonal cells show homomeric self-interactions.');
+    if (introExtra) tipParts.push(introExtra.trim());
+    tipParts.push('Click any numbered cell to open those papers in PubMed, or expand "Show PMIDs" below to copy IDs.');
+    let html = intro ? '<div class="card-sub" style="margin:0 0 0.45rem;">Cells show unique PubMed papers (' + source + '); click a cell to open PubMed.'
+        + '<button type="button" class="qi" data-tip="' + esc(tipParts.join(' ')) + '" aria-label="About reported interactions">?</button></div>' : '';
     html += '<div data-mist-wrap data-natcs="' + cs + '" style="display:flex; flex-wrap:wrap; align-items:flex-start; overflow:hidden; --cs:' + cs + 'px;">' + types.map(([t, label]) => heatmap(t, label)).join('') + '</div>';
     // PMIDs — collapsed by default so the card stays compact; click a count above to open all papers in
     // PubMed, or expand here to read/copy the raw PMIDs (each links to its paper; Copy grabs them all).

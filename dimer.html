@@ -151,15 +151,28 @@
 <div class="container" id="main-content" role="main">
 
     <!-- Bookmarklet tip -->
-    <a href="tutorials.html#bm-install" style="display:flex; align-items:center; gap:0.6rem; background:#eaf2f8; border:1px solid #d4e3f0; border-radius:8px; padding:0.5rem 0.9rem; margin-bottom:1rem; text-decoration:none; color:#1a5276; font-size:0.85rem;">
-        <span style="font-size:1rem; line-height:1;">🔖</span>
-        <span style="flex:1;">Browsing an <b>AlphaFold DB</b> entry? Jump straight to this analysis with the <b>LIVIA bookmarklet</b> &mdash; one click, no copy-paste.</span>
-        <span style="color:#2471A3; font-weight:600; white-space:nowrap;">Get it &rarr;</span>
-    </a>
+    <div class="bm-banner">
+        <a href="tutorials.html#bm-install">
+            <span style="font-size:0.95rem; line-height:1;">🔖</span>
+            <span style="flex:1;">Browsing <b>AlphaFold DB</b>? Open directly with the <b>LIVIA bookmarklet</b> &mdash; one click.</span>
+            <span style="color:#2471A3; font-weight:600; white-space:nowrap;">Get it &rarr;</span>
+        </a>
+        <button type="button" class="bm-close" aria-label="Dismiss bookmarklet tip">&times;</button>
+    </div>
 
     <!-- Step 1: Fetch Dimer -->
-    <div class="card">
-        <div class="step-header">Fetch Dimer Prediction &nbsp;<span style="font-weight:400; font-size:0.8rem; color:#6B6B6B;">(the prediction is fetched from AlphaFold DB; all analysis runs in your browser &middot; <a href="about.html#data" style="color:#2471A3;">what LIVIA looks up online</a>)</span></div>
+    <div class="card" id="fetch-card">
+        <div class="in-bar">
+            <span class="in-meta" id="fetch-in-meta"></span>
+            <div class="in-actions">
+                <button type="button" class="btn-sm" data-toggle-input="fetch-card">Change dimer &amp; info &#9662;</button>
+            </div>
+        </div>
+        <div class="in-body">
+        <div style="display:flex; align-items:center; justify-content:space-between; gap:0.5rem; flex-wrap:wrap; margin-bottom:0.45rem;">
+            <div class="step-header" style="margin:0;">Fetch Dimer Prediction <button type="button" class="qi" data-tip="Predictions are fetched directly from AlphaFold DB; all LIS/cLIS/iLIS analysis runs locally in your browser. Not all proteins have dimer predictions — browse alphafold.ebi.ac.uk and paste a UniProt ID, model ID, or URL." aria-label="About AlphaFold DB dimer fetching">?</button> <a href="about.html#data" style="font-weight:400; font-size:0.78rem; color:#2471A3; margin-left:0.2rem;">data &amp; privacy</a></div>
+            <button type="button" class="btn-sm in-collapse-btn" data-toggle-input="fetch-card">Hide search &#9652;</button>
+        </div>
         <label for="uniprot-input">UniProt ID, AlphaFold Model ID, or AlphaFold DB URL</label>
         <div style="display:flex; gap:0.5rem; align-items:center;">
             <div class="ac-wrap" style="flex:1;">
@@ -177,21 +190,28 @@
             <button type="button" class="example-btn" onclick="tryExample('AF-0000000066082551')">pp71</button>
             <button type="button" class="example-btn" onclick="tryExample('AF-0000000065862457')">dj-1beta</button>
         </div>
-        <div style="font-size:0.8rem; color:#6B6B6B; margin-top:0.4rem;">Not all proteins have dimer predictions. Browse <a href="https://alphafold.ebi.ac.uk" target="_blank" style="color:#2471A3;">AlphaFold DB</a> to find available complexes, then paste the URL or model ID here.</div>
+        </div>
         <div class="status" id="status" role="status" aria-live="polite"></div>
-        <div id="external-links" style="display:none; font-size:0.82rem; margin-top:0.3rem;"></div>
-        <div id="protein-info" style="display:none; margin-top:0.5rem; padding:0.6rem 0.8rem; background:#f8f9fa; border-radius:8px; font-size:0.82rem; line-height:1.5; border:1px solid #e8e8e8;"></div>
+        <div id="external-links" class="ext-links-bar" style="display:none;"></div>
+        <details class="livia-drawer" id="protein-info-drawer" style="display:none; margin:0.4rem 0 0;">
+            <summary>Protein info <span class="drawer-meta">UniProt function, organism &amp; LIVIA Atlas links</span></summary>
+            <div class="drawer-body">
+                <div id="protein-info" style="display:none; font-size:0.82rem; line-height:1.5;"></div>
+            </div>
+        </details>
 
-        <!-- Dimer results table -->
-        <div id="dimer-results" style="display:none; margin-top:1rem;">
-            <label>Found Dimers &mdash; click a row to load</label>
-            <div style="overflow-x:auto;">
+        <!-- Dimer results table (stays visible after a dimer loads so other hits are one click away) -->
+        <details class="livia-drawer hits-drawer" id="dimer-results" open style="display:none; margin:0.5rem 0 0;">
+            <summary>Found dimers <span class="drawer-meta" id="dimer-results-meta">click a row to load</span></summary>
+            <div class="drawer-body">
+            <div style="overflow:auto; max-height:300px;">
                 <table class="dimer-table" id="dimer-table">
                     <thead><tr><th>Complex</th><th class="ctr">Type</th><th>Gene(s)</th><th class="num" title="as reported by AlphaFold DB; LIVIA recomputes its own values after loading the pair">pLDDT</th><th class="num" title="as reported by AlphaFold DB; LIVIA recomputes its own values after loading the pair">ipTM</th><th class="num" title="as reported by AlphaFold DB; LIVIA recomputes its own values after loading the pair">AFDB ipSAE</th><th class="num" title="as reported by AlphaFold DB; LIVIA recomputes its own values after loading the pair">AFDB pDockQ2</th><th class="num" title="as reported by AlphaFold DB; LIVIA recomputes its own values after loading the pair">AFDB LIS</th></tr></thead>
                     <tbody id="dimer-tbody"></tbody>
                 </table>
             </div>
-        </div>
+            </div>
+        </details>
     </div>
 
     <!-- Error -->
@@ -201,32 +221,55 @@
     <div class="results" id="results" data-subnav>
         <!-- Interaction Analysis Summary -->
         <div class="card result-card">
-            <h2 data-nav="Summary">Interaction Analysis Summary</h2>
-            <label style="font-size:0.78rem; color:#666; display:inline-flex; align-items:center; gap:0.3rem; margin:0.2rem 0 0.4rem;"><input type="checkbox" id="toggle-lir-cols" onchange="document.getElementById('pairs-table').classList.toggle('show-lir-cols', this.checked)"> Show iLIA/LIR/cLIR columns</label>
+            <div style="display:flex; align-items:center; justify-content:space-between; gap:0.5rem; flex-wrap:wrap; margin-bottom:0.35rem;">
+                <h2 data-nav="Summary" style="margin:0;">Interaction Analysis Summary</h2>
+                <span style="display:inline-flex; align-items:center; gap:0.45rem; flex-wrap:wrap;">
+                    <details class="livia-pop" id="cutoffs-pop">
+                        <summary><span id="cutoffs-pop-label">Cutoffs: PAE &le;12 &Aring; &middot; C&beta; &le;8 &Aring;</span> &#9662;</summary>
+                        <div class="livia-pop-panel" style="display:flex; flex-direction:column; gap:0.55rem; min-width:255px;">
+                            <div style="font-weight:700; font-size:0.76rem; color:#1a5276;">Interface cutoffs (recomputes all cards)</div>
+                            <div style="display:flex; gap:0.75rem; align-items:center; flex-wrap:wrap;">
+                                <label style="display:inline-flex; align-items:center; gap:0.3rem; margin:0; font-size:0.8rem; color:#334155;">PAE &le;
+                                    <input type="number" id="pae-cutoff" aria-label="PAE cutoff in Angstroms" value="12" min="1" max="30" step="1" style="width:54px; padding:0.22rem 0.3rem; border:1px solid #cbd5e1; border-radius:5px; font-size:0.84rem;"> &Aring;
+                                </label>
+                                <label style="display:inline-flex; align-items:center; gap:0.3rem; margin:0; font-size:0.8rem; color:#334155;">C&beta; &le;
+                                    <input type="number" id="cb-cutoff" aria-label="C-beta distance cutoff in Angstroms" value="8" min="1" max="20" step="1" style="width:54px; padding:0.22rem 0.3rem; border:1px solid #cbd5e1; border-radius:5px; font-size:0.84rem;"> &Aring;
+                                </label>
+                            </div>
+                            <div style="display:flex; align-items:center; gap:0.5rem; flex-wrap:wrap;">
+                                <button type="button" id="btn-recompute-cutoffs" class="btn btn-primary" style="font-size:0.78rem; padding:0 0.8rem; height:29px; margin:0;" onclick="document.getElementById('cutoffs-pop').open=false; recomputeDimerCutoffs()">Apply &amp; Recompute</button>
+                                <button type="button" class="link-btn muted" onclick="document.getElementById('pae-cutoff').value='12'; document.getElementById('cb-cutoff').value='8'; window.LiviaUI&&window.LiviaUI.syncScriptSummary();">Reset (12 / 8)</button>
+                            </div>
+                        </div>
+                    </details>
+                    <button type="button" class="btn-download cxc" style="background:#1D7D45; border-color:#1D7D45; font-size:0.78rem; padding:0.25rem 0.65rem; cursor:pointer;" onclick="downloadCSV()">&#8595; CSV</button>
+                </span>
+            </div>
+            <label style="font-size:0.78rem; color:#666; display:inline-flex; align-items:center; gap:0.3rem; margin:0 0 0.4rem;"><input type="checkbox" id="toggle-lir-cols" onchange="document.getElementById('pairs-table').classList.toggle('show-lir-cols', this.checked)"> Show iLIA/LIR/cLIR</label>
             <div style="overflow-x:auto;">
             <table class="data-table" id="pairs-table">
                 <thead><tr><th>Protein A</th><th>Protein B</th><th class="num">iLIS</th><th class="num">iLISA</th><th class="num">ipSAE</th><th class="num" title="lis.py's approximation of actifpTM (Varga et al. 2025), from the PAE over residue pairs in contact">actifpTM*</th><th class="num">ipTM</th><th class="num">LIS</th><th class="num">cLIS</th><th class="num" title="Bryant et al. 2022, pure geometric interface, no PAE">pDockQ</th><th class="num" title="pDockQ computed on the PAE- and contact-gated cLIR interface">LIpDockQ</th><th class="num" title="Zhu et al. 2023, CA-based interface; mean of the two per-chain directions">pDockQ2</th><th class="num" title="pDockQ2's PAE-decay applied to the PAE- and contact-gated cLIR interface; mean of the two per-chain directions">LIpDockQ2</th><th class="col-extra num">iLIA</th><th class="col-extra ctr">LIR (A/B)</th><th class="col-extra ctr">cLIR (A/B)</th></tr></thead>
                 <tbody id="pairs-tbody"></tbody>
             </table>
             </div>
-            <div style="margin-top:0.5rem;">
-                <button type="button" class="btn-download cxc" style="background:#1D7D45; border-color:#1D7D45; font-size:0.82rem; cursor:pointer;" onclick="downloadCSV()">&#8595; Download CSV</button>
-            </div>
-            <div style="margin-top:0.6rem; font-size:0.75rem; color:#707070; line-height:1.8;">
-                <div style="display:flex; gap:0.8rem; flex-wrap:wrap; align-items:center;">
-                    <strong>iLIS (confidence):</strong>
-                    <span><span style="color:#6B21A8; font-weight:700;">&ge;0.551</span> (Very high)</span>
-                    <span><span style="color:#0B7A61; font-weight:700;">&ge;0.339</span> (High)</span>
-                    <span><span style="color:#8F6400; font-weight:700;">&ge;0.223</span> (Moderate)</span>
-                    <span><span style="color:#667080; font-weight:700;">&lt;0.223</span> (Below cutoff)</span>
-                </div>
-                <div>Thresholds based on large-scale Y2H reference sets in yeast, fly, and human predicted using ColabFold. See <a href="https://doi.org/10.64898/2026.04.14.718529" target="_blank" style="color:#2471A3;">Kim et al., 2026</a>, for iLIS benchmark details.</div>
+            <div class="table-footnote"><code>actifpTM*</code> = <code>lis.py</code> binary-contact approximation (<a href="about.html#metrics" style="color:#2471A3;">About</a>)</div>
+            <div class="tier-strip">
+                <strong>iLIS tiers:</strong>
+                <span><i class="dot" style="background:#6B21A8"></i>&ge;0.551 Very high</span>
+                <span><i class="dot" style="background:#0B7A61"></i>&ge;0.339 High</span>
+                <span><i class="dot" style="background:#8F6400"></i>&ge;0.223 Moderate</span>
+                <span><i class="dot" style="background:#667080"></i>&lt;0.223 Below cutoff</span>
+                <button type="button" class="qi" data-tip="Confidence tiers (Very high ≥ 0.551, High ≥ 0.339, Moderate ≥ 0.223; 1% / 5% / 10% empirical FPR) were calibrated on large-scale Y2H heterodimer sets predicted with AlphaFold-Multimer v2.3 (ColabFold; Kim et al., 2026). For AlphaFold DB dimers and homodimers, these values serve as standardized reference tiers rather than exact empirical FPRs." aria-label="iLIS confidence tier calibration">?</button>
+                <button type="button" class="caveat-pill" id="tier-caveat-pill" data-tip="AlphaFold DB dimers are single-model predictions (including homodimers). iLIS tiers were calibrated on the top-ranked of five AlphaFold-Multimer v2.3 heterodimer models (Kim et al., 2026), so they serve here as standardized reference tiers rather than exact empirical FPRs.">&#9888; AFM-v2.3 reference tiers</button>
+                <button type="button" class="caveat-pill" id="custom-cutoffs-pill" hidden data-tip="Default iLIS tiers (Moderate ≥ 0.223, High ≥ 0.339, Very high ≥ 0.551) were calibrated at PAE ≤ 12 Å and Cβ ≤ 8 Å and no longer apply at custom cutoffs.">&#9888; Custom cutoffs active: default tiers do not apply</button>
+                <a href="https://doi.org/10.64898/2026.04.14.718529" target="_blank" rel="noopener" style="color:#2471A3; font-size:0.75rem;">Kim et al., 2026</a>
             </div>
         </div>
 
-        <!-- Label Settings -->
-        <div class="card result-card" id="map-labels-card" style="display:none;">
-            <h2 data-nav="" style="margin:0 0 0.6rem;">Label Settings</h2>
+        <!-- Collapsed Label Settings drawer -->
+        <details class="livia-drawer" id="map-labels-card" style="display:none; margin-bottom:1.1rem;">
+            <summary>&#9881; Label settings</summary>
+            <div class="drawer-body">
             <div class="label-settings-grid">
                 <span class="ls-group-hdr">Names</span>
                 <span class="ls-k" title="Axis labels: resolved gene name or chain ID (A/B). Custom labels below override either.">show</span>
@@ -269,7 +312,8 @@
                 <span class="ls-group-hdr">Custom</span>
                 <div id="custom-labels-cell" style="grid-column:2 / -1; margin-left:0.6rem; display:flex; flex-direction:column; gap:0.3rem; align-items:stretch;"></div>
             </div>
-        </div>
+            </div>
+        </details>
 
         <!-- PAE / LIS / cLIS Maps -->
         <div class="card result-card">
@@ -280,8 +324,8 @@
         <!-- Dimer vs Monomer Comparison -->
         <div class="card result-card" id="comparison-card" style="display:none;">
             <h2 data-nav="Dimer vs monomer">Dimer vs Monomer Comparison (Intra-chain LIS &amp; pLDDT)</h2>
-            <div style="font-size:0.82rem; color:#6B6B6B; margin-bottom:0.5rem;">
-                Compares per-residue metrics when the chain is predicted alone (monomer) vs. as part of a complex (dimer). Intra-chain LIS measures internal folding confidence within the same chain. Blue shading = gain in dimer context; orange-brown = loss.
+            <div class="card-sub">
+                <span>Dimer vs monomer per-residue confidence &middot; blue = gain in dimer &middot; orange-brown = loss.</span><button type="button" class="qi" data-tip="Compares per-residue intra-chain LIS (internal folding confidence within the same chain) and pLDDT when each chain is predicted alone (monomer) versus inside the dimer." aria-label="About dimer vs monomer comparison">?</button>
             </div>
             <div id="comparison-status" style="font-size:0.82rem; color:#2471A3; margin-bottom:0.5rem;"></div>
             <div id="comparison-charts"></div>
@@ -290,8 +334,10 @@
         <!-- Sequence Viewer -->
         <div class="card result-card" id="seq-viewer-card" style="display:none;">
             <h2 data-nav="Sequence">Sequence Viewer</h2>
-            <div style="font-size:0.82rem; color:#6B6B6B; margin-bottom:0.5rem;">
-                Light background = interaction residue (LIR: PAE &le; <span class="pae-v">12</span>&nbsp;&Aring;). Dark background = contact residue (cLIR: also C&beta; &le; <span class="cb-v">8</span>&nbsp;&Aring;). Each chain uses its own color.<span class="cut-note" style="display:none; color:#8F6400;"> At these cutoffs the scores change, and the confidence bands (set at PAE &le; 12 &Aring; and C&beta; &le; 8 &Aring;) no longer apply.</span>
+            <div class="card-sub">
+                <span class="seq-badge lir">LIR &le;<span class="pae-v">12</span> &Aring;</span>
+                <span class="seq-badge clir">cLIR &le;<span class="cb-v">8</span> &Aring;</span>
+                <span>&middot; each chain uses its own color.</span><span class="cut-note" style="display:none; color:#8F6400;">Custom cutoffs active (default confidence bands do not apply).</span><button type="button" class="qi" data-tip="Light highlight = LIR (local interaction residue, PAE ≤ cutoff). Dark highlight = cLIR (contact residue, also Cβ ≤ cutoff). Changing cutoffs alters scores so default confidence tiers (calibrated at PAE ≤ 12 Å, Cβ ≤ 8 Å) no longer apply." aria-label="Sequence viewer legend">?</button>
             </div>
             <div id="seq-viewer" style="font-family:'SF Mono','Fira Code',monospace; overflow-x:auto;"></div>
         </div>
@@ -348,57 +394,63 @@
         <!-- 3D Structure Viewer -->
         <div class="card result-card" id="viewer3d-card" style="display:none;">
             <h2 data-nav="3D structure">3D Structure Viewer</h2>
-            <div style="font-size:0.82rem; color:#6B6B6B; margin-bottom:0.5rem;">
-                Interactive 3D preview powered by <a href="https://molstar.org" target="_blank" style="color:#2471A3;">Mol*</a> (<a href="https://doi.org/10.1093/nar/gkab314" target="_blank" style="color:#2471A3;">Sehnal et al. 2021</a>). LIR regions shown as cartoons; cLIR residues highlighted. Drag to rotate, scroll to zoom. <span style="color:#707070;">If the viewer appears empty, click Reload 3D below.</span>
-            </div>
-            <div id="chain-toggle-bar" style="display:none; align-items:center; gap:0.4rem; margin-bottom:0.5rem; flex-wrap:wrap; font-size:0.82rem; color:#555;">
+            <div id="chain-toggle-bar" style="display:none; align-items:center; gap:0.4rem; margin-bottom:0.4rem; flex-wrap:wrap; font-size:0.82rem; color:#555;">
                 <span>Chains shown in 3D:</span>
                 <div id="chain-toggle-buttons" style="display:flex; gap:0.25rem; flex-wrap:wrap;"></div>
                 <button type="button" id="chain-toggle-reset" onclick="resetChainVisibility()" style="padding:0.2rem 0.55rem; border:1px solid #ddd; border-radius:4px; background:#f8f9fa; cursor:pointer; font-size:0.75rem; color:#555;">Reset</button>
             </div>
             <iframe id="viewer3d-frame" title="Interactive 3D protein dimer structure viewer" style="width:100%; height:660px; border:1px solid #e0e0e0; border-radius:8px; background:#fff;" sandbox="allow-scripts allow-downloads" allowfullscreen></iframe>
-            <div style="text-align:right; margin-top:0.3rem;">
-                <button type="button" onclick="reloadViewer3d()" style="padding:0.25rem 0.6rem; border:1px solid #ddd; border-radius:4px; background:#f8f9fa; cursor:pointer; font-size:0.78rem; color:#555; margin-right:0.35rem;">Reload 3D</button>
-                <button type="button" onclick="document.getElementById('viewer3d-frame').requestFullscreen()" style="padding:0.25rem 0.6rem; border:1px solid #ddd; border-radius:4px; background:#f8f9fa; cursor:pointer; font-size:0.78rem; color:#555;">Fullscreen</button>
+            <div class="v3d-foot">
+                <span>Powered by <a href="https://molstar.org" target="_blank" rel="noopener">Mol*</a> (<a href="https://doi.org/10.1093/nar/gkab314" target="_blank" rel="noopener">Sehnal et al. 2021</a>) &middot; LIR cartoon, cLIR highlighted &middot; drag to rotate, scroll to zoom &middot; Mol* tools: click the wrench icon inside the viewer</span>
+                <span>
+                    <button type="button" onclick="reloadViewer3d()" style="padding:0.22rem 0.55rem; border:1px solid #ddd; border-radius:4px; background:#f8f9fa; cursor:pointer; font-size:0.76rem; color:#555; margin-right:0.3rem;">Reload 3D</button>
+                    <button type="button" onclick="document.getElementById('viewer3d-frame').requestFullscreen()" style="padding:0.22rem 0.55rem; border:1px solid #ddd; border-radius:4px; background:#f8f9fa; cursor:pointer; font-size:0.76rem; color:#555;">Fullscreen</button>
+                </span>
             </div>
         </div>
 
         <!-- Script -->
         <div class="card result-card" id="script-card">
             <h2 data-nav="Scripts">Visualization Script</h2>
-            <div style="margin-bottom:1rem;">
+            <div class="input-tabs" style="margin-bottom:0.7rem;">
+                <button class="input-tab active" data-tab="chimerax" onclick="switchScriptTab('chimerax')">ChimeraX</button>
+                <button class="input-tab" data-tab="pymol" onclick="switchScriptTab('pymol')">PyMOL</button>
+            </div>
+            <div class="script-preview" id="script-preview"></div>
+            <div class="download-row">
+                <a class="btn-download cif" id="dl-cif-full" download>&#8595; Full .cif</a>
+                <a class="btn-download cxc" id="dl-script-full" download>&#8595; .cxc (full)</a>
+                <span id="dl-cif-conf-wrap" style="display:inline-flex; gap:0.5rem; flex-wrap:wrap;">
+                    <a class="btn-download cif" id="dl-cif-conf" download style="background:white; color:#8e44ad; border-color:#8e44ad;">&#8595; Partial .cif</a>
+                    <a class="btn-download cxc" id="dl-script-partial" download style="background:#8e44ad; border-color:#8e44ad;">&#8595; .cxc (partial)</a>
+                </span>
+                <button class="btn-download" id="btn-copy" style="background:white; color:#2471A3; border:2px solid #2471A3; cursor:pointer;" onclick="copyScript()">Copy script</button>
+            </div>
+            <div class="card-sub" style="margin:0.45rem 0 0.75rem;">
+                <span><strong>Full</strong> = whole complex &middot; <strong>Partial</strong> = LIR only. Save script + matching .cif in the same folder, then open in ChimeraX or PyMOL.</span><button type="button" class="qi" data-tip="Full .cif contains the whole complex (surfaces include terminal tails). Partial .cif keeps every subunit but trims interface chains to the displayed LIR segments (honoring Fill gaps & Min segment) while preserving residue numbering. Each script opens its own matching .cif filename so nothing overwrites." aria-label="About full vs partial structure downloads">?</button>
+            </div>
 
-                <label>Local interaction residue (LIR) display</label>
+            <details class="livia-drawer" id="script-customize-drawer">
+                <summary>Customize colors, Swap A&harr;B &amp; LIR display <span class="drawer-meta" id="script-customize-summary">Teal / Coral &middot; PAE &le;12 &Aring; &middot; C&beta; &le;8 &Aring; &middot; gaps &le;10 &middot; min seg &ge;3</span></summary>
+                <div class="drawer-body">
+                <div style="font-size:0.78rem; color:#627085; margin-bottom:0.75rem;">Interface PAE / C&beta; cutoffs (recompute all scores, maps &amp; 3D) are in the <button type="button" class="link-btn" onclick="window.LiviaUI&&window.LiviaUI.openCutoffs()">Summary bar &uarr;</button></div>
+                <label>Local interaction residue (LIR) display <button type="button" class="qi" data-tip="Gap filling bridges short non-LIR breaks for continuous cartoon rendering. Min segment removes isolated LIR fragments shorter than the threshold." aria-label="About gap fill and min segment">?</button></label>
                 <div style="display:flex; align-items:center; gap:0.6rem; margin-bottom:0.5rem; font-size:0.85rem; color:#555; flex-wrap:wrap;">
                     <span class="lir-field"><span>Fill gaps &le;</span>
-                    <input type="number" id="gap-fill-input" aria-label="Fill gaps up to this many residues" value="10" min="0" max="200" style="width:55px; padding:0.3rem 0.4rem; border:2px solid #e0e0e0; border-radius:6px; font-size:0.85rem; text-align:center;">
+                    <input type="number" id="gap-fill-input" aria-label="Fill gaps up to this many residues" value="10" min="0" max="200" style="width:55px; padding:0.3rem 0.4rem; border:2px solid #e0e0e0; border-radius:6px; font-size:0.85rem; text-align:center;" oninput="window.LiviaUI&&window.LiviaUI.syncScriptSummary()">
                     <span>residues</span></span>
                     <span class="lir-pipe" style="color:#ccc;">|</span>
                     <span class="lir-field"><span>Min segment &ge;</span>
-                    <input type="number" id="min-segment-input" aria-label="Minimum LIR segment length" value="3" min="1" max="50" style="width:55px; padding:0.3rem 0.4rem; border:2px solid #e0e0e0; border-radius:6px; font-size:0.85rem; text-align:center;">
+                    <input type="number" id="min-segment-input" aria-label="Minimum LIR segment length" value="3" min="1" max="50" style="width:55px; padding:0.3rem 0.4rem; border:2px solid #e0e0e0; border-radius:6px; font-size:0.85rem; text-align:center;" oninput="window.LiviaUI&&window.LiviaUI.syncScriptSummary()">
                     <span>residues</span></span>
-                    <button type="button" class="btn btn-primary" style="font-size:0.82rem; padding:0 0.8rem; height:30px; margin:0;" onclick="updateGapFill()">Apply</button>
+                    <button type="button" class="btn btn-primary" style="font-size:0.82rem; padding:0 0.8rem; height:30px; margin:0;" onclick="updateGapFill(); window.LiviaUI&&window.LiviaUI.syncScriptSummary();">Apply</button>
                 </div>
-                <div style="font-size:0.78rem; color:#707070; margin-bottom:0.5rem;">Gap filling bridges short breaks for continuous cartoon. Min segment removes isolated LIR fragments shorter than the threshold.</div>
                 <label class="lir-cb" style="display:flex; align-items:flex-start; gap:0.3rem; font-size:0.85rem; color:#555; cursor:pointer; user-select:none; margin-bottom:0.3rem;">
-                    <input type="checkbox" class="show-complete-cb" onchange="toggleShowComplete(this)"> <span>Show complete structure <span style="font-size:0.78rem; color:#707070;">(display all residues instead of LIR only)</span></span>
+                    <input type="checkbox" class="show-complete-cb" onchange="toggleShowComplete(this)"> <span>Show complete structure <span style="font-size:0.78rem; color:#707070;">(all residues instead of LIR only)</span></span>
                 </label>
-                <label class="lir-cb" style="display:flex; align-items:flex-start; gap:0.3rem; font-size:0.85rem; color:#555; cursor:pointer; user-select:none; margin-bottom:1rem; padding-left:1.2rem;">
-                    <input type="checkbox" class="gray-nonlir-cb" onchange="toggleGrayNonLir(this)"> <span>Gray non-LIR <span style="font-size:0.78rem; color:#707070;">(color non-interacting residues gray)</span></span>
+                <label class="lir-cb" style="display:flex; align-items:flex-start; gap:0.3rem; font-size:0.85rem; color:#555; cursor:pointer; user-select:none; margin-bottom:0.9rem; padding-left:1.2rem;">
+                    <input type="checkbox" class="gray-nonlir-cb" onchange="toggleGrayNonLir(this)"> <span>Gray non-LIR <span style="font-size:0.78rem; color:#707070;">(non-interacting residues gray)</span></span>
                 </label>
-
-                <label>Cutoffs</label>
-                <div style="display:flex; gap:1rem; align-items:center; margin-bottom:1rem; flex-wrap:wrap;">
-                    <div>
-                        <span style="font-size:0.85rem; color:#555;">PAE cutoff (&Aring;):</span>
-                        <input type="number" id="pae-cutoff" aria-label="PAE cutoff in Angstroms" value="12" min="1" max="30" step="1" style="width:60px; padding:0.3rem; border:2px solid #e0e0e0; border-radius:6px; font-size:0.9rem;">
-                    </div>
-                    <div>
-                        <span style="font-size:0.85rem; color:#555;">C&beta; cutoff (&Aring;):</span>
-                        <input type="number" id="cb-cutoff" aria-label="C-beta distance cutoff in Angstroms" value="8" min="1" max="20" step="1" style="width:60px; padding:0.3rem; border:2px solid #e0e0e0; border-radius:6px; font-size:0.9rem;">
-                    </div>
-                    <button type="button" id="btn-recompute-cutoffs" class="btn btn-primary" style="font-size:0.82rem; padding:0 0.85rem; height:32px; margin:0;" onclick="recomputeDimerCutoffs()">Apply &amp; Recompute</button>
-                </div>
 
                 <label>Presets &mdash; gradient (LIR light, cLIR dark)</label>
                 <div class="presets-row">
@@ -436,7 +488,7 @@
                     <button type="button" class="preset-chip" onclick="applyCxcPreset('bychain',this)"><span class="preset-strip"><span style="background:#6495ED"></span><span style="background:#FF6347"></span><span style="background:#90EE90"></span><span style="background:#DDA0DD"></span></span>bychain</button>
                     <button type="button" class="preset-chip" onclick="applyCxcPreset('bypolymer',this)"><span class="preset-strip"><span style="background:#87CEEB"></span><span style="background:#FFA07A"></span><span style="background:#98FB98"></span><span style="background:#DDA0DD"></span></span>bypolymer</button>
                 </div>
-                <label style="margin-top:1rem">Color Scheme</label>
+                <label style="margin-top:0.85rem">Color Scheme</label>
                 <div class="color-section">
                     <div class="color-group">
                         <h3>Chain A</h3>
@@ -466,40 +518,18 @@
                     <div class="color-preview-strip" id="color-strip" style="flex:1; margin:0;">
                         <div style="background:#80CBC4"></div><div style="background:#00897B"></div><div style="background:#E64A19"></div><div style="background:#FFAB91"></div>
                     </div>
-                    <button onclick="swapColors()" style="padding:0.3rem 0.8rem; border:2px solid #e0e0e0; border-radius:6px; background:white; cursor:pointer; font-size:0.82rem; color:#666; white-space:nowrap;">Swap A &#8596; B</button>
+                    <button type="button" onclick="swapColors()" style="padding:0.3rem 0.8rem; border:2px solid #e0e0e0; border-radius:6px; background:white; cursor:pointer; font-size:0.82rem; color:#666; white-space:nowrap;">Swap A &#8596; B</button>
                 </div>
-            </div>
-            <hr style="border:none; border-top:1px solid #e0e0e0; margin-bottom:1rem;">
-
-            <div class="input-tabs" style="margin-bottom:0.8rem;">
-                <button class="input-tab active" data-tab="chimerax" onclick="switchScriptTab('chimerax')">ChimeraX</button>
-                <button class="input-tab" data-tab="pymol" onclick="switchScriptTab('pymol')">PyMOL</button>
-            </div>
-
-            <div class="script-preview" id="script-preview"></div>
-            <div class="download-row">
-                <button class="btn-download" id="btn-copy" style="background:white; color:#2471A3; border:2px solid #2471A3; cursor:pointer;" onclick="copyScript()">Copy script</button>
-            </div>
-            <div style="display:flex; gap:12px; margin-top:0.8rem; flex-wrap:wrap;">
-                <div style="flex:1; min-width:210px;">
-                    <a class="btn-download cif" id="dl-cif-full" download style="display:block; text-align:center;">&#8595; Full structure .cif</a>
-                    <a class="btn-download cxc" id="dl-script-full" download style="display:block; text-align:center; margin-top:6px;">&#8595; .cxc &middot; for full</a>
-                    <div style="font-size:0.72rem; color:#707070; margin-top:0.3rem; line-height:1.35;">The whole complex. Surfaces include the floppy N/C-terminal tails.</div>
                 </div>
-                <div style="flex:1; min-width:210px;" id="dl-cif-conf-wrap">
-                    <a class="btn-download cif" id="dl-cif-conf" download style="display:block; text-align:center; background:white; color:#8e44ad; border-color:#8e44ad;">&#8595; Partial structure .cif</a>
-                    <a class="btn-download cxc" id="dl-script-partial" download style="display:block; text-align:center; margin-top:6px; background:#8e44ad; border-color:#8e44ad;">&#8595; .cxc &middot; for partial</a>
-                    <div style="font-size:0.72rem; color:#707070; margin-top:0.3rem; line-height:1.35;">Every subunit kept; each interface chain trimmed to exactly the LIR segments shown (Fill gaps / Min segment honored). Residue numbers preserved.</div>
-                </div>
-            </div>
-            <div class="info-box" style="margin-top:1rem;">Each script opens its matching structure file (distinct names, so nothing overwrites). Download a script + its structure into the same folder, then open the script in ChimeraX (.cxc) or PyMOL (.pml).</div>
+            </details>
         </div>
     </div>
 
-    <!-- How to Use -->
-    <div class="card">
-        <div class="step-header">How to Use &nbsp;<a href="about.html" style="font-size:0.8rem; font-weight:400; color:#2471A3;">(Full guide)</a></div>
-        <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap:1.5rem; padding-left:2.3rem;">
+    <!-- How to Use (collapsed by default) -->
+    <details class="livia-drawer card">
+        <summary>How to Use &amp; Metric Reference <span class="drawer-meta">&middot; <a href="about.html" onclick="event.stopPropagation()" style="color:#2471A3; font-weight:500;">Full guide</a></span></summary>
+        <div class="drawer-body">
+        <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap:1.25rem;">
             <div>
                 <h4 style="font-size:0.9rem; color:#1a5276; margin-bottom:0.5rem;">Quick Start</h4>
                 <ol style="padding-left:1.2rem; font-size:0.85rem; color:#555; line-height:1.7;">
@@ -538,7 +568,8 @@
                 <p style="font-size:0.78rem; color:#6B6B6B; margin-top:0.4rem; line-height:1.4;">PAE (Predicted Aligned Error) measures how confidently the model predicts the relative position of two residues &mdash; lower values indicate higher confidence.</p>
             </div>
         </div>
-    </div>
+        </div>
+    </details>
 
     <div class="footer">
     <a href="https://github.com/flyark/LIVIA" target="_blank">LIVIA GitHub</a> &middot; <a href="https://github.com/flyark/AFM-LIS" target="_blank">AFM-LIS GitHub</a>
@@ -573,6 +604,12 @@ function recomputeDimerCutoffs() {
     if (!dimerCifText || !dimerPaeData) return;
     processDimer();
 }
+// Cutoffs actually used for the scores on screen (inputs may be edited but not yet applied)
+let dimerAppliedCutoffs = null;
+window.__liviaAppliedCutoffs = function () {
+    if (dimerAppliedCutoffs) return dimerAppliedCutoffs;
+    return { pae: parseFloat(document.getElementById('pae-cutoff')?.value) || 12, cb: parseFloat(document.getElementById('cb-cutoff')?.value) || 8 };
+};
 
 // ── Callbacks for shared modules ──
 let _colorChangeTimer = null;
@@ -860,8 +897,10 @@ function showExternalLinks(entry) {
 
 async function showProteinInfo(entry) {
     const el = document.getElementById('protein-info');
+    const drw = document.getElementById('protein-info-drawer');
     el.style.display = 'none';
     el.innerHTML = '';
+    if (drw) drw.style.display = 'none';
     const uniprotIds = [...new Set(entry.uniprotAccession || [])];
     if (uniprotIds.length === 0) return;
 
@@ -913,6 +952,7 @@ async function showProteinInfo(entry) {
         if (parts.length > 0) {
             el.innerHTML = parts.join('<div style="border-top:1px solid #e0e0e0; margin:0.4rem 0;"></div>');
             el.style.display = '';
+            if (drw) drw.style.display = '';
         }
     } catch (e) { console.warn('Protein info fetch error:', e); }
 }
@@ -938,6 +978,7 @@ async function fetchDimers() {
     document.getElementById('error-msg').classList.remove('active');
     document.getElementById('dimer-results').style.display = 'none';
     document.getElementById('protein-info').style.display = 'none';
+    { const _pd = document.getElementById('protein-info-drawer'); if (_pd) _pd.style.display = 'none'; }
 
     try {
         if (parsed.type === 'model') {
@@ -1013,7 +1054,10 @@ function displayDimerTable() {
         tbody.appendChild(tr);
     }
 
-    document.getElementById('dimer-results').style.display = '';
+    const _dr = document.getElementById('dimer-results');
+    _dr.style.display = dimerList.length > 1 ? '' : 'none';
+    const _drm = document.getElementById('dimer-results-meta');
+    if (_drm) _drm.textContent = `${dimerList.length} hit${dimerList.length === 1 ? '' : 's'} \u00b7 click a row to load`;
     makeSortable(document.getElementById('dimer-table'));
 }
 
@@ -2601,6 +2645,8 @@ function processDimer() {
         setStatus('PAE matrix not found in the data.', 'error');
         return;
     }
+    dimerAppliedCutoffs = { pae: paeCutoff, cb: cbCutoff };
+    if (typeof window.__liviaSyncCutoffCaptions === 'function') window.__liviaSyncCutoffCaptions();
 
     const nTotal = paeMatrix.length;
     dimerChains = chains;
@@ -2900,6 +2946,14 @@ function displayDimerResults() {
     // Draw maps — with the results shown first, so they are sized to the card they sit in (drawn while
     // hidden, they measured the wider page container and shrank on the first redraw)
     document.getElementById('results').classList.add('active');
+    if (window.LiviaUI) {
+        const pairLabel = (dimerPairResult && dimerPairResult.chainNames && dimerPairResult.chainNames.length >= 2)
+            ? `${baseMapName(dimerPairResult.chainNames[0])} – ${baseMapName(dimerPairResult.chainNames[1])}`
+            : (document.getElementById('uniprot-input')?.value || 'Loaded dimer');
+        const idTxt = (typeof currentDimerId !== 'undefined' && currentDimerId) ? ` (${currentDimerId})` : '';
+        window.LiviaUI.collapseInput('fetch-card', `${pairLabel}${idTxt} · iLIS ${v.iLIS.toFixed(3)}`, 'Change dimer & info ▾');
+        window.LiviaUI.syncScriptSummary();
+    }
     drawAllMaps();
 
     // Dimer vs Monomer comparison (if data already fetched)
@@ -2990,7 +3044,7 @@ function refreshChainLabels() {
 }
 // Default: every Label Settings control back to its value in the page's markup, custom names cleared.
 function resetLabelSettings() {
-    const card = document.getElementById('map-label-mode').closest('.card') || document.getElementById('custom-labels-cell').parentElement;
+    const card = document.getElementById('map-label-mode').closest('#map-labels-card, .card') || document.getElementById('custom-labels-cell').parentElement;
     card.querySelectorAll('select, input').forEach(el => {
         if (el.closest('#custom-labels-cell')) return;
         if (el.tagName === 'SELECT') {
@@ -3996,12 +4050,19 @@ function reloadViewer3d() {
 <script src="js/livia-count.js?v=20261203"></script>
 <script src="js/livia-version.js?v=20261203"></script>
 <script>
-// the captions follow the cutoff inputs; a non-default cutoff says the FPR bands no longer apply
+// Captions follow the cutoffs actually applied to the scores; a non-default applied cutoff says the FPR bands no longer apply.
+// Editing the inputs only marks the Summary "Cutoffs" chip as (unapplied) until Apply & Recompute.
 (function () {
-  const sync = () => { const p = parseFloat((document.getElementById('pae-cutoff') || {}).value) || 12, c = parseFloat((document.getElementById('cb-cutoff') || {}).value) || 8;
+  const sync = () => {
+    const ap = (typeof window.__liviaAppliedCutoffs === 'function') ? window.__liviaAppliedCutoffs() : { pae: 12, cb: 8 };
+    const p = ap.pae, c = ap.cb;
     document.querySelectorAll('.pae-v').forEach((e) => { e.textContent = p; }); document.querySelectorAll('.cb-v').forEach((e) => { e.textContent = c; });
-    document.querySelectorAll('.cut-note').forEach((e) => { e.style.display = p === 12 && c === 8 ? 'none' : ''; }); };
-  ['pae-cutoff', 'cb-cutoff'].forEach((id) => { const el = document.getElementById(id); if (el) { el.addEventListener('input', sync); el.addEventListener('change', sync); } });
+    document.querySelectorAll('.cut-note').forEach((e) => { e.style.display = p === 12 && c === 8 ? 'none' : ''; });
+    if (window.LiviaUI) window.LiviaUI.syncScriptSummary();
+  };
+  window.__liviaSyncCutoffCaptions = sync;
+  const live = () => { if (window.LiviaUI) window.LiviaUI.syncScriptSummary(); };
+  ['pae-cutoff', 'cb-cutoff'].forEach((id) => { const el = document.getElementById(id); if (el) { el.addEventListener('input', live); el.addEventListener('change', live); } });
   sync();
 })();
 </script>

@@ -903,6 +903,7 @@ function highlightSpansInMolstar(frameId, spans, focusTarget, opts) {
             st.autoCompleteNote = 'Complete structure turned on to show highlighted residues';
             sc.checked = true;
             toggleShowComplete(sc);
+            { const cbar = document.getElementById('viewer3d-colorbar'); if (cbar && typeof cbar._refresh === 'function') cbar._refresh(); }
             if (typeof _syncViewer3dFindUi === 'function') _syncViewer3dFindUi(id);
             _emitV3dHighlightChange(id);
             return true;
@@ -1722,11 +1723,10 @@ async function init() {
     // minus page/card padding (~96 px). Below 820 px the right-hand controls panel starts
     // closed so the 3D structure fills the frame, while .msp-viewport-controls stays visible
     // in the top-right corner so the user can open Controls or Viewport Settings at any time.
-    var pw = INITIAL_PARENT_W || 0;
-    try { pw = (parent && parent !== window && parent.innerWidth) || pw; } catch(_e) {}
+    // Keep Mol*'s right-hand Structure Tools panel closed by default across all viewports
+    // so the 3D structure fills the frame; .msp-viewport-controls (wrench icon) stays 1 click away.
     var iw = window.innerWidth;
-    var effW = iw > 0 ? iw : (pw > 0 ? Math.max(0, pw - 96) : 1024);
-    var startOpen = effW > 820;
+    var startOpen = false;
     document.body.classList.toggle('livia-ctl', startOpen);
     var viewer = await molstar.Viewer.create('viewer1', {
         layoutIsExpanded: false,
@@ -1838,47 +1838,42 @@ function mountViewer3dColorBar() {
     if (!palRow && !modeRow) return;
     if (!document.getElementById('v3d-colorbar-css')) {
         const st = document.createElement('style'); st.id = 'v3d-colorbar-css';
-        st.textContent = `.v3d-bar { display:flex; flex-direction:column; gap:0.4rem; margin:0 0 0.55rem; font-size:0.82rem; color:#555; }
-.v3d-row { display:flex; flex-wrap:wrap; align-items:center; gap:0.35rem 0.4rem; min-height:28px; }
-.v3d-lab { font-size:0.7rem; font-weight:600; letter-spacing:0.06em; text-transform:uppercase; color:#7A8899; min-width:5.6rem; }
-.v3d-seg { display:inline-flex; flex-wrap:wrap; border:1px solid #DCE3EB; border-radius:7px; overflow:hidden; }
-.v3d-seg button { border:0; border-right:1px solid #DCE3EB; background:#fff; color:#4A596F; font-family:inherit; font-size:0.8rem; font-weight:600; padding:0.3rem 0.7rem; cursor:pointer; }
+        st.textContent = `.v3d-bar { display:flex; flex-wrap:wrap; align-items:center; gap:0.35rem 0.45rem; margin:0 0 0.45rem; font-size:0.8rem; color:#445368; }
+.v3d-seg { display:inline-flex; flex-wrap:nowrap; border:1px solid #DCE3EB; border-radius:6px; overflow:hidden; background:#fff; }
+.v3d-seg button { border:0; border-right:1px solid #DCE3EB; background:#fff; color:#4A596F; font-family:inherit; font-size:0.77rem; font-weight:600; padding:0.26rem 0.56rem; cursor:pointer; white-space:nowrap; }
 .v3d-seg button:last-child { border-right:0; }
 .v3d-seg button.on { background:#1A5276; color:#fff; }
 .v3d-chip { display:inline-flex; align-items:center; gap:0.35rem; padding:0.24rem 0.5rem; border:1px solid #DCE3EB; border-radius:6px; background:#fff; cursor:pointer; font:inherit; font-size:0.78rem; color:#17263A; }
 .v3d-chip:hover, .v3d-seg button:not(.on):hover { border-color:#2471A3; color:#2471A3; }
 .v3d-chip.active { border-color:#1A5276; box-shadow:0 0 0 1px #1A5276; background:#EEF4FA; }
 .v3d-bar button:focus-visible, .v3d-bar input:focus-visible { outline:2px solid #2471A3; outline-offset:1px; }
-.v3d-chip .preset-strip { width:34px; height:10px; }
-.v3d-more { background:none; border:0; padding:0.2rem 0.3rem; color:#2471A3; cursor:pointer; font:inherit; font-size:0.78rem; text-decoration:underline; }
-.v3d-note { color:#7A8899; font-size:0.78rem; }
-.v3d-num, .v3d-apply { box-sizing:border-box; height:26px; margin:0; vertical-align:middle; border-radius:5px; font-family:inherit; font-size:0.8rem; line-height:1; }
-.v3d-num { width:3.4rem; padding:0 0.3rem; border:1px solid #DCE3EB; text-align:center; }
+.v3d-bar .preset-strip { display:inline-flex; width:28px; height:9px; border-radius:2px; overflow:hidden; flex-shrink:0; }
+.v3d-bar .preset-strip span { flex:1; }
+.v3d-pop-grid { display:flex; flex-wrap:wrap; gap:0.35rem; margin-top:0.45rem; }
+.v3d-pop-sec { font-size:0.7rem; font-weight:700; letter-spacing:0.05em; text-transform:uppercase; color:#627085; margin:0.45rem 0 0.25rem; }
+.v3d-pop-sec:first-child { margin-top:0; }
+.v3d-more { background:none; border:0; padding:0.2rem 0.3rem; color:#2471A3; cursor:pointer; font:inherit; font-size:0.77rem; text-decoration:underline; }
+.v3d-note { color:#627085; font-size:0.76rem; }
+.v3d-num, .v3d-apply { box-sizing:border-box; height:28px; margin:0; vertical-align:middle; border-radius:5px; font-family:inherit; font-size:0.8rem; line-height:1; }
+.v3d-num { width:3.6rem; padding:0 0.3rem; border:1px solid #DCE3EB; text-align:center; }
 .v3d-apply { display:inline-flex; align-items:center; border:1px solid #2C6E9F; background:#2C6E9F; color:#fff; padding:0 0.65rem; font-weight:600; cursor:pointer; }
-.v3d-bar label.v3d-cb { display:inline-flex; align-items:center; gap:0.3rem; margin:0; font-size:0.8rem; cursor:pointer; user-select:none; }
-.v3d-pipe { color:#ccc; }
-.v3d-sep { width:1px; align-self:stretch; background:#DCE3EB; margin:0 0.2rem; }
+.v3d-bar label.v3d-cb { display:inline-flex; align-items:center; gap:0.32rem; margin:0; font-size:0.8rem; cursor:pointer; user-select:none; color:#334155; }
+.v3d-lir-row { display:flex; flex-wrap:wrap; align-items:center; gap:0.45rem 0.6rem; margin-bottom:0.45rem; }
 .v3d-key { display:flex; flex-wrap:wrap; gap:0.25rem 0.9rem; align-items:center; margin-top:0.45rem; font-size:0.8rem; color:#444; }
 .v3d-key i { display:inline-block; width:11px; height:11px; border-radius:2px; margin-right:0.3rem; vertical-align:-1px; border:1px solid rgba(0,0,0,0.25); }
 .v3d-key .muted { color:#888; }
-.v3d-pal-toggle { display:none; align-items:center; gap:0.35rem; padding:0.3rem 0.6rem; border:1px solid #2471A3; border-radius:6px; background:#EAF2F8; color:#1A5276; font:600 0.78rem/1 inherit; cursor:pointer; min-height:34px; }
-.v3d-pal-chips { display:contents; }
-@media (max-width:680px) {
-  .v3d-lab { min-width:0; width:100%; }
-  .v3d-pipe, .v3d-sep { display:none; }
-  .v3d-seg { flex-wrap:wrap; max-width:100%; border-radius:7px; overflow:hidden; }
-  .v3d-seg button { white-space:nowrap; min-height:34px; padding:0.35rem 0.62rem; flex:1 1 auto; border-bottom:1px solid #DCE3EB; }
-  .v3d-pal-toggle { display:inline-flex; }
-  .v3d-bar:not(.v3d-pals-open) .v3d-pal-chips { display:none; }
-  .v3d-bar.v3d-pals-open .v3d-pal-chips { display:flex; flex-wrap:wrap; gap:0.35rem; width:100%; margin-top:0.2rem; }
-  .v3d-chip { min-height:34px; padding:0.3rem 0.55rem; }
-  .v3d-num { height:34px; width:4.1rem; font-size:16px !important; }
+@media (max-width:640px) {
+  .v3d-seg { max-width:100%; overflow-x:auto; }
+  .v3d-seg button { min-height:32px; padding:0.28rem 0.5rem; font-size:0.75rem; }
+  .v3d-num { height:34px; width:4.2rem; font-size:16px !important; }
   .v3d-apply { height:34px; padding:0 0.8rem; }
   .v3d-bar label.v3d-cb { min-height:32px; }
 }`;
         document.head.appendChild(st);
     }
     const bar = document.createElement('div'); bar.id = 'viewer3d-colorbar'; bar.className = 'v3d-bar';
+    const slots = document.createElement('span'); slots.id = 'v3d-color-slots'; slots.style.cssText = 'display:contents;';
+    bar.appendChild(slots);
     frame.parentElement.insertBefore(bar, frame);
     const key = document.createElement('div'); key.id = 'viewer3d-domkey'; key.className = 'v3d-key'; key.hidden = true;
     frame.insertAdjacentElement('afterend', key);
@@ -1942,47 +1937,102 @@ function mountViewer3dColorBar() {
         }
     }
     function render() {
+        const wasPalOpen = !!(bar.querySelector('#v3d-pop-pal') && bar.querySelector('#v3d-pop-pal').open);
+        const wasLirOpen = !!(bar.querySelector('#v3d-pop-lir') && bar.querySelector('#v3d-pop-lir').open);
         const cur = current(), P = visPal();
-        let h = `<div class="v3d-row"><span class="v3d-lab">Color by</span><span class="v3d-seg" role="group" aria-label="Color by">${MODES.map(([m, l]) => `<button type="button" data-mode="${m}" class="${cur === m ? 'on' : ''}" aria-pressed="${cur === m}">${l}</button>`).join('')}</span></div>`;
-        if (cur === 'interface' && P) { const sh = shadeNow(), multi = !!mcRow(), pList = pals();
-            let actLabel = 'Palettes', actStrip = '';
-            const chipHtml = pList.map((o, i) => { const s = o.querySelector('.preset-strip'), t = (o.textContent || '').trim(), c = cols(o);
+        let h = `<span class="v3d-seg" role="group" aria-label="Color by">${MODES.map(([m, l]) => `<button type="button" data-mode="${m}" class="${cur === m ? 'on' : ''}" aria-pressed="${cur === m}">${l}</button>`).join('')}</span>`;
+        if (cur === 'interface' && P) {
+            const sh = shadeNow(), multi = !!mcRow(), pList = pals();
+            let actLabel = 'Palette', actStrip = '';
+            const chipHtml = pList.map((o, i) => {
+                const s = o.querySelector('.preset-strip'), t = (o.textContent || '').trim(), c = cols(o);
                 const on = multi || sh === 'gradient' ? o.classList.contains('active') : sameDark(o);
-                const sc = !multi && sh !== 'gradient' && c.length === 4 ? shadeCols(sh, c[1], c[2]) : null, sp = (x) => `<span style="background:${x}${x === '#ffffff' ? ';box-shadow:inset 0 0 0 1px #C9D2DC' : ''}"></span>`;
-                const strip = sc ? `<div class="preset-strip">${(sh === 'solid' ? [sc[1], sc[3]] : [sc[0], sc[1], sc[3], sc[2]]).map(sp).join('')}</div>` : s ? s.outerHTML : '';
+                const sc = !multi && sh !== 'gradient' && c.length === 4 ? shadeCols(sh, c[1], c[2]) : null;
+                const sp = (x) => `<span style="background:${x}${x === '#ffffff' ? ';box-shadow:inset 0 0 0 1px #C9D2DC' : ''}"></span>`;
+                const strip = sc ? `<span class="preset-strip">${(sh === 'solid' ? [sc[1], sc[3]] : [sc[0], sc[1], sc[3], sc[2]]).map(sp).join('')}</span>` : s ? s.outerHTML : '';
                 if (on) { actLabel = t; actStrip = strip; }
-                return `<button type="button" class="v3d-chip${on ? ' active' : ''}" data-pal="${i}" title="${esc(t)}">${strip}<span>${esc(t)}</span></button>`; }).join('');
-            const palOpen = bar.classList.contains('v3d-pals-open');
-            h += `<div class="v3d-row"><span class="v3d-lab">Palette</span><span class="v3d-seg" role="group" aria-label="Shade">${SHADES.map(([v, l, t]) => `<button type="button" data-shade="${v}" class="${sh === v ? 'on' : ''}" aria-pressed="${sh === v}" title="${t}">${l}</button>`).join('')}</span><span class="v3d-sep" aria-hidden="true"></span>`
-              + `<button type="button" class="v3d-pal-toggle" data-paltog="1" aria-expanded="${palOpen}">${actStrip}<span>${esc(actLabel)} ${palOpen ? '\u25b4' : '\u25be'}</span></button>`
-              + `<span class="v3d-pal-chips">${chipHtml}<button type="button" class="v3d-more" data-more="1" title="every palette and the custom colors, in Visualization Scripts">more \u2193</button></span></div>`; }
-        else if (cur === 'domains') h += `<div class="v3d-row"><span class="v3d-lab">Domains from</span><span class="v3d-seg" role="group" aria-label="Domains from">${['uniprot', 'ted'].map((m) => `<button type="button" data-dom="${m}" class="${viewer3dDomainMode === m ? 'on' : ''}" aria-pressed="${viewer3dDomainMode === m}">${m === 'ted' ? 'TED' : 'UniProt/Pfam'}</button>`).join('')}</span><span class="v3d-note">each domain its own color, the rest white · 3D view only</span></div>`;
-        else if (cur === 'plddt') h += `<div class="v3d-row"><span class="v3d-lab">Scale</span><span class="v3d-note">AlphaFold confidence per residue: <b style="color:#0053D6">&gt;90</b> · <b style="color:#3BA6D9">70–90</b> · <b style="color:#C9A800">50–70</b> · <b style="color:#E8642E">≤50</b></span></div>`;
-        else h += `<div class="v3d-row"><span class="v3d-lab">Colors</span><span class="v3d-note">one per ${cur === 'bychain' ? 'chain' : 'polymer'}</span></div>`;
-        if (gap || seg || document.querySelector('.show-complete-cb')) {
-            h += `<div class="v3d-row"><span class="v3d-lab">LIR display</span>`
-              + (gap ? `<label class="v3d-cb" title="bridge breaks of up to this many residues, for a continuous cartoon">Fill gaps ≤ <input type="number" class="v3d-num" data-proxy="gap" min="0" max="200" value="${esc(gap.value)}" aria-label="Fill gaps up to this many residues"></label>` : '')
-              + (seg ? `<span class="v3d-pipe">|</span><label class="v3d-cb" title="drop isolated LIR fragments shorter than this">Min segment ≥ <input type="number" class="v3d-num" data-proxy="seg" min="1" max="50" value="${esc(seg.value)}" aria-label="Minimum LIR segment length"></label>` : '')
-              + (gap || seg ? `<button type="button" class="v3d-apply" data-apply="1">Apply</button><span class="v3d-pipe">|</span>` : '')
-              + `<label class="v3d-cb" title="display all residues instead of LIR only"><input type="checkbox" class="show-complete-cb" onchange="toggleShowComplete(this)"${typeof showComplete !== 'undefined' && showComplete ? ' checked' : ''}> Complete structure</label>`
-              + `<label class="v3d-cb" title="color non-interacting residues gray"><input type="checkbox" class="gray-nonlir-cb" onchange="toggleGrayNonLir(this)"${typeof grayNonLir !== 'undefined' && grayNonLir ? ' checked' : ''}> Gray non-LIR</label></div>`;
+                return `<button type="button" class="v3d-chip${on ? ' active' : ''}" data-pal="${i}" title="${esc(t)}">${strip}<span>${esc(t)}</span></button>`;
+            }).join('');
+            const shNames = { gradient: 'Gradient', solid: 'Solid', pale: 'Pale LIR', clir: 'Contacts only' };
+            const palSummaryTxt = !multi && shNames[sh] ? `${actLabel} \u00b7 ${shNames[sh]}` : actLabel;
+            h += `<details class="livia-pop" id="v3d-pop-pal"${wasPalOpen ? ' open' : ''}>`
+              + `<summary>${actStrip}<span>${esc(palSummaryTxt)} \u25be</span></summary>`
+              + `<div class="livia-pop-panel">`
+              + `<div class="v3d-pop-sec">Shade</div>`
+              + `<span class="v3d-seg" role="group" aria-label="Shade">${SHADES.map(([v, l, t]) => `<button type="button" data-shade="${v}" class="${sh === v ? 'on' : ''}" aria-pressed="${sh === v}" title="${t}">${l}</button>`).join('')}</span>`
+              + `<div class="v3d-pop-sec">Palette</div>`
+              + `<div class="v3d-pop-grid">${chipHtml}</div>`
+              + `<div style="margin-top:0.45rem; padding-top:0.35rem; border-top:1px solid #eef1f5;"><button type="button" class="v3d-more" data-more="1" title="Open all 32 palettes and custom hex pickers in Visualization Script">All palettes &amp; custom hex \u2193</button></div>`
+              + `</div></details>`;
+        } else if (cur === 'domains') {
+            h += `<span class="v3d-seg" role="group" aria-label="Domains from">${['uniprot', 'ted'].map((m) => `<button type="button" data-dom="${m}" class="${viewer3dDomainMode === m ? 'on' : ''}" aria-pressed="${viewer3dDomainMode === m}">${m === 'ted' ? 'TED' : 'UniProt/Pfam'}</button>`).join('')}</span>`;
+        } else if (cur === 'plddt') {
+            h += `<span class="v3d-note"><b style="color:#0053D6">&gt;90</b> \u00b7 <b style="color:#3BA6D9">70\u201390</b> \u00b7 <b style="color:#C9A800">50\u201370</b> \u00b7 <b style="color:#E8642E">\u226450</b></span>`;
         }
-        bar.innerHTML = h;
-        bar.querySelectorAll('[data-mode]').forEach((b) => b.onclick = () => { const m = b.dataset.mode, was = viewer3dDomainMode;
+        const hasCompCb = !!document.querySelector('.show-complete-cb');
+        if (hasCompCb) {
+            const isComp = typeof showComplete !== 'undefined' && showComplete;
+            const isGray = typeof grayNonLir !== 'undefined' && grayNonLir;
+            h += `<span class="v3d-seg" role="group" aria-label="Structure display scope">`
+              + `<button type="button" data-scope="lir" class="${!isComp ? 'on' : ''}" aria-pressed="${!isComp}" title="Show only LIR interface segments">LIR only</button>`
+              + `<button type="button" data-scope="complete" class="${isComp ? 'on' : ''}" aria-pressed="${isComp}" title="Display all residues (complete structure)">Complete</button>`
+              + `</span>`;
+            if (isComp) {
+                h += `<button type="button" class="v3d-chip${isGray ? ' active' : ''}" data-gray="1" aria-pressed="${isGray}" title="Color non-interacting residues gray">Gray non-LIR</button>`;
+            }
+        }
+        if (gap || seg) {
+            const segTag = gap ? `Segments (gap \u2264${esc(gap.value)})` : 'Segments';
+            h += `<details class="livia-pop" id="v3d-pop-lir"${wasLirOpen ? ' open' : ''}>`
+              + `<summary>${segTag} \u25be</summary>`
+              + `<div class="livia-pop-panel">`
+              + `<div class="v3d-pop-sec">LIR cartoon segments</div>`
+              + `<div class="v3d-lir-row" style="margin-bottom:0;">`
+              + (gap ? `<label class="v3d-cb" title="Bridge breaks of up to this many residues for a continuous cartoon">Fill gaps \u2264 <input type="number" class="v3d-num" data-proxy="gap" min="0" max="200" value="${esc(gap.value)}" aria-label="Fill gaps up to this many residues"></label>` : '')
+              + (seg ? `<label class="v3d-cb" title="Drop isolated LIR fragments shorter than this">Min seg \u2265 <input type="number" class="v3d-num" data-proxy="seg" min="1" max="50" value="${esc(seg.value)}" aria-label="Minimum LIR segment length"></label>` : '')
+              + `<button type="button" class="v3d-apply" data-apply="1">Apply</button>`
+              + `</div></div></details>`;
+        }
+        slots.innerHTML = h;
+        if (wasPalOpen && window.LiviaUI) { const pEl = bar.querySelector('#v3d-pop-pal'); if (pEl) requestAnimationFrame(() => window.LiviaUI.positionPop(pEl)); }
+        if (wasLirOpen && window.LiviaUI) { const lEl = bar.querySelector('#v3d-pop-lir'); if (lEl) requestAnimationFrame(() => window.LiviaUI.positionPop(lEl)); }
+        slots.querySelectorAll('[data-mode]').forEach((b) => b.onclick = () => { const m = b.dataset.mode, was = viewer3dDomainMode;
             if (m === 'domains') { if (!viewer3dDomainMode) { viewer3dDomainMode = 'uniprot'; render(); redraw(); } return; }
             viewer3dDomainMode = '';
             if (m === 'interface') { const ps = P ? [...P.querySelectorAll('.preset-chip')] : []; const o = ps.find((x) => x.classList.contains('active')) || ps[0]; if (o) o.click(); else redraw(); }
             else { const o = modeChip(m); if (o) o.click(); }
             render(); if (was && m !== 'interface' && !modeChip(m)) redraw(); });
-        bar.querySelectorAll('[data-dom]').forEach((b) => b.onclick = () => { viewer3dDomainMode = b.dataset.dom; render(); redraw(); });
-        bar.querySelectorAll('[data-pal]').forEach((b) => b.onclick = () => { const o = pals()[+b.dataset.pal]; if (o) pickPal(o); render(); });
-        bar.querySelectorAll('[data-shade]').forEach((b) => b.onclick = () => { setShade(b.dataset.shade); render(); });
-        const ptog = bar.querySelector('[data-paltog]');
-        if (ptog) ptog.onclick = () => { bar.classList.toggle('v3d-pals-open'); render(); };
-        const more = bar.querySelector('[data-more]'); if (more) more.onclick = () => { (P || modeRow).scrollIntoView({ block: 'center' }); };   // a jump, never a smooth scroll
-        const ap = bar.querySelector('[data-apply]');
-        if (ap) { const go = () => { const g = bar.querySelector('[data-proxy="gap"]'), s2 = bar.querySelector('[data-proxy="seg"]'); if (g && gap) gap.value = g.value; if (s2 && seg) seg.value = s2.value; if (typeof updateGapFill === 'function') updateGapFill(); };
-            ap.onclick = go; bar.querySelectorAll('[data-proxy]').forEach((x) => x.onkeydown = (e) => { if (e.key === 'Enter') go(); }); }
+        slots.querySelectorAll('[data-dom]').forEach((b) => b.onclick = () => { viewer3dDomainMode = b.dataset.dom; render(); redraw(); });
+        slots.querySelectorAll('[data-pal]').forEach((b) => b.onclick = () => { const o = pals()[+b.dataset.pal]; if (o) pickPal(o); render(); });
+        slots.querySelectorAll('[data-shade]').forEach((b) => b.onclick = () => { setShade(b.dataset.shade); render(); });
+        slots.querySelectorAll('[data-scope]').forEach((b) => b.onclick = () => {
+            const wantComp = b.dataset.scope === 'complete';
+            const cbs = document.querySelectorAll('.show-complete-cb');
+            cbs.forEach((c) => { c.checked = wantComp; });
+            if (typeof toggleShowComplete === 'function' && cbs[0]) toggleShowComplete(cbs[0]);
+            // an explicit scope choice supersedes the "Complete structure turned on" auto note
+            try { const vst = _getV3dState('viewer3d-frame'); if (vst && vst.autoCompleteNote) { vst.autoCompleteNote = ''; _syncViewer3dFindUi('viewer3d-frame'); } } catch (_e) {}
+            render();
+        });
+        const grayBtn = slots.querySelector('[data-gray]');
+        if (grayBtn) grayBtn.onclick = () => {
+            const wantGray = !(typeof grayNonLir !== 'undefined' && grayNonLir);
+            const cbs = document.querySelectorAll('.gray-nonlir-cb');
+            cbs.forEach((c) => { c.checked = wantGray; });
+            if (typeof toggleGrayNonLir === 'function' && cbs[0]) toggleGrayNonLir(cbs[0]);
+            render();
+        };
+        const more = slots.querySelector('[data-more]');
+        if (more) more.onclick = () => {
+            const pop = bar.querySelector('#v3d-pop-pal'); if (pop) pop.open = false;
+            const dr = document.getElementById('script-customize-drawer'); if (dr) dr.open = true;
+            const target = dr || P || modeRow;
+            if (target) target.scrollIntoView({ block: 'center' });
+        };
+        const ap = slots.querySelector('[data-apply]');
+        if (ap) { const go = () => { const g = slots.querySelector('[data-proxy="gap"]'), s2 = slots.querySelector('[data-proxy="seg"]'); if (g && gap) gap.value = g.value; if (s2 && seg) seg.value = s2.value; if (typeof updateGapFill === 'function') updateGapFill(); if (window.LiviaUI) window.LiviaUI.syncScriptSummary(); };
+            ap.onclick = go; slots.querySelectorAll('[data-proxy]').forEach((x) => x.onkeydown = (e) => { if (e.key === 'Enter') go(); }); }
+        if (window.LiviaUI) window.LiviaUI.syncScriptSummary();
     }
     render();
     // the Scripts card's chips and boxes changed (a click there, a page reset): show the same state here
@@ -1990,7 +2040,8 @@ function mountViewer3dColorBar() {
     let pend = 0; const later = () => { if (!pend) pend = requestAnimationFrame(() => { pend = 0; if (!bar.contains(document.activeElement) || document.activeElement.type !== 'number') render(); }); };
     for (const o of watch) new MutationObserver(later).observe(o, { attributes: true, attributeFilter: ['class'] });
     const mc = document.getElementById('multichain-presets'); if (mc) new MutationObserver(later).observe(mc, { attributes: true, childList: true, subtree: true, attributeFilter: ['class', 'style'] });
-    for (const x of [gap, seg]) if (x) x.addEventListener('change', later);
+    for (const x of [gap, seg, ...document.querySelectorAll('.show-complete-cb, .gray-nonlir-cb')]) if (x) x.addEventListener('change', later);
+    bar._refresh = later;   // programmatic scope changes (e.g. auto-Complete for an off-LIR highlight) fire no 'change' event
 }
 
 // base: the page's color components; chains: [{ chain, label, uniprot: [...], ted: [...] }], domains as the contact maps use
@@ -2034,22 +2085,24 @@ function applyViewer3dDomains(base, structText, fmt, chains) {
 function _ensureViewer3dFindCss() {
     if (document.getElementById('v3d-find-css')) return;
     const st = document.createElement('style'); st.id = 'v3d-find-css';
-    st.textContent = `.v3d-find { display:flex; flex-direction:column; gap:0.35rem; margin:0 0 0.55rem; font-size:0.82rem; color:#555; }
-.v3d-find-row { display:flex; align-items:flex-start; gap:0.45rem; }
-.v3d-find-lab { font-size:0.7rem; font-weight:600; letter-spacing:0.06em; text-transform:uppercase; color:#7A8899; min-width:5.6rem; line-height:28px; flex-shrink:0; }
-.v3d-find-ctl { flex:1 1 0; min-width:0; display:flex; flex-wrap:wrap; align-items:center; gap:0.35rem 0.4rem; }
-.v3d-find-in { flex:1 1 190px; max-width:300px; height:28px; box-sizing:border-box; padding:0 0.55rem; border:1px solid #DCE3EB; border-radius:6px; font-family:inherit; font-size:0.8rem; color:#17263A; background:#fff; }
+    st.textContent = `.v3d-find { display:inline-flex; flex-wrap:wrap; align-items:center; gap:0.35rem; font-size:0.8rem; color:#555; }
+.v3d-find-standalone { margin:0 0 0.45rem; }
+.v3d-find-ctl { display:flex; flex-wrap:wrap; align-items:center; gap:0.35rem 0.4rem; }
+.v3d-find-in { flex:1 1 200px; min-width:170px; height:30px; box-sizing:border-box; padding:0 0.55rem; border:1px solid #DCE3EB; border-radius:6px; font-family:inherit; font-size:0.8rem; color:#17263A; background:#fff; }
 .v3d-find-in:focus { outline:2px solid #2471A3; outline-offset:1px; border-color:#2471A3; }
-.v3d-find-btn { height:28px; box-sizing:border-box; padding:0 0.62rem; border-radius:6px; font-family:inherit; font-size:0.77rem; font-weight:600; cursor:pointer; border:1px solid #DCE3EB; background:#fff; color:#17263A; white-space:nowrap; }
+.v3d-find-btn { height:28px; box-sizing:border-box; padding:0 0.58rem; border-radius:6px; font-family:inherit; font-size:0.76rem; font-weight:600; cursor:pointer; border:1px solid #DCE3EB; background:#fff; color:#17263A; white-space:nowrap; }
 .v3d-find-btn:hover { border-color:#2471A3; color:#2471A3; }
 .v3d-find-btn.pri { background:#1A5276; border-color:#1A5276; color:#fff; }
 .v3d-find-btn.pri:hover { background:#2471A3; border-color:#2471A3; color:#fff; }
-.v3d-find label.v3d-find-cb { display:inline-flex !important; align-items:center; gap:0.32rem; height:28px; box-sizing:border-box; margin:0 !important; padding:0 0.55rem; border:1px solid #DCE3EB; border-radius:6px; background:#F8FAFC; font-size:0.76rem; font-weight:500; color:#334155; cursor:pointer; user-select:none; white-space:nowrap; line-height:1; }
-.v3d-find label.v3d-find-cb:hover { border-color:#2471A3; color:#1A5276; }
-.v3d-find label.v3d-find-cb:has(input:checked) { background:#EAF2F8; border-color:#2471A3; color:#1A5276; font-weight:600; }
-.v3d-find label.v3d-find-cb input { margin:0; width:13px; height:13px; cursor:pointer; accent-color:#1A5276; flex-shrink:0; }
-.v3d-find-res { display:flex; flex-wrap:wrap; align-items:center; gap:0.3rem 0.4rem; padding-left:6.05rem; font-size:0.78rem; }
-.v3d-find-res:empty { display:none; }
+.v3d-find-ctl label.v3d-find-cb, .v3d-find-res label.v3d-find-cb { display:inline-flex !important; align-items:center; gap:0.32rem; height:26px; box-sizing:border-box; margin:0 !important; padding:0 0.5rem; border:1px solid #DCE3EB; border-radius:6px; background:#F8FAFC; font-size:0.75rem; font-weight:500; color:#334155; cursor:pointer; user-select:none; white-space:nowrap; line-height:1; }
+.v3d-find-ctl label.v3d-find-cb:hover, .v3d-find-res label.v3d-find-cb:hover { border-color:#2471A3; color:#1A5276; }
+.v3d-find-ctl label.v3d-find-cb:has(input:checked), .v3d-find-res label.v3d-find-cb:has(input:checked) { background:#EAF2F8; border-color:#2471A3; color:#1A5276; font-weight:600; }
+.v3d-find-ctl label.v3d-find-cb input, .v3d-find-res label.v3d-find-cb input { margin:0; width:13px; height:13px; cursor:pointer; accent-color:#1A5276; flex-shrink:0; }
+.v3d-find-res { display:flex; flex-wrap:wrap; align-items:center; gap:0.3rem 0.4rem; margin:0 0 0.45rem; font-size:0.78rem; }
+.v3d-find-res[hidden], .v3d-find-res:empty { display:none !important; margin:0; }
+.v3d-find-actions { display:inline-flex; flex-wrap:wrap; align-items:center; gap:0.3rem 0.35rem; margin-left:0.15rem; }
+.v3d-find-actions[hidden] { display:none !important; }
+.v3d-find-res label.v3d-find-cb[hidden], .v3d-find-res button[hidden] { display:none !important; }
 .v3d-hit { display:inline-flex; align-items:center; gap:0.3rem; padding:0.18rem 0.5rem; border-radius:999px; border:1px solid var(--v3d-hit-bd, #F3B3CB); background:#FDF2F6; color:#1E293B; font-family:inherit; font-size:0.76rem; font-weight:600; cursor:pointer; }
 .v3d-hit-dot { display:inline-block; width:8px; height:8px; border-radius:50%; background:var(--v3d-hit-col, #E91E63); flex-shrink:0; }
 .v3d-hit:hover, .v3d-hit.on { background:var(--v3d-hit-col, #E91E63); border-color:var(--v3d-hit-col, #E91E63); color:#fff; }
@@ -2059,12 +2112,9 @@ function _ensureViewer3dFindCss() {
 .v3d-hit code { font-family:'IBM Plex Mono',ui-monospace,SFMono-Regular,Menlo,monospace; font-size:0.74rem; font-weight:500; opacity:0.88; }
 .v3d-find-msg { color:#6B7785; font-size:0.78rem; }
 .v3d-find-msg.miss { color:#B03A2E; }
-@media (max-width:680px) {
-  .v3d-find-row { flex-direction:column; gap:0.25rem; }
-  .v3d-find-lab { min-width:0; line-height:1.2; }
+@media (max-width:640px) {
   .v3d-find-in { flex:1 1 100%; max-width:100%; width:100%; height:36px; font-size:16px !important; }
-  .v3d-find-btn, .v3d-find label.v3d-find-cb { height:34px; padding:0 0.7rem; font-size:0.8rem; }
-  .v3d-find-res { padding-left:0; }
+  .v3d-find-btn, .v3d-find-ctl label.v3d-find-cb { height:34px; padding:0 0.65rem; font-size:0.78rem; }
   .v3d-hit { min-height:32px; padding:0.25rem 0.6rem; }
 }`;
     document.head.appendChild(st);
@@ -2075,22 +2125,40 @@ function mountViewer3dFindBar(frameId) {
     const frame = document.getElementById(id);
     if (!frame || document.getElementById('viewer3d-findbar')) return;
     _ensureViewer3dFindCss();
-    const wrap = document.createElement('div');
+    const wrap = document.createElement('span');
     wrap.id = 'viewer3d-findbar';
     wrap.className = 'v3d-find';
-    wrap.innerHTML = `<div class="v3d-find-row"><span class="v3d-find-lab">Find in 3D</span><div class="v3d-find-ctl">`
-        + `<input type="search" id="v3d-find-in" class="v3d-find-in" spellcheck="false" autocomplete="off" placeholder="Sequence (e.g. PPXY) or residue (A:120-135)" aria-label="Search sequence motif or residue range in 3D structure">`
+    wrap.innerHTML = `<details class="livia-pop" id="v3d-pop-find"><summary>\uD83D\uDD0D Find in 3D \u25be</summary>`
+        + `<div class="livia-pop-panel" style="min-width:min(320px, calc(100vw - 24px));">`
+        + `<div class="v3d-find-ctl">`
+        + `<input type="search" id="v3d-find-in" class="v3d-find-in" spellcheck="false" autocomplete="off" placeholder="Motif (PPXY) or range (A:120-135)" aria-label="Search sequence motif or residue range in 3D structure">`
         + `<button type="button" id="v3d-find-go" class="v3d-find-btn pri">Highlight</button>`
+        + `</div></div></details>`
+        + `<button type="button" id="v3d-find-rst" class="v3d-find-btn" title="Reset 3D camera to the full structure">Reset view</button>`;
+    const resDiv = document.createElement('div');
+    resDiv.id = 'v3d-find-res';
+    resDiv.className = 'v3d-find-res';
+    resDiv.hidden = true;
+    resDiv.setAttribute('aria-live', 'polite');
+    resDiv.innerHTML = `<span id="v3d-find-pills" style="display:inline-flex; flex-wrap:wrap; align-items:center; gap:0.3rem 0.4rem;"></span>`
+        + `<span id="v3d-find-actions" class="v3d-find-actions" hidden>`
+        + `<label class="v3d-find-cb" id="v3d-find-atoms-wrap" title="Show ball-and-stick sidechain atoms on highlighted residues (up to 120 residues)"><input type="checkbox" id="v3d-find-atoms"> Show atoms</label>`
+        + `<label class="v3d-find-cb" id="v3d-find-iso-wrap" hidden title="Hide unselected regions in 3D so only the selected domains/interface remain (in natural LIR/cLIR colors)"><input type="checkbox" id="v3d-find-iso"> Isolate in 3D</label>`
         + `<button type="button" id="v3d-find-clr" class="v3d-find-btn" hidden>Clear</button>`
-        + `<button type="button" id="v3d-find-rst" class="v3d-find-btn" title="Reset 3D camera to the full structure">Reset view</button>`
-        + `<label class="v3d-find-cb" title="Show ball-and-stick sidechain atoms on highlighted residues (up to 120 residues)"><input type="checkbox" id="v3d-find-atoms"> Show atoms</label>`
-        + `<label class="v3d-find-cb" id="v3d-find-iso-wrap" hidden title="Hide unselected regions in 3D so only the selected domains/interface remain (in natural LIR/cLIR colors)"><input type="checkbox" id="v3d-find-iso"> Isolate in 3D</label></div></div>`
-        + `<div id="v3d-find-res" class="v3d-find-res" aria-live="polite"></div>`;
+        + `</span>`;
     const colorBar = document.getElementById('viewer3d-colorbar');
     const host = frame.parentElement && frame.parentElement.classList.contains('viewer3d') ? frame.parentElement : frame;
-    if (colorBar && colorBar.parentElement === host.parentElement) colorBar.insertAdjacentElement('afterend', wrap);
-    else if (host.parentElement) host.parentElement.insertBefore(wrap, host);
+    if (colorBar && colorBar.parentElement === host.parentElement) {
+        colorBar.appendChild(wrap);
+        colorBar.insertAdjacentElement('afterend', resDiv);
+    } else if (host.parentElement) {
+        wrap.classList.add('v3d-find-standalone');
+        host.parentElement.insertBefore(wrap, host);
+        host.parentElement.insertBefore(resDiv, host);
+    }
     const inp = wrap.querySelector('#v3d-find-in');
+    const popFind = wrap.querySelector('#v3d-pop-find');
+    if (popFind && inp) popFind.addEventListener('toggle', () => { if (popFind.open) setTimeout(() => inp.focus(), 20); });
     const runSearch = () => {
         const q = (inp.value || '').trim();
         if (!q) { clearMolstarHighlight(id); return; }
@@ -2113,14 +2181,14 @@ function mountViewer3dFindBar(frameId) {
         _syncViewer3dFindUi(id, res);
     };
     wrap.querySelector('#v3d-find-go').onclick = runSearch;
-    wrap.querySelector('#v3d-find-clr').onclick = () => clearMolstarHighlight(id);
+    resDiv.querySelector('#v3d-find-clr').onclick = () => clearMolstarHighlight(id);
     wrap.querySelector('#v3d-find-rst').onclick = () => resetMolstarCamera(id);
-    const atomsCb = wrap.querySelector('#v3d-find-atoms');
+    const atomsCb = resDiv.querySelector('#v3d-find-atoms');
     if (atomsCb) {
         atomsCb.checked = !!_getV3dState(id).showHighlightAtoms;
         atomsCb.onchange = () => setMolstarHighlightAtoms(id, atomsCb.checked);
     }
-    const isoCb = wrap.querySelector('#v3d-find-iso');
+    const isoCb = resDiv.querySelector('#v3d-find-iso');
     if (isoCb) {
         isoCb.checked = !!_getV3dState(id).isolateHighlight;
         isoCb.onchange = () => setMolstarIsolateHighlight(id, isoCb.checked);
@@ -2137,17 +2205,24 @@ function _syncViewer3dFindUi(frameId, lastRes) {
     if (id !== 'viewer3d-frame') return;
     if (!document.getElementById('viewer3d-findbar')) mountViewer3dFindBar(id);
     const resEl = document.getElementById('v3d-find-res');
+    const pillsEl = document.getElementById('v3d-find-pills');
+    const actionsEl = document.getElementById('v3d-find-actions');
     const clrBtn = document.getElementById('v3d-find-clr');
-    if (!resEl) return;
+    if (!resEl || !pillsEl) return;
     const st = _getV3dState(id);
     const atomsCb = document.getElementById('v3d-find-atoms');
+    const atomsWrap = document.getElementById('v3d-find-atoms-wrap');
     if (atomsCb) atomsCb.checked = !!st.showHighlightAtoms;
     const isoCb = document.getElementById('v3d-find-iso');
     const isoWrap = document.getElementById('v3d-find-iso-wrap');
     const hasHl = !!(st.highlightSpans && st.highlightSpans.length);
+    const active = hasHl || !!st.query;
+    resEl.hidden = !active;
+    if (actionsEl) actionsEl.hidden = !active;
+    if (atomsWrap) atomsWrap.hidden = !hasHl;
     if (isoCb) isoCb.checked = !!st.isolateHighlight;
     if (isoWrap) isoWrap.hidden = !hasHl;
-    if (clrBtn) clrBtn.hidden = !hasHl && !st.query;
+    if (clrBtn) clrBtn.hidden = !active;
     const esc = _v3dEsc;
     if (!st.hits.length) {
         if (st.query) {
@@ -2156,9 +2231,9 @@ function _syncViewer3dFindUi(frameId, lastRes) {
             const msg = lastRes && lastRes.kind === 'invalid'
                 ? 'Enter amino acid letters (X or . for any residue) or residue numbers (e.g. A:120-135).'
                 : `No match for "${st.query}"${chTxt}.`;
-            resEl.innerHTML = `<span class="v3d-find-msg miss">${esc(msg)}</span>`;
+            pillsEl.innerHTML = `<span class="v3d-find-msg miss">${esc(msg)}</span>`;
         } else {
-            resEl.innerHTML = '';
+            pillsEl.innerHTML = '';
         }
         return;
     }
@@ -2174,8 +2249,8 @@ function _syncViewer3dFindUi(frameId, lastRes) {
     const extra = st.hits.length > maxPills ? `<span class="v3d-find-msg">+${st.hits.length - maxPills} more</span>` : '';
     const note = st.autoCompleteNote ? `<span class="v3d-find-msg">\u00b7 ${esc(st.autoCompleteNote)}</span>` : '';
     const prefix = st.query ? `<span class="v3d-find-msg">${st.hits.length} match${st.hits.length === 1 ? '' : 'es'}:</span>` : `<span class="v3d-find-msg">Highlighted:</span>`;
-    resEl.innerHTML = `${prefix}${allPill}${pills}${extra}${note}`;
-    resEl.querySelectorAll('[data-hi]').forEach((b) => {
+    pillsEl.innerHTML = `${prefix}${allPill}${pills}${extra}${note}`;
+    pillsEl.querySelectorAll('[data-hi]').forEach((b) => {
         b.onclick = (ev) => {
             const rmEl = ev.target && ev.target.closest ? ev.target.closest('[data-rm]') : null;
             if (rmEl) {
@@ -2188,7 +2263,7 @@ function _syncViewer3dFindUi(frameId, lastRes) {
             const spans = st.hits.map(h => ({ chain: h.chain, start: h.start, end: h.end }));
             const focus = idx >= 0 && st.hits[idx] ? [{ chain: st.hits[idx].chain, start: st.hits[idx].start, end: st.hits[idx].end }] : spans;
             highlightSpansInMolstar(id, spans, focus, { keepFindUi: true });
-            resEl.querySelectorAll('[data-hi]').forEach(x => x.classList.toggle('on', +x.dataset.hi === idx));
+            pillsEl.querySelectorAll('[data-hi]').forEach(x => x.classList.toggle('on', +x.dataset.hi === idx));
         };
     });
 }

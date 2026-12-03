@@ -117,16 +117,28 @@
 <div class="container" id="main-content" role="main">
 
     <!-- Bookmarklet tip -->
-    <a href="tutorials.html#bm-install" style="display:flex; align-items:center; gap:0.6rem; background:#eaf2f8; border:1px solid #d4e3f0; border-radius:8px; padding:0.5rem 0.9rem; margin-bottom:1rem; text-decoration:none; color:#1a5276; font-size:0.85rem;">
-        <span style="font-size:1rem; line-height:1;">🔖</span>
-        <span style="flex:1;">On a <b>FlyPredictome</b> details page? Jump straight to this analysis with the <b>LIVIA bookmarklet</b> &mdash; one click, no copy-paste.</span>
-        <span style="color:#2471A3; font-weight:600; white-space:nowrap;">Get it &rarr;</span>
-    </a>
+    <div class="bm-banner">
+        <a href="tutorials.html#bm-install">
+            <span style="font-size:0.95rem; line-height:1;">🔖</span>
+            <span style="flex:1;">On a <b>FlyPredictome</b> page? Open directly with the <b>LIVIA bookmarklet</b> &mdash; one click.</span>
+            <span style="color:#2471A3; font-weight:600; white-space:nowrap;">Get it &rarr;</span>
+        </a>
+        <button type="button" class="bm-close" aria-label="Dismiss bookmarklet tip">&times;</button>
+    </div>
 
     <!-- Input -->
-    <div class="card">
-        <div class="step-header"><a href="https://www.flyrnai.org/tools/fly_predictome" target="_blank" class="step-link">FlyPredictome</a>&nbsp; Interaction Lookup</div>
-        <div style="font-size:0.8rem; color:#6B6B6B; margin-bottom:0.6rem;">Precomputed PPI predictions for <em>Drosophila</em> from <a href="https://www.flyrnai.org/tools/fly_predictome" target="_blank" style="color:#2471A3;">FlyPredictome</a>. Search by gene or gene pair, or paste a prediction page URL.</div>
+    <div class="card" id="lookup-card">
+        <div class="in-bar">
+            <span class="in-meta" id="lookup-in-meta"></span>
+            <div class="in-actions">
+                <button type="button" class="btn-sm" data-toggle-input="lookup-card">Change pair &#9662;</button>
+            </div>
+        </div>
+        <div class="in-body">
+        <div style="display:flex; align-items:center; justify-content:space-between; gap:0.5rem; flex-wrap:wrap; margin-bottom:0.45rem;">
+            <div class="step-header" style="margin:0;"><a href="https://www.flyrnai.org/tools/fly_predictome" target="_blank" rel="noopener" class="step-link">FlyPredictome</a>&nbsp; Interaction Lookup <button type="button" class="qi" data-tip="Precomputed Drosophila PPI predictions from FlyPredictome. Search by gene or gene pair, or paste a FlyPredictome prediction page URL." aria-label="About FlyPredictome lookup">?</button></div>
+            <button type="button" class="btn-sm in-collapse-btn" data-toggle-input="lookup-card">Hide search &#9652;</button>
+        </div>
 
         <div class="input-tabs">
             <button class="input-tab active" data-tab="search" onclick="switchTab('search')">Search by Gene</button>
@@ -158,7 +170,6 @@
                 <button class="example-btn" onclick="document.getElementById('gene-search-input').value='wg';searchGene()">wg</button>
             </div>
             <div id="search-status" role="status" aria-live="polite" style="font-size:0.85rem; color:#666; min-height:1.2rem; margin-top:0.5rem; margin-bottom:0.5rem;"></div>
-            <div id="search-results" style="display:none;"></div>
         </div>
 
         <!-- Gene Pair panel -->
@@ -221,9 +232,17 @@
                 <button class="example-btn" onclick="document.getElementById('url-input').value='https://www.flyrnai.org/tools/fly_predictome/web/famdb_details/spz/Tl/SET_66/';generate()">Spz–Tl</button>
                 <button class="example-btn" onclick="document.getElementById('url-input').value='https://www.flyrnai.org/tools/fly_predictome/web/famdb_details/FBgn0032006/FBgn0030964/SET_451/';generate()">Pvr–Pvf1</button>
             </div>
-            <div id="fetch-status" class="fetch-status" role="status" aria-live="polite"></div>
             <textarea id="html-input" style="display:none"></textarea>
         </div>
+        </div>
+        <div id="fetch-status" class="fetch-status" role="status" aria-live="polite"></div>
+        <!-- Partner hits stay visible after a pair loads, so other partners are one click away -->
+        <details class="livia-drawer hits-drawer" id="fly-hits-drawer" open style="display:none; margin:0.5rem 0 0;">
+            <summary>Partner hits <span class="drawer-meta" id="fly-hits-meta">click a partner to load</span></summary>
+            <div class="drawer-body">
+                <div id="search-results" style="display:none;"></div>
+            </div>
+        </details>
     </div>
 
     <!-- Error -->
@@ -234,12 +253,12 @@
 
         <!-- All Ranks (click to select) -->
         <div class="card result-card">
-            <div style="display:flex; align-items:center; gap:1rem; flex-wrap:wrap;">
+            <div style="display:flex; align-items:center; gap:0.8rem; flex-wrap:wrap; margin-bottom:0.25rem;">
                 <h2 data-nav="Summary" id="result-title" style="margin-bottom:0;">Interaction Analysis Summary</h2>
                 <button type="button" style="font-size:0.8rem; color:#2471A3; cursor:pointer; background:none; border:0; border-bottom:1px dashed #2471A3; padding:0; font-family:inherit;" onclick="downloadFlyCSV()">&#8595; Download CSV</button>
             </div>
-            <div class="info-box">Ranks are FlyPredictome's own order of the five models, which is ipTM-based, not iLIS-based. Click a row to switch ranks; this updates all visualizations and the script below.</div>
-            <div id="ranks-hint" hidden style="font-size:0.75rem; color:#707070; margin:0.3rem 0 0.15rem;">scroll sideways for more columns &rarr;</div>
+            <div class="card-sub">Ranks are ipTM-ordered &middot; click a row to switch rank.<button type="button" class="qi" data-tip="Ranks are FlyPredictome's own order of the five models, which is ipTM-based rather than iLIS-based (Rank 1 may not have the highest iLIS). Clicking a row updates all visualizations and scripts below." aria-label="About rank order">?</button></div>
+            <div id="ranks-hint" hidden style="font-size:0.75rem; color:#707070; margin:0.2rem 0 0.15rem;">scroll sideways for more columns &rarr;</div>
             <div id="ranks-wrap" style="overflow-x:auto;">
                 <table class="data-table" id="ranks-table">
                     <thead>
@@ -249,22 +268,15 @@
                 </table>
             </div>
             <p id="atlas-scores-note" hidden style="font-size:0.78rem; color:#6B6B6B; margin:0.4rem 0 0; line-height:1.45;">Scores from the <a href="https://flyark.github.io/livia-atlas/" target="_blank" rel="noopener" style="color:#2471A3;">LIVIA Atlas</a>: lis.py on the original prediction files, numeric PAE included, so pDockQ2 and LIpDockQ2 are shown and nothing is recomputed here. actifpTM* is approximate (<a href="about.html" target="_blank" style="color:#2471A3;">About</a>).</p>
-            <div style="margin-top:0.6rem; font-size:0.75rem; color:#707070; line-height:1.8;">
-                <div style="display:flex; gap:0.8rem; flex-wrap:wrap; align-items:center;">
-                    <strong style="min-width:110px;">iLIS (confidence):</strong>
-                    <span><span style="color:#6B21A8; font-weight:700;">&ge;0.551</span> (Very high)</span>
-                    <span><span style="color:#0C735C; font-weight:700;">&ge;0.339</span> (High)</span>
-                    <span><span style="color:#875F00; font-weight:700;">&ge;0.223</span> (Moderate)</span>
-                    <span><span style="color:#5F6771; font-weight:700;">&lt;0.223</span> (Below cutoff)</span>
-                </div>
-                <div style="display:flex; gap:0.8rem; flex-wrap:wrap; align-items:center;">
-                    <strong style="min-width:110px;">iLIS (5-model avg.):</strong>
-                    <span><span style="color:#6B21A8; font-weight:700;">&ge;0.268</span> (Very high)</span>
-                    <span><span style="color:#0C735C; font-weight:700;">&ge;0.120</span> (High)</span>
-                    <span><span style="color:#875F00; font-weight:700;">&ge;0.072</span> (Moderate)</span>
-                    <span><span style="color:#5F6771; font-weight:700;">&lt;0.072</span> (Below cutoff)</span>
-                </div>
-                <div>Confidence tiers (Moderate &ge; 0.223, High &ge; 0.339, Very high &ge; 0.551; corresponding to 10% / 5% / 1% empirical FPR) were calibrated on the top-ranked of five heterodimer models predicted with AlphaFold-Multimer v2.3 weights (ColabFold <code>--model-type alphafold2_multimer_v3</code>; <a href="https://doi.org/10.64898/2026.04.14.718529" target="_blank" rel="noopener" style="color:#2471A3;">Kim et al., 2026</a>). Rank 1 (determined by ipTM) may not have the highest iLIS.</div>
+            <div class="tier-strip">
+                <strong>iLIS tiers:</strong>
+                <span><i class="dot" style="background:#6B21A8"></i>&ge;0.551 Very high</span>
+                <span><i class="dot" style="background:#0C735C"></i>&ge;0.339 High</span>
+                <span><i class="dot" style="background:#875F00"></i>&ge;0.223 Moderate</span>
+                <span><i class="dot" style="background:#5F6771"></i>&lt;0.223 Below</span>
+                <span style="color:#5f6c7b;">&middot; <strong>5-model avg:</strong> <span style="color:#6B21A8; font-weight:700;">&ge;0.268</span> / <span style="color:#0C735C; font-weight:700;">&ge;0.120</span> / <span style="color:#875F00; font-weight:700;">&ge;0.072</span></span>
+                <button type="button" class="qi" data-tip="Confidence tiers (Very high ≥ 0.551, High ≥ 0.339, Moderate ≥ 0.223; 1% / 5% / 10% empirical FPR; 5-model avg ≥ 0.268 / 0.120 / 0.072; a model with no interface counts 0; iLISA of the average = this mean × the average iLIA) were calibrated on the top-ranked of five heterodimer models predicted with AlphaFold-Multimer v2.3 weights (ColabFold --model-type alphafold2_multimer_v3; Kim et al., 2026). Rank 1 (determined by ipTM) may not have the highest iLIS." aria-label="iLIS confidence tier calibration">?</button>
+                <a href="https://doi.org/10.64898/2026.04.14.718529" target="_blank" rel="noopener" style="color:#2471A3; font-size:0.75rem;">Kim et al., 2026</a>
             </div>
         </div>
 
@@ -290,8 +302,10 @@
                 <h2 data-nav="Sequence" style="margin-bottom:0;">Sequence Viewer</h2>
                 <div class="model-selector" id="seq-model-selector"></div>
             </div>
-            <div style="font-size:0.82rem; color:#6B6B6B; margin-bottom:0.5rem;">
-                Light background = interaction residue (LIR: PAE &le; 12&nbsp;&Aring;). Dark background = contact residue (cLIR: also C&beta; &le; 8&nbsp;&Aring;). Each chain uses its own color.
+            <div class="card-sub">
+                <span class="seq-badge lir">LIR &le;12 &Aring;</span>
+                <span class="seq-badge clir">cLIR &le;8 &Aring;</span>
+                <span>&middot; each chain uses its own color.</span><button type="button" class="qi" data-tip="Light highlight = LIR (local interaction residue, PAE ≤ 12 Å). Dark highlight = cLIR (contact residue, also Cβ ≤ 8 Å)." aria-label="Sequence viewer legend">?</button>
             </div>
             <div id="seq-viewer" style="overflow-x:auto;"></div>
         </div>
@@ -352,46 +366,60 @@
 
         <!-- 3D Structure Viewer -->
         <div class="card result-card" id="viewer3d-card" style="display:none;">
-            <div style="display:flex; align-items:center; gap:0.9rem; flex-wrap:wrap; margin-bottom:0.5rem;">
+            <div style="display:flex; align-items:center; gap:0.65rem 0.9rem; flex-wrap:wrap; margin-bottom:0.45rem;">
                 <h2 data-nav="3D structure" style="margin-bottom:0;">3D Structure Viewer</h2>
                 <div class="model-selector" id="viewer3d-model-selector"></div>
             </div>
-            <div style="font-size:0.82rem; color:#6B6B6B; margin-bottom:0.5rem;">
-                Interactive 3D preview powered by <a href="https://molstar.org" target="_blank" style="color:#2471A3;">Mol*</a> (<a href="https://doi.org/10.1093/nar/gkab314" target="_blank" style="color:#2471A3;">Sehnal et al. 2021</a>). LIR regions shown as cartoons; cLIR residues highlighted. Drag to rotate, scroll to zoom.
-            </div>
-            <div id="chain-toggle-bar" style="display:none; align-items:center; gap:0.4rem; margin-bottom:0.5rem; flex-wrap:wrap; font-size:0.82rem; color:#555;">
+            <div id="chain-toggle-bar" style="display:none; align-items:center; gap:0.4rem; margin-bottom:0.4rem; flex-wrap:wrap; font-size:0.82rem; color:#555;">
                 <span>Chains shown in 3D:</span>
                 <div id="chain-toggle-buttons" style="display:flex; gap:0.25rem; flex-wrap:wrap;"></div>
                 <button id="chain-toggle-reset" onclick="resetChainVisibility()" style="padding:0.2rem 0.55rem; border:1px solid #ddd; border-radius:4px; background:#f8f9fa; cursor:pointer; font-size:0.75rem; color:#555;">Reset</button>
             </div>
             <iframe id="viewer3d-frame" title="3D structure viewer" style="width:100%; height:660px; border:1px solid #e0e0e0; border-radius:8px; background:#fff;" sandbox="allow-scripts allow-downloads" allowfullscreen></iframe>
-            <div style="text-align:right; margin-top:0.3rem;">
-                <button onclick="document.getElementById('viewer3d-frame').requestFullscreen()" style="padding:0.25rem 0.6rem; border:1px solid #ddd; border-radius:4px; background:#f8f9fa; cursor:pointer; font-size:0.78rem; color:#555;">Fullscreen</button>
+            <div class="v3d-foot">
+                <span>Powered by <a href="https://molstar.org" target="_blank" rel="noopener">Mol*</a> (<a href="https://doi.org/10.1093/nar/gkab314" target="_blank" rel="noopener">Sehnal et al. 2021</a>) &middot; LIR cartoon, cLIR highlighted &middot; drag to rotate, scroll to zoom &middot; Mol* tools: click the wrench icon inside the viewer</span>
+                <button onclick="document.getElementById('viewer3d-frame').requestFullscreen()" style="padding:0.22rem 0.55rem; border:1px solid #ddd; border-radius:4px; background:#f8f9fa; cursor:pointer; font-size:0.76rem; color:#555;">Fullscreen</button>
             </div>
         </div>
 
         <!-- Script -->
-        <div class="card result-card">
+        <div class="card result-card" id="script-card">
             <h2 data-nav="Scripts">Visualization Script</h2>
-            <div style="margin-bottom:1rem;">
+            <div class="input-tabs" style="margin-bottom:0.7rem;">
+                <button class="input-tab active" data-tab="chimerax" onclick="switchScriptTab('chimerax')">ChimeraX</button>
+                <button class="input-tab" data-tab="pymol" onclick="switchScriptTab('pymol')">PyMOL</button>
+            </div>
+            <div class="script-preview" id="script-preview"></div>
+            <div class="download-row">
+                <a class="btn-download pdb" id="dl-pdb" target="_blank">&#8595; Full .pdb</a>
+                <a class="btn-download cxc" id="dl-script-full" download>&#8595; .cxc (full)</a>
+                <a class="btn-download pdb" id="dl-pdb-conf" download style="background:white; color:#8e44ad; border-color:#8e44ad;">&#8595; Partial .pdb</a>
+                <a class="btn-download cxc" id="dl-script-partial" download style="background:#8e44ad; border-color:#8e44ad;">&#8595; .cxc (partial)</a>
+                <button class="btn-download" id="btn-copy" style="background:white; color:#2471A3; border:2px solid #2471A3; cursor:pointer;" onclick="copyScript()">Copy script</button>
+            </div>
+            <div class="card-sub" style="margin:0.45rem 0 0.75rem;">
+                <span><strong>Full</strong> = whole complex &middot; <strong>Partial</strong> = LIR only. Save script + matching .pdb in the same folder, then open in ChimeraX or PyMOL.</span><button type="button" class="qi" data-tip="Full .pdb is full length from FlyPredictome (surfaces include terminal tails). Partial .pdb trims both chains to the displayed LIR segments (honoring Fill gaps & Min segment) while preserving residue numbers. Download one structure file + its matching script." aria-label="About full vs partial structure downloads">?</button>
+            </div>
 
-                <label>Local interaction residue (LIR) display</label>
+            <details class="livia-drawer" id="script-customize-drawer">
+                <summary>Customize colors, Swap A&harr;B &amp; LIR display <span class="drawer-meta" id="script-customize-summary">Teal / Coral &middot; gaps &le;10 &middot; min seg &ge;3</span></summary>
+                <div class="drawer-body">
+                <label>Local interaction residue (LIR) display <button type="button" class="qi" data-tip="Gap filling bridges short non-LIR breaks for continuous cartoon rendering. Min segment removes isolated LIR fragments shorter than the threshold." aria-label="About gap fill and min segment">?</button></label>
                 <div style="display:flex; align-items:center; gap:0.6rem; margin-bottom:0.5rem; font-size:0.85rem; color:#555; flex-wrap:wrap;">
                     <span class="lir-field"><span>Fill gaps &le;</span>
-                    <input type="number" id="gap-fill-input" value="10" min="0" max="200" style="width:55px; padding:0.3rem 0.4rem; border:2px solid #e0e0e0; border-radius:6px; font-size:0.85rem; text-align:center;">
+                    <input type="number" id="gap-fill-input" aria-label="Fill gaps up to this many residues" value="10" min="0" max="200" style="width:55px; padding:0.3rem 0.4rem; border:2px solid #e0e0e0; border-radius:6px; font-size:0.85rem; text-align:center;" oninput="window.LiviaUI&&window.LiviaUI.syncScriptSummary()">
                     <span>residues</span></span>
                     <span class="lir-pipe" style="color:#ccc;">|</span>
                     <span class="lir-field"><span>Min segment &ge;</span>
-                    <input type="number" id="min-segment-input" value="3" min="1" max="50" style="width:55px; padding:0.3rem 0.4rem; border:2px solid #e0e0e0; border-radius:6px; font-size:0.85rem; text-align:center;">
+                    <input type="number" id="min-segment-input" aria-label="Minimum LIR segment length" value="3" min="1" max="50" style="width:55px; padding:0.3rem 0.4rem; border:2px solid #e0e0e0; border-radius:6px; font-size:0.85rem; text-align:center;" oninput="window.LiviaUI&&window.LiviaUI.syncScriptSummary()">
                     <span>residues</span></span>
                     <button class="btn btn-primary" style="font-size:0.82rem; padding:0 0.8rem; height:30px; margin:0;" onclick="updateGapFill()">Apply</button>
                 </div>
-                <div style="font-size:0.78rem; color:#707070; margin-bottom:0.5rem;">Gap filling bridges short breaks for continuous cartoon. Min segment removes isolated LIR fragments shorter than the threshold.</div>
                 <label class="lir-cb" style="display:flex; align-items:flex-start; gap:0.3rem; font-size:0.85rem; color:#555; cursor:pointer; user-select:none; margin-bottom:0.3rem;">
-                    <input type="checkbox" class="show-complete-cb" onchange="toggleShowComplete(this)"> <span>Show complete structure <span style="font-size:0.78rem; color:#707070;">(display all residues instead of LIR only)</span></span>
+                    <input type="checkbox" class="show-complete-cb" onchange="toggleShowComplete(this)"> <span>Show complete structure <span style="font-size:0.78rem; color:#707070;">(all residues instead of LIR only)</span></span>
                 </label>
-                <label class="lir-cb" style="display:flex; align-items:flex-start; gap:0.3rem; font-size:0.85rem; color:#555; cursor:pointer; user-select:none; margin-bottom:1rem; padding-left:1.2rem;">
-                    <input type="checkbox" class="gray-nonlir-cb" onchange="toggleGrayNonLir(this)"> <span>Gray non-LIR <span style="font-size:0.78rem; color:#707070;">(color non-interacting residues gray)</span></span>
+                <label class="lir-cb" style="display:flex; align-items:flex-start; gap:0.3rem; font-size:0.85rem; color:#555; cursor:pointer; user-select:none; margin-bottom:0.9rem; padding-left:1.2rem;">
+                    <input type="checkbox" class="gray-nonlir-cb" onchange="toggleGrayNonLir(this)"> <span>Gray non-LIR <span style="font-size:0.78rem; color:#707070;">(non-interacting residues gray)</span></span>
                 </label>
 
                 <label>Color Scheme</label>
@@ -401,14 +429,14 @@
                         <div class="color-pair">
                             <input type="color" id="color-lir-a" value="#80CBC4">
                             <div>
-                                <div class="color-label">LIR — interaction residue <span class="color-def">(PAE &le; 12 &Aring;)</span></div>
+                                <div class="color-label">LIR <span class="color-def">(PAE &le; 12 &Aring;)</span></div>
                                 <div class="color-hex" id="hex-lir-a">#80CBC4</div>
                             </div>
                         </div>
                         <div class="color-pair">
                             <input type="color" id="color-clir-a" value="#00897B">
                             <div>
-                                <div class="color-label">cLIR — contact residue <span class="color-def">(PAE &le; 12 &amp; C&beta; &le; 8 &Aring;)</span></div>
+                                <div class="color-label">cLIR <span class="color-def">(PAE &le; 12 &amp; C&beta; &le; 8 &Aring;)</span></div>
                                 <div class="color-hex" id="hex-clir-a">#00897B</div>
                             </div>
                         </div>
@@ -418,14 +446,14 @@
                         <div class="color-pair">
                             <input type="color" id="color-lir-b" value="#FFAB91">
                             <div>
-                                <div class="color-label">LIR — interaction residue <span class="color-def">(PAE &le; 12 &Aring;)</span></div>
+                                <div class="color-label">LIR <span class="color-def">(PAE &le; 12 &Aring;)</span></div>
                                 <div class="color-hex" id="hex-lir-b">#FFAB91</div>
                             </div>
                         </div>
                         <div class="color-pair">
                             <input type="color" id="color-clir-b" value="#E64A19">
                             <div>
-                                <div class="color-label">cLIR — contact residue <span class="color-def">(PAE &le; 12 &amp; C&beta; &le; 8 &Aring;)</span></div>
+                                <div class="color-label">cLIR <span class="color-def">(PAE &le; 12 &amp; C&beta; &le; 8 &Aring;)</span></div>
                                 <div class="color-hex" id="hex-clir-b">#E64A19</div>
                             </div>
                         </div>
@@ -439,7 +467,7 @@
                     <button onclick="swapColors()" style="padding:0.3rem 0.8rem; border:2px solid #e0e0e0; border-radius:6px; background:white; cursor:pointer; font-size:0.82rem; color:#666; white-space:nowrap;">Swap A &#8596; B</button>
                 </div>
 
-                <label style="margin-top:1rem">Presets &mdash; gradient (LIR light, cLIR dark)</label>
+                <label style="margin-top:0.85rem">Presets &mdash; gradient (LIR light, cLIR dark)</label>
                 <div class="presets-row">
                     <div class="preset-chip active" onclick="applyPreset('#80CBC4','#00897B','#FFAB91','#E64A19',this)"><div class="preset-strip"><span style="background:#80CBC4"></span><span style="background:#00897B"></span><span style="background:#E64A19"></span><span style="background:#FFAB91"></span></div>Teal / Coral</div>
                     <div class="preset-chip" onclick="applyPreset('#b3d4e8','#2471A3','#f5cba7','#E67E22',this)"><div class="preset-strip"><span style="background:#b3d4e8"></span><span style="background:#2471A3"></span><span style="background:#E67E22"></span><span style="background:#f5cba7"></span></div>Blue / Orange</div>
@@ -475,28 +503,8 @@
                     <div class="preset-chip" onclick="applyCxcPreset('bychain',this)"><div class="preset-strip"><span style="background:#6495ED"></span><span style="background:#FF6347"></span><span style="background:#90EE90"></span><span style="background:#DDA0DD"></span></div>bychain</div>
                     <div class="preset-chip" onclick="applyCxcPreset('bypolymer',this)"><div class="preset-strip"><span style="background:#87CEEB"></span><span style="background:#FFA07A"></span><span style="background:#98FB98"></span><span style="background:#DDA0DD"></span></div>bypolymer</div>
                 </div>
-            </div>
-            <hr style="border:none; border-top:1px solid #e0e0e0; margin-bottom:1rem;">
-
-            <div class="input-tabs" style="margin-bottom:0.8rem;">
-                <button class="input-tab active" data-tab="chimerax" onclick="switchScriptTab('chimerax')">ChimeraX</button>
-                <button class="input-tab" data-tab="pymol" onclick="switchScriptTab('pymol')">PyMOL</button>
-            </div>
-
-            <div class="script-preview" id="script-preview"></div>
-            <div class="download-row">
-                <a class="btn-download pdb" id="dl-pdb" target="_blank">&#8595; Full structure .pdb</a>
-                <a class="btn-download cxc" id="dl-script-full" download>&#8595; .cxc &middot; for full</a>
-                <a class="btn-download pdb" id="dl-pdb-conf" download style="background:white; color:#8e44ad; border-color:#8e44ad;">&#8595; Partial structure .pdb</a>
-                <a class="btn-download cxc" id="dl-script-partial" download style="background:#8e44ad; border-color:#8e44ad;">&#8595; .cxc &middot; for partial</a>
-                <button class="btn-download" id="btn-copy" style="background:white; color:#2471A3; border:2px solid #2471A3; cursor:pointer;" onclick="copyScript()">Copy script</button>
-            </div>
-            <div style="font-size:0.72rem; color:#707070; margin-top:0.5rem; line-height:1.45;">
-                <b>Full structure .pdb</b> = full length (surfaces include the floppy N/C-terminal tails). &nbsp;<b style="color:#8e44ad;">Partial structure .pdb</b> = both chains trimmed to exactly the LIR segments shown (Fill gaps / Min segment honored) — clean surfaces for post-processing; residue numbers preserved so the script still colors correctly. Download <b>one</b> structure file.
-            </div>
-            <div class="info-box" style="margin-top: 1rem;">
-                The .pdb link opens the file from FlyPredictome. Save it in the same folder as the script file, then open the script in ChimeraX or PyMOL.
-            </div>
+                </div>
+            </details>
         </div>
 
         <!-- Per-Residue pLDDT -->
@@ -513,10 +521,11 @@
 
     </div>
 
-    <!-- Instructions -->
-    <div class="card" id="help-section">
-        <div class="step-header">How to Use &nbsp;<a href="about.html" style="font-size:0.8rem; font-weight:400; color:#2471A3;">(Full guide)</a></div>
-        <div class="help-content">
+    <!-- Instructions (collapsed by default) -->
+    <details class="livia-drawer card" id="help-section">
+        <summary>How to Use &amp; Metric Reference <span class="drawer-meta">&middot; <a href="about.html" onclick="event.stopPropagation()" style="color:#2471A3; font-weight:500;">Full guide</a></span></summary>
+        <div class="drawer-body">
+        <div class="help-content" style="padding-left:0;">
             <div class="help-col">
                 <h4>Quick Start</h4>
                 <ol>
@@ -554,7 +563,8 @@
                 <p style="font-size:0.78rem; color:#6B6B6B; margin-top:0.4rem; line-height:1.4;">PAE (Predicted Aligned Error) measures how confidently the model predicts the relative position of two residues &mdash; lower values indicate higher confidence.</p>
             </div>
         </div>
-    </div>
+        </div>
+    </details>
 
     <div class="footer">
     <a href="https://github.com/flyark/LIVIA" target="_blank" rel="noopener">LIVIA GitHub</a> &middot; <a href="https://github.com/flyark/AFM-LIS" target="_blank" rel="noopener">AFM-LIS GitHub</a> &middot; <a href="https://flyark.github.io/livia-atlas/" target="_blank" rel="noopener">LIVIA Atlas</a>
@@ -689,6 +699,7 @@ async function searchGene(presetFbgn) {
     statusEl.textContent = 'Searching...';
     statusEl.style.color = '#2471A3';
     resultsEl.style.display = 'none';
+    { const _hd = document.getElementById('fly-hits-drawer'); if (_hd) _hd.style.display = 'none'; }
 
     try {
         let fbgnId, geneSymbol;
@@ -1141,6 +1152,8 @@ function displayPartnerTable(partners, querySymbol) {
     const container = document.getElementById('search-results');
     container.innerHTML = '';
     container.style.display = '';
+    { const _hd = document.getElementById('fly-hits-drawer'); if (_hd) { _hd.style.display = ''; _hd.open = true; }
+      const _hm = document.getElementById('fly-hits-meta'); if (_hm) _hm.textContent = `${querySymbol || ''} \u00b7 ${partners.length} partner${partners.length === 1 ? '' : 's'} \u00b7 click a row to load`; }
 
     // Search input
     const searchDiv = document.createElement('div');
@@ -1788,6 +1801,11 @@ async function generate() {
     loadRank(flyAtlasOpen || rank);   // an Atlas link opens the rank its row shows; otherwise rank 1
 
     document.getElementById('results').classList.add('active');
+    if (window.LiviaUI) {
+        const titleTxt = document.getElementById('result-title')?.textContent?.trim() || 'FlyPredictome pair';
+        window.LiviaUI.collapseInput('lookup-card', titleTxt, 'Change pair ▾');
+        window.LiviaUI.syncScriptSummary();
+    }
 
     // Background: fetch all other rank PDBs and progressively update combined chord
     fetchAllRankPdbs();
