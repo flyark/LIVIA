@@ -1347,6 +1347,34 @@ function _injectCurrentCameraIntoMvs(mvsStr) {
 }
 
 var _camGen = 0;
+var _cameraSettled = false;
+function _isCameraValid(cs) {
+    if (!cs || !cs.position || !cs.target || !cs.up) return false;
+    var dx = Number(cs.position[0]) - Number(cs.target[0]);
+    var dy = Number(cs.position[1]) - Number(cs.target[1]);
+    var dz = Number(cs.position[2]) - Number(cs.target[2]);
+    var dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
+    if (!isFinite(dist) || dist < 1e-2) return false;
+    if (cs.radius != null && (!isFinite(Number(cs.radius)) || Number(cs.radius) <= 0)) return false;
+    return true;
+}
+function _fitCameraInstant(gen) {
+    if (gen != null && gen !== _camGen) return;
+    if (!_viewer || !_viewer.plugin) return;
+    try {
+        var pl = _viewer.plugin;
+        var c3d = pl.canvas3d;
+        var wh = window.innerWidth + 'x' + window.innerHeight;
+        if (c3d && typeof c3d.handleResize === 'function' && (wh !== _lastWH || !_cameraSettled)) {
+            c3d.handleResize();
+            _lastWH = wh;
+        }
+        _pinNoClipping();
+        if (c3d && typeof c3d.requestCameraReset === 'function') c3d.requestCameraReset({ durationMs: 0 });
+        else if (pl.managers && pl.managers.camera && typeof pl.managers.camera.reset === 'function') pl.managers.camera.reset(undefined, 0);
+        if (window.innerWidth > 0 && window.innerHeight > 0) _cameraSettled = true;
+    } catch (_efi) {}
+}
 function _pinNoClipping() {
     try {
         var c3d = _viewer && _viewer.plugin && _viewer.plugin.canvas3d;
@@ -1490,10 +1518,16 @@ window.addEventListener('message', function(ev) {
         if (!_ready || !_viewer || !_viewer.plugin) return;
         try {
             var plF = _viewer.plugin;
-            if (plF.canvas3d && typeof plF.canvas3d.handleResize === 'function') plF.canvas3d.handleResize();
+            if (plF.canvas3d && typeof plF.canvas3d.handleResize === 'function') {
+                plF.canvas3d.handleResize();
+                _lastWH = window.innerWidth + 'x' + window.innerHeight;
+            }
             _pinNoClipping();
-            if (ev.data.resetCamera !== false && plF.managers && plF.managers.camera && typeof plF.managers.camera.reset === 'function') {
-                plF.managers.camera.reset();
+            if (ev.data.resetCamera !== false) {
+                var fitGen = ++_camGen;
+                _fitCameraInstant(fitGen);
+                requestAnimationFrame(function() { _fitCameraInstant(fitGen); });
+                setTimeout(function() { _fitCameraInstant(fitGen); }, 120);
             }
         } catch (_ef2) {}
         return;
@@ -1575,6 +1609,7 @@ window.addEventListener('message', function(ev) {
         if (ev.data.fmt === 'pdb' || ev.data.fmt === 'bcif' || ev.data.fmt === 'mmcif') fmt = ev.data.fmt;
         var loadFocus = ev.data.focusSpans || null;
         var myGen = ++_camGen;
+        _cameraSettled = false;
         try {
             if (_structUrl) { var _prevUrl = _structUrl; setTimeout(function() { try { URL.revokeObjectURL(_prevUrl); } catch(_) {} }, 5000); }
             var newBlob = new Blob([ev.data.structData], { type: 'text/plain' });
@@ -1594,8 +1629,9 @@ window.addEventListener('message', function(ev) {
                         if (c3d && typeof c3d.handleResize === 'function' && wh !== _lastWH) { c3d.handleResize(); _lastWH = wh; }
                         _pinNoClipping();
                         if (loadFocus && loadFocus.length) _focusOnSpans(loadFocus, 0);
-                        else if (c3d && typeof c3d.requestCameraReset === 'function') c3d.requestCameraReset();
-                        else if (_viewer && _viewer.plugin && _viewer.plugin.managers && _viewer.plugin.managers.camera && typeof _viewer.plugin.managers.camera.reset === 'function') _viewer.plugin.managers.camera.reset();
+                        else if (c3d && typeof c3d.requestCameraReset === 'function') c3d.requestCameraReset({ durationMs: 0 });
+                        else if (_viewer && _viewer.plugin && _viewer.plugin.managers && _viewer.plugin.managers.camera && typeof _viewer.plugin.managers.camera.reset === 'function') _viewer.plugin.managers.camera.reset(undefined, 0);
+                        if (window.innerWidth > 0 && window.innerHeight > 0) _cameraSettled = true;
                     } catch(_e) {}
                 };
                 resetCamera();
@@ -1617,21 +1653,25 @@ window.addEventListener('message', function(ev) {
         var updFocus = ev.data.focusSpans || null;
         var myGen2 = ++_camGen;
         var newMvs = ev.data.mvsStr.replace('__STRUCT_BLOB_URL__', _structUrl);
-        newMvs = _injectCurrentCameraIntoMvs(newMvs);
         var savedCamera = null;
-        if (!updFocus || !updFocus.length) {
+        var wantReset = ev.data.resetCamera === true || !_cameraSettled;
+        if (!wantReset && (!updFocus || !updFocus.length)) {
             try {
                 var c3d = _viewer.plugin && _viewer.plugin.canvas3d;
-                if (c3d && c3d.camera && c3d.camera.state) {
+                if (c3d && c3d.camera && _isCameraValid(c3d.camera.state)) {
                     savedCamera = JSON.parse(JSON.stringify(c3d.camera.state));
+                    newMvs = _injectCurrentCameraIntoMvs(newMvs);
+                } else {
+                    wantReset = true;
                 }
-            } catch(_e) {}
+            } catch(_e) { wantReset = true; }
         }
         var restore = function() {
             if (myGen2 !== _camGen) return;
             try {
                 _pinNoClipping();
                 if (updFocus && updFocus.length) { _focusOnSpans(updFocus, 180); return; }
+                if (wantReset) { _fitCameraInstant(myGen2); return; }
                 var c3dr = _viewer && _viewer.plugin && _viewer.plugin.canvas3d;
                 if (savedCamera && c3dr && c3dr.camera) c3dr.camera.setState(savedCamera, 0);
             } catch(_e2) {}
@@ -1646,6 +1686,11 @@ window.addEventListener('message', function(ev) {
                 _focusOnSpans(updFocus, 250);
                 setTimeout(function() { if (myGen2 === _camGen) _focusOnSpans(updFocus, 0); }, 180);
                 setTimeout(function() { if (myGen2 === _camGen) _pinNoClipping(); }, 350);
+            } else if (wantReset) {
+                _fitCameraInstant(myGen2);
+                requestAnimationFrame(function() { _fitCameraInstant(myGen2); requestAnimationFrame(function() { _fitCameraInstant(myGen2); }); });
+                setTimeout(function() { _fitCameraInstant(myGen2); }, 120);
+                setTimeout(function() { _fitCameraInstant(myGen2); }, 320);
             } else {
                 restore();
                 requestAnimationFrame(function() { restore(); requestAnimationFrame(restore); });
@@ -1709,7 +1754,18 @@ function _notifyReady() {
             var newMvs = pmStr.replace('__STRUCT_BLOB_URL__', _structUrl);
             var pcKeepCtl = !!(_viewer.plugin && _viewer.plugin.layout && _viewer.plugin.layout.state && _viewer.plugin.layout.state.showControls);
             var p = _viewer.loadMvsData(newMvs, 'mvsj');
-            var reapply = function() { _restoreCtl(pcKeepCtl); _applyIllustrativeStyle(_viewer); if (pmFocus && pmFocus.length) _focusOnSpans(pmFocus, 200); };
+            var pcGen = ++_camGen;
+            var reapply = function() {
+                if (pcGen !== _camGen) return;
+                _restoreCtl(pcKeepCtl);
+                _applyIllustrativeStyle(_viewer);
+                if (pmFocus && pmFocus.length) _focusOnSpans(pmFocus, 200);
+                else {
+                    _fitCameraInstant(pcGen);
+                    requestAnimationFrame(function() { _fitCameraInstant(pcGen); });
+                    setTimeout(function() { _fitCameraInstant(pcGen); }, 120);
+                }
+            };
             if (p && typeof p.then === 'function') p.then(reapply, reapply);
             else setTimeout(reapply, 50);
         } catch (e) { console.warn('Pending color update failed:', e); }
@@ -1793,6 +1849,14 @@ async function init() {
             sh.behaviors.values.next(Object.assign({}, cur, { transparent: true }));
         }
     } catch(e3) {}
+    // Ensure WebGL canvas matches its visible box and the camera has completed its initial fit
+    // before posting molstarReady, so an immediate post-ready updateColors never snapshots a
+    // pre-resize / un-centered default camera.
+    if (window.innerWidth > 0 && window.innerHeight > 0) {
+        var initGen = ++_camGen;
+        _fitCameraInstant(initGen);
+        await new Promise(function(r) { requestAnimationFrame(function() { _fitCameraInstant(initGen); requestAnimationFrame(r); }); });
+    }
     _hideLoading();
     _notifyReady();
 }

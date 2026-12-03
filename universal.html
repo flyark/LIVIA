@@ -45,7 +45,12 @@
         .btn-row { display: flex; align-items: flex-start; gap: 0.85rem; margin-top: 0.8rem; }
         .btn-row > #btn-process { flex-shrink: 0; margin-top: 0; align-self: flex-start; min-width: 108px; }
         .btn-row > .examples-col { flex: 1; min-width: 0; }
-        @media (max-width: 680px) { .btn-row { flex-direction: column; gap: 0.6rem; } .btn-row > #btn-process { width: 100%; } }
+        .pred-sel-row { display: flex; align-items: center; gap: 0.4rem; margin-top: 0.25rem; }
+        .pred-sel-row select { flex: 1 1 auto; min-width: 0; padding: 0.42rem 0.7rem; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.86rem; background: #fff; color: #1E293B; }
+        .pred-sel-row .btn-pred-step { flex-shrink: 0; padding: 0.38rem 0.58rem; line-height: 1.1; }
+        .pred-sel-row .btn-pred-go { flex-shrink: 0; margin: 0; padding: 0.42rem 0.85rem; font-size: 0.83rem; }
+        .pred-sel-count { font-weight: 500; color: #64748B; font-size: 0.78rem; margin-left: 0.35rem; }
+        @media (max-width: 680px) { .btn-row { flex-direction: column; gap: 0.6rem; } .btn-row > #btn-process { width: 100%; } .pred-sel-row { flex-wrap: wrap; } .pred-sel-row select { flex: 1 1 100%; order: -1; } }
         .post-load-bar { height: 3px; background: #dce8f3; border-radius: 2px; overflow: hidden; margin-top: 0.45rem; position: relative; }
         .post-load-bar::after { content: ''; position: absolute; top: 0; bottom: 0; width: 32%; background: #2471A3; border-radius: 2px; animation: postSlide 1.15s ease-in-out infinite; }
         @keyframes postSlide { 0% { left: -32%; } 100% { left: 100%; } }
@@ -89,15 +94,47 @@
         .map-item canvas { border-radius: 4px; display: block; }
         .map-canvas-wrap { position: relative; display: inline-block; line-height: 0; user-select: none; -webkit-user-select: none; }
         .map-canvas-wrap svg.map-sel-overlay { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
-        /* one model: the three map cards in one row */
+        /* one model: the three map cards in one row, pixel-aligned across every horizontal band */
+        .map-sub { font-weight: 400; font-size: 0.8rem; color: #6B6B6B; }
+        .map-tools-pill { display: inline-flex; align-items: center; gap: 0.35rem; padding: 0.34rem 0.7rem; border: 1px solid #CBD5E1; border-radius: 7px; background: #fff; font-size: 0.79rem; font-weight: 600; color: #334155; cursor: pointer; user-select: none; line-height: 1.3; margin: 0; }
+        .map-tools-pill:hover { border-color: #2471A3; color: #1A5276; }
+        .map-tools-pill:has(input:checked) { background: #EAF2F8; border-color: #93C5FD; color: #1A5276; }
+        .map-tools-pill input[type="checkbox"] { margin: 0; accent-color: #1A5276; cursor: pointer; }
+        .drawer-bar > .map-hint { margin: 0 0 0 auto; align-self: center; display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0.35rem 0.55rem; }
         .map-trio { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; margin-bottom: 1rem; }
-        .map-trio > .card { margin: 0; min-width: 0; display: flex; flex-direction: column; }
+        .map-trio > .card { margin: 0; min-width: 0; display: flex; flex-direction: column; padding: 1.15rem 1.15rem; }
         .map-trio .map-row { justify-content: center; overflow: visible; }
         .map-trio .map-canvas-wrap { max-width: 100%; }
         .map-trio .map-item canvas { max-width: 100%; height: auto !important; }
         .map-trio .colorbar-row canvas { max-width: 100%; }
-        .map-trio h2 { font-size: 1.05rem; line-height: 1.3; min-height: 2.6em; }   /* same heading height, so the three maps line up */
-        @media (max-width: 1000px) { .map-trio { grid-template-columns: 1fr; } }
+        .map-trio h2 { font-size: 0.93rem; letter-spacing: -0.015em; line-height: 1.3; margin: 0 0 0.45rem !important; }
+        .map-trio .map-sub { display: block; font-size: 0.76rem; font-weight: 400; color: #64748B; margin-top: 2px; line-height: 1.3; }
+        .map-trio .map-ctl-plddt { display: none !important; }
+        .map-trio .map-scale-row { margin: 0 0 0.55rem !important; gap: 6px 10px !important; align-items: center; }
+        .map-trio .map-ctl-inline { margin-left: 0; padding-left: 0; border-left: none; }
+        .map-trio .map-ctl-inline input[type="range"] { width: 66px; }
+        @media (min-width: 1001px) {
+            .map-trio {
+                grid-template-rows: auto auto 1fr auto auto;
+                column-gap: 1rem;
+                row-gap: 0;
+            }
+            .map-trio > .card {
+                display: grid;
+                grid-row: span 5;
+                grid-template-rows: subgrid;
+                align-items: start;
+            }
+            .map-trio > .card > .mob-coll-body { display: contents; }
+            .map-trio > .card > h2,
+            .map-trio > .card > .mob-coll-hdr { grid-row: 1; }
+            .map-trio [id$="-scale-slot"] { grid-row: 2; }
+            .map-trio .map-row { grid-row: 3; align-self: start; margin-bottom: 0.55rem; }
+            .map-trio .map-sel-slot { grid-row: 4; }
+            .map-trio .map-sel-slot:empty { display: block; height: 0; margin: 0; padding: 0; overflow: hidden; }
+            .map-trio .colorbar-row { grid-row: 5; align-self: start; margin-top: 0; }
+        }
+        @media (max-width: 1000px) { .map-trio { grid-template-columns: 1fr; } .drawer-bar > .map-hint { margin-left: 0; flex-basis: 100%; } }
         .map-item .map-label { font-size: 0.75rem; color: #666; margin-bottom: 0.2rem; display: inline-block; padding: 1px 7px; border-radius: 999px; border: 1px solid transparent; cursor: pointer; transition: background 0.12s, color 0.12s, border-color 0.12s; }
         .map-item .map-label:hover { background: #F1F5F9; color: #1A5276; }
         .map-item.active-model .map-label { background: #EAF2F8; color: #1A5276; border-color: #93C5FD; font-weight: 700; }
@@ -414,9 +451,15 @@
                 </div>
             </div>
         </div>
+        <div id="job-selector-slot"></div>
         <div id="prediction-selector" style="display:none; margin-top:0.55rem;">
-            <label for="prediction-select" style="font-size:0.82rem; font-weight:600; color:#1a5276;">Multiple predictions/ranks found &mdash; select one:</label>
-            <select id="prediction-select" aria-label="Select prediction group" style="padding:0.42rem 0.7rem; border:1px solid #cbd5e1; border-radius:6px; font-size:0.86rem; width:100%; margin-top:0.25rem;"></select>
+            <label for="prediction-select" style="font-size:0.82rem; font-weight:600; color:#1a5276;">Multiple predictions/ranks found &mdash; select one:<span id="pred-sel-count" class="pred-sel-count"></span></label>
+            <div class="pred-sel-row">
+                <button type="button" class="btn-sm btn-pred-step" id="btn-pred-prev" onclick="stepPrediction(-1)" title="Previous prediction" aria-label="Previous prediction">&#9664;</button>
+                <select id="prediction-select" aria-label="Select prediction group" onchange="onPredictionSelectChange()"></select>
+                <button type="button" class="btn-sm btn-pred-step" id="btn-pred-next" onclick="stepPrediction(1)" title="Next prediction" aria-label="Next prediction">&#9654;</button>
+                <button type="button" class="btn btn-primary btn-pred-go" id="btn-pred-process" onclick="processFiles()">Process</button>
+            </div>
         </div>
         <div class="status" id="status" role="status" aria-live="polite" style="margin-top:0.35rem; min-height:0;"></div>
         <div id="download-progress-wrap" style="display:none; align-items:center; gap:0.6rem; margin-top:0.35rem;">
@@ -642,16 +685,17 @@
             </div>
             </div>
         </details>
+        <label class="map-tools-pill" id="map-trio-plddt" style="display:none;" title="Show marginal per-residue pLDDT line plot (0–100) above PAE, LIS, and cLIS maps"><input type="checkbox" class="pae-plddt-cb" checked onchange="_setShowPaePlddt(this.checked)"> pLDDT line</label>
+        <div class="map-hint" id="map-shared-hint" style="display:none;">
+            <span>Drag a box or click a domain/residue to inspect in 3D.<button type="button" class="qi" data-tip="Drag a box on any PAE/LIS/cLIS map to highlight that region in 3D and sequence view. Click a domain bar or residue cell · Hold Shift to multi-select · Double-click a patch · Press Esc to clear." aria-label="Map interaction shortcuts">?</button></span>
+            <button type="button" class="touch-drag-btn" data-touchdrag="1" aria-pressed="false" title="Enable finger-drag box selection on touchscreens (off = normal page scroll)">&#9757; Drag to select</button>
+        </div>
         </div>
 
         <!-- PAE Maps -->
         <div class="card result-card" id="pae-maps-card">
-            <h2 data-nav="PAE maps" style="margin:0 0 0.45rem;">Predicted Aligned Error (PAE) Maps</h2>
+            <h2 data-nav="PAE maps" style="margin:0 0 0.45rem;">Predicted Aligned Error (PAE) Maps <span class="map-sub">(0&ndash;30 &Aring;)</span></h2>
             <div id="pae-scale-slot"></div>
-            <div class="map-hint" style="display:flex; flex-wrap:wrap; align-items:center; gap:0.35rem 0.55rem;">
-                <span>Drag a box or click a domain/residue to inspect in 3D.<button type="button" class="qi" data-tip="Drag a box on any PAE/LIS/cLIS map to highlight that region in 3D and sequence view. Click a domain bar or residue cell · Hold Shift to multi-select · Double-click a patch · Press Esc to clear." aria-label="Map interaction shortcuts">?</button></span>
-                <button type="button" class="touch-drag-btn" data-touchdrag="1" aria-pressed="false" title="Enable finger-drag box selection on touchscreens (off = normal page scroll)">&#9757; Drag to select</button>
-            </div>
             <div class="map-row" id="pae-row"></div>
             <div class="map-sel-slot" id="pae-sel-slot"></div>
             <div class="colorbar-row">
@@ -663,7 +707,7 @@
         <!-- LIS Maps (collapsed by default on mobile <= 768px; always expanded on desktop) -->
         <div class="card result-card mob-coll-card mob-collapsed" id="lis-maps-card">
             <div class="mob-coll-hdr">
-                <h2 data-nav="LIS maps" style="margin:0 0 0.5rem;">Local Interaction Score (LIS) Maps <span style="font-weight:400; font-size:0.8rem; color:#6B6B6B;">(PAE &le; <span class="pae-v">12</span> &Aring;)</span></h2>
+                <h2 data-nav="LIS maps" style="margin:0 0 0.5rem;">Local Interaction Score (LIS) Maps <span class="map-sub">(PAE &le; <span class="pae-v">12</span> &Aring;)</span></h2>
                 <button type="button" class="mob-coll-btn" data-mob-toggle="1" aria-expanded="false" onclick="_toggleMobMapCard(this.closest('.mob-coll-card'), event)">&#9656; Show</button>
             </div>
             <div class="mob-coll-body">
@@ -680,7 +724,7 @@
         <!-- cLIS Maps (collapsed by default on mobile <= 768px; always expanded on desktop) -->
         <div class="card result-card mob-coll-card mob-collapsed" id="clis-maps-card">
             <div class="mob-coll-hdr">
-                <h2 data-nav="cLIS maps" style="margin:0 0 0.5rem;">contact Local Interaction Score (cLIS) Maps <span style="font-weight:400; font-size:0.8rem; color:#6B6B6B;">(PAE &le; <span class="pae-v">12</span> &Aring; &amp; C&beta; &le; <span class="cb-v">8</span> &Aring;)</span></h2>
+                <h2 data-nav="cLIS maps" style="margin:0 0 0.5rem;">contact Local Interaction Score (cLIS) Maps <span class="map-sub">(PAE &le; <span class="pae-v">12</span> &Aring; &amp; C&beta; &le; <span class="cb-v">8</span> &Aring;)</span></h2>
                 <button type="button" class="mob-coll-btn" data-mob-toggle="1" aria-expanded="false" onclick="_toggleMobMapCard(this.closest('.mob-coll-card'), event)">&#9656; Show</button>
             </div>
             <div class="mob-coll-body">
@@ -1523,7 +1567,8 @@ async function handleInputFiles(fileList, customJobName) {
     if (uniState.loadEpoch !== epoch) return;
     // Disable Process immediately — large zips take seconds to load, and a premature
     // click would run processFiles with platform=null (fallback: generic, wrong PAE source).
-    document.getElementById('btn-process').disabled = true;
+    _setProcessDisabled(true);
+    uniState._lastPredName = null;
     uniState.loadedFiles = {}; uniState._srcHintKey = null; uniState._customJobName = customJobName || null;
     _preparsedPAE.clear();
     if (typeof _COORDS_CACHE !== 'undefined') _COORDS_CACHE.clear();
@@ -1576,6 +1621,7 @@ async function handleInputFiles(fileList, customJobName) {
     uniState.chainTedDomains = {};
     uniState.chainDomainInfo = {};
     pendingJobs = null;
+    { const _oldJs = document.getElementById('job-selector'); if (_oldJs) _oldJs.remove(); }
     // Clear drop-zone label so a fresh drop overwrites the previous folder name
     const fnEl = document.getElementById('file-name');
     if (fnEl) fnEl.textContent = '';
@@ -1584,6 +1630,7 @@ async function handleInputFiles(fileList, customJobName) {
     if (predSelect) predSelect.innerHTML = '';
     const predSelector = document.getElementById('prediction-selector');
     if (predSelector) predSelector.style.display = 'none';
+    syncPredStepper();
 
     const files = Array.from(fileList);
     const isFolder = files[0]?.webkitRelativePath?.includes('/');
@@ -1620,6 +1667,7 @@ async function handleInputFiles(fileList, customJobName) {
             document.getElementById('file-name').textContent = `${topDir}/ (${jobs.length} predictions)`;
             pendingJobs = { files, jobs, folderName: topDir };
             showJobSelector(jobs);
+            _setProcessDisabled(false);
             return;
         }
     }
@@ -1635,7 +1683,7 @@ async function handleInputFiles(fileList, customJobName) {
     if (uniState.lightweight) {
         uniState.platform = 'lightweight';
         showPlatformBadge('lightweight');
-        document.getElementById('btn-process').disabled = false;
+        _setProcessDisabled(false);
         setStatus('Detected precomputed LIVIA bundle. Rendering…');
         await processFiles(epoch);
         return;
@@ -1650,10 +1698,65 @@ async function handleInputFiles(fileList, customJobName) {
     const hasPkl = Array.from(fileList || []).some(f => f.name.endsWith('.pkl'));
     const pklWarning = hasPkl ? ' Note: .pkl files detected — PAE data must be converted to JSON first (use: python -c "import pickle,json,sys; d=pickle.load(open(sys.argv[1],\'rb\')); json.dump([{\'predicted_aligned_error\':d[\'predicted_aligned_error\'].tolist()}],open(sys.argv[2],\'w\'))" result_model_1.pkl pae_model_1.json)' : '';
 
-    document.getElementById('btn-process').disabled = false;
+    _setProcessDisabled(false);
     setStatus(`Detected: ${platformShown(platform)}. Analyzing…${pklWarning}`);
     // Auto-process so the user doesn't need a second click after drop/select.
     await processFiles(epoch);
+}
+
+function _setProcessDisabled(disabled) {
+    const b1 = document.getElementById('btn-process');
+    if (b1) b1.disabled = !!disabled;
+    const b2 = document.getElementById('btn-pred-process');
+    if (b2) b2.disabled = !!disabled;
+    const b3 = document.getElementById('btn-job-process');
+    if (b3) b3.disabled = !!disabled;
+    syncPredStepper();
+}
+function syncPredStepper() {
+    const sel = document.getElementById('prediction-select');
+    const prev = document.getElementById('btn-pred-prev');
+    const next = document.getElementById('btn-pred-next');
+    const cnt = document.getElementById('pred-sel-count');
+    const n = sel ? sel.options.length : 0;
+    const i = sel ? sel.selectedIndex : -1;
+    const busy = !!document.getElementById('btn-process')?.disabled;
+    if (prev) prev.disabled = busy || n <= 1 || i <= 0;
+    if (next) next.disabled = busy || n <= 1 || i < 0 || i >= n - 1;
+    if (cnt) cnt.textContent = n > 1 && i >= 0 ? `(${i + 1} / ${n})` : '';
+}
+function onPredictionSelectChange() {
+    syncPredStepper();
+    processFiles();
+}
+function stepPrediction(delta) {
+    const sel = document.getElementById('prediction-select');
+    if (!sel || sel.options.length <= 1) return;
+    const nextIdx = Math.max(0, Math.min(sel.options.length - 1, sel.selectedIndex + delta));
+    if (nextIdx === sel.selectedIndex) return;
+    sel.selectedIndex = nextIdx;
+    syncPredStepper();
+    processFiles();
+}
+function _syncJobStepper() {
+    const sel = document.getElementById('job-select');
+    const prev = document.getElementById('btn-job-prev');
+    const next = document.getElementById('btn-job-next');
+    const cnt = document.getElementById('job-sel-count');
+    const n = sel ? sel.options.length : 0;
+    const i = sel ? sel.selectedIndex : -1;
+    if (prev) prev.disabled = n <= 1 || i <= 0;
+    if (next) next.disabled = n <= 1 || i < 0 || i >= n - 1;
+    if (cnt) cnt.textContent = n > 1 && i >= 0 ? `(${i + 1} / ${n})` : '';
+}
+function stepJob(delta) {
+    const sel = document.getElementById('job-select');
+    if (!sel || sel.options.length <= 1) return;
+    const nextIdx = Math.max(0, Math.min(sel.options.length - 1, sel.selectedIndex + delta));
+    if (nextIdx === sel.selectedIndex) return;
+    sel.selectedIndex = nextIdx;
+    _syncJobStepper();
+    selectJob(sel.value);
 }
 
 function showJobSelector(jobs) {
@@ -1661,34 +1764,58 @@ function showJobSelector(jobs) {
     if (existing) existing.remove();
     const div = document.createElement('div');
     div.id = 'job-selector';
-    div.style.cssText = 'display:flex; gap:0.4rem; flex-wrap:wrap; margin-top:0.5rem; align-items:center;';
-    const label = document.createElement('span');
-    label.style.cssText = 'font-size:0.82rem; color:#555; font-weight:600;';
-    label.textContent = 'Select prediction:';
-    div.appendChild(label);
-    for (const job of jobs) {
-        const btn = document.createElement('button');
-        btn.className = 'example-btn';
-        btn.dataset.job = job;
-        btn.textContent = job;
-        btn.onclick = () => selectJob(job);
-        div.appendChild(btn);
+    div.style.cssText = 'margin-top:0.55rem;';
+    if (jobs.length > 8) {
+        div.innerHTML = `<label for="job-select" style="font-size:0.82rem; font-weight:600; color:#1a5276;">Multiple predictions found in folder &mdash; select one:<span id="job-sel-count" class="pred-sel-count"></span></label>`
+            + `<div class="pred-sel-row">`
+            + `<button type="button" class="btn-sm btn-pred-step" id="btn-job-prev" onclick="stepJob(-1)" title="Previous prediction" aria-label="Previous prediction">&#9664;</button>`
+            + `<select id="job-select" aria-label="Select prediction folder or archive"></select>`
+            + `<button type="button" class="btn-sm btn-pred-step" id="btn-job-next" onclick="stepJob(1)" title="Next prediction" aria-label="Next prediction">&#9654;</button>`
+            + `<button type="button" class="btn btn-primary btn-pred-go" id="btn-job-process" onclick="const s=document.getElementById('job-select'); if(s&&s.value) selectJob(s.value);">Process</button>`
+            + `</div>`;
+        const sel = div.querySelector('#job-select');
+        sel.innerHTML = jobs.map(j => `<option value="${escHtml(j)}">${escHtml(j)}</option>`).join('');
+        sel.onchange = () => { _syncJobStepper(); selectJob(sel.value); };
+    } else {
+        div.style.cssText = 'display:flex; gap:0.4rem; flex-wrap:wrap; margin-top:0.55rem; align-items:center;';
+        const label = document.createElement('span');
+        label.style.cssText = 'font-size:0.82rem; color:#1a5276; font-weight:600;';
+        label.textContent = 'Select prediction:';
+        div.appendChild(label);
+        for (const job of jobs) {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'example-btn';
+            btn.dataset.job = job;
+            btn.textContent = job;
+            btn.onclick = () => selectJob(job);
+            div.appendChild(btn);
+        }
     }
-    const dropArea = document.getElementById('drop-zone') || document.querySelector('.card');
-    dropArea.parentNode.insertBefore(div, dropArea.nextSibling);
+    // Mount OUTSIDE .in-body so the job selector stays visible after upload-card collapses
+    const slot = document.getElementById('job-selector-slot');
+    if (slot) slot.appendChild(div);
+    else {
+        const dropArea = document.getElementById('drop-zone') || document.querySelector('.card');
+        dropArea.parentNode.insertBefore(div, dropArea.nextSibling);
+    }
+    _syncJobStepper();
 }
 
 async function selectJob(jobName) {
     if (!pendingJobs) return;
     const { files, folderName } = pendingJobs;
 
-    // Highlight selected button, keep selector visible
+    // Highlight selected button or sync dropdown, keep selector visible
     const sel = document.getElementById('job-selector');
     if (sel) {
-        sel.querySelectorAll('button').forEach(b => {
+        sel.querySelectorAll('button[data-job]').forEach(b => {
             b.style.background = b.dataset.job === jobName ? '#2471A3' : '';
             b.style.color = b.dataset.job === jobName ? 'white' : '';
         });
+        const dd = sel.querySelector('#job-select');
+        if (dd && dd.value !== jobName) dd.value = jobName;
+        _syncJobStepper();
     }
 
     // Filter files to only this job's subfolder or zip
@@ -1708,6 +1835,9 @@ async function selectJob(jobName) {
     document.getElementById('file-name').textContent = `${folderName}/${jobName}`;
 
     const epoch = (uniState.loadEpoch = (uniState.loadEpoch || 0) + 1);
+    _setProcessDisabled(true);
+    uniState._lastPredName = null;
+    { const ps = document.getElementById('prediction-select'); if (ps) ps.innerHTML = ''; const psWrap = document.getElementById('prediction-selector'); if (psWrap) psWrap.style.display = 'none'; syncPredStepper(); }
     uniState.loadedFiles = {}; uniState._srcHintKey = null; uniState._customJobName = null;
     _preparsedPAE.clear();
     uniState.results = null;
@@ -1725,6 +1855,12 @@ async function selectJob(jobName) {
     uniState.multiChainColors = null;
     uniState.currentPairResult = null;
     uniState.hiddenChains = new Set();
+    uniState.chainGenes = {};
+    uniCustomLabels = {};
+    uniState.chainAcc = null;
+    uniState.chainDomains = {};
+    uniState.chainTedDomains = {};
+    uniState.chainDomainInfo = {};
     uniState._linearTouched = false;
     uniState._expandedCompactPairs = new Set();
     uniState.mapSelectionBoxes = [];
@@ -1747,12 +1883,13 @@ async function selectJob(jobName) {
     const nFiles = Object.keys(uniState.loadedFiles).length;
     if (nFiles === 0) {
         setStatus(`No prediction files found in ${jobName}. Try another.`, 'error');
+        _setProcessDisabled(false);
         return;
     }
     const platform = detectPlatform();
     uniState.platform = platform;
     showPlatformBadge(platform);
-    document.getElementById('btn-process').disabled = false;
+    _setProcessDisabled(false);
     setStatus(`Loaded ${jobName}: ${nFiles} files (${platformShown(platform)}). Analyzing…`, 'success');
     // Auto-process: skip the extra "Process" click after selecting a prediction.
     processFiles(epoch);
@@ -4633,14 +4770,14 @@ async function processFiles(epoch) {
     const myEpoch = (epoch != null) ? epoch : (uniState.loadEpoch = (uniState.loadEpoch || 0) + 1);
     const stale = () => uniState.loadEpoch !== myEpoch;
     _paeJson.clear();
-    document.getElementById('btn-process').disabled = true;
+    _setProcessDisabled(true);
     document.getElementById('results').classList.remove('active');
     document.getElementById('error-msg').classList.remove('active');
 
     try {
         if (uniState.lightweight) {
             await processPrecomputedBundle(myEpoch);
-            if (!stale()) document.getElementById('btn-process').disabled = false;
+            if (!stale()) _setProcessDisabled(false);
             return;
         }
         setStatus('Discovering prediction files...', 'loading');
@@ -4651,30 +4788,61 @@ async function processFiles(epoch) {
             throw new Error('No prediction files found. Please upload structure files (.cif/.pdb) with PAE data (.json/.npz).');
         }
 
-        // If multiple prediction groups, show selector
+        // If multiple prediction groups, show selector (stays visible outside collapsed .in-body)
+        // and immediately process the active selection so switching the dropdown updates live.
         let selectedPred = predNames[0];
         const predSelector = document.getElementById('prediction-selector');
         const predSelect = document.getElementById('prediction-select');
 
         if (predNames.length > 1) {
-            if (predSelect.options.length > 0 && predSelect.value) {
+            if (predSelect.options.length > 0 && predSelect.value && predictions[predSelect.value]) {
                 selectedPred = predSelect.value;
+                predSelector.style.display = '';
             } else {
                 predSelector.style.display = '';
                 predSelect.innerHTML = predNames.map(n =>
-                    `<option value="${escHtml(n)}">${escHtml(n)} (${Object.keys(predictions[n]).length} models)</option>`
+                    `<option value="${escHtml(n)}">${escHtml(n)} (${Object.keys(predictions[n]).length} model${Object.keys(predictions[n]).length === 1 ? '' : 's'})</option>`
                 ).join('');
-                setStatus(`Found ${predNames.length} prediction groups. Select one and click Process again.`, 'loading');
-                document.getElementById('btn-process').disabled = false;
-                return;
+                selectedPred = predNames[0];
+                predSelect.value = selectedPred;
             }
+            syncPredStepper();
         } else {
             predSelector.style.display = 'none';
+            syncPredStepper();
         }
 
         const models = predictions[selectedPred];
         const modelIndices = Object.keys(models).sort();
         if (modelIndices.length === 0) throw new Error(`No models found for "${selectedPred}".`);
+
+        // Switching to a different prediction group clears per-prediction chain annotations/selections
+        // while re-running the same group (e.g. changing cutoffs) preserves resolved labels.
+        if (uniState._lastPredName && uniState._lastPredName !== selectedPred) {
+            uniState.chainGenes = {};
+            uniCustomLabels = {};
+            uniState.chainAcc = null;
+            uniState.chainDomains = {};
+            uniState.chainTedDomains = {};
+            uniState.chainDomainInfo = {};
+            uniState.currentPairResult = null;
+            uniState._linearTouched = false;
+            uniState._expandedCompactPairs = new Set();
+            uniState.mapSelectionBoxes = [];
+            uniState.activeMapCard = 'pae';
+            uniState.zoomPanelOpen = false;
+            uniState._zoomUserHid = false;
+            uniState._zoomModeUserPicked = false;
+            uniState._zoomHistory = [];
+            uniState.focusedSubunits = null;
+            uniState.focusedSubunitTrim = 'lir';
+            uniState._focusedSubunitsIn3D = false;
+            uniState._lastFocusedPairKey = null;
+            uniState.focusedCustomBounds = {};
+            uniState.zoomCustomSlices = {};
+            if (typeof _syncMapSelectionUi === 'function') _syncMapSelectionUi();
+        }
+        uniState._lastPredName = selectedPred;
 
         const allPairs = [];
         uniState.modelData = [];
@@ -5239,7 +5407,7 @@ async function processFiles(epoch) {
         setStatus(e.message, 'error');
         console.error(e);
     }
-    if (!stale()) document.getElementById('btn-process').disabled = false;
+    if (!stale()) _setProcessDisabled(false);
 }
 
 // ============================================================================
@@ -6184,10 +6352,11 @@ function displayResults(results, jobName) {
     if (uniState.lightweight) {
         // Lightweight bundle has no numeric PAE — hide the PAE/LIS/cLIS heatmap cards and
         // show the static PAE plot(s) supplied with the bundle (one per model when provided).
-        ['pae-maps-card', 'lis-maps-card', 'clis-maps-card'].forEach(id => { const el = document.getElementById(id); if (el) el.style.display = 'none'; });
+        if (typeof mapTrio === 'function') mapTrio(false);
+        ['pae-maps-card', 'lis-maps-card', 'clis-maps-card', 'map-shared-hint', 'map-trio-plddt'].forEach(id => { const el = document.getElementById(id); if (el) el.style.display = 'none'; });
         renderLightweightPaeImages();
     } else {
-        ['pae-maps-card', 'lis-maps-card', 'clis-maps-card'].forEach(id => { const el = document.getElementById(id); if (el) el.style.display = ''; });
+        ['pae-maps-card', 'lis-maps-card', 'clis-maps-card', 'map-shared-hint'].forEach(id => { const el = document.getElementById(id); if (el) el.style.display = ''; });
         hidePaeImageCard();
         drawAllMaps(true);
     }
@@ -6198,12 +6367,18 @@ function displayResults(results, jobName) {
     if (window.LiviaUI) {
         const nMod = (uniState.modelPairs || []).length || 1;
         const nCh = (uniState.chainNames || []).length;
-        const nGrp = document.getElementById('prediction-select')?.options?.length || 0;
+        const nGrp = Math.max(document.getElementById('prediction-select')?.options?.length || 0, (pendingJobs && pendingJobs.jobs) ? pendingJobs.jobs.length : 0);
         const metaTxt = `\u2713 ${jobName} \u00b7 ${nMod} model${nMod === 1 ? '' : 's'}${nCh ? ` \u00b7 ${nCh} chains` : ''}${nGrp > 1 ? ` \u00b7 ${nGrp} predictions` : ''}`;
         window.LiviaUI.collapseInput('upload-card', metaTxt, 'Change files \u25be');
         window.LiviaUI.syncScriptSummary();
     }
-    document.getElementById('results').scrollIntoView({ behavior: 'auto' });
+    const _multiSelOn = (document.getElementById('prediction-selector')?.style.display !== 'none') || !!document.getElementById('job-selector');
+    if (_multiSelOn) {
+        const _uc = document.getElementById('upload-card');
+        if (_uc) _uc.scrollIntoView({ behavior: 'auto', block: 'nearest' });
+    } else {
+        document.getElementById('results').scrollIntoView({ behavior: 'auto' });
+    }
 
     // Trigger data load for auto-selected first pair
     if (pairKeys.length > 0) {
@@ -11792,14 +11967,14 @@ function _mapScaleSlot(kind) {
         const row = mapScaleRow([kind]);
         // Synced pLDDT line toggle across PAE, LIS, and cLIS map cards
         const pExtra = document.createElement('span');
-        pExtra.className = 'map-ctl-inline';
+        pExtra.className = 'map-ctl-inline map-ctl-plddt';
         pExtra.innerHTML = `<label title="Show marginal per-residue pLDDT line plot (0–100) above PAE, LIS, and cLIS maps"><input type="checkbox" class="pae-plddt-cb"${uniState.showPaePlddt ? ' checked' : ''}> pLDDT line</label>`;
         pExtra.querySelector('.pae-plddt-cb').onchange = (e) => _setShowPaePlddt(e.target.checked);
         row.appendChild(pExtra);
         if (kind === 'clis') {
             const curDot = uniState.clisDotPx || 2;
             const extra = document.createElement('span');
-            extra.className = 'map-ctl-inline';
+            extra.className = 'map-ctl-inline map-ctl-dot';
             extra.title = 'Drag slider (0.5–10 px) or type any decimal (e.g. 0.5, 1.5) for cLIS contacts on pure white background';
             extra.innerHTML = `<span>Contact dot</span><input type="range" class="clis-dot-range" min="0.5" max="10" step="0.5" value="${Math.max(0.5, Math.min(10, Math.round(curDot * 2) / 2))}" aria-label="cLIS contact dot size slider"><input type="number" class="clis-dot-num" min="0.1" max="10" step="any" value="${curDot}" aria-label="cLIS contact dot size px"><span>px</span>`;
             const rng = extra.querySelector('.clis-dot-range');
@@ -11993,6 +12168,12 @@ function mapTrio(on) {
     let trio = document.getElementById('map-trio');
     cards.forEach((c) => { const h = c.querySelector('h2'), t = h && h.firstChild;   // one model: "PAE Map", not "Maps"
         if (t && t.nodeType === 3) t.textContent = on ? t.textContent.replace(/ Maps(\s*)$/, ' Map$1') : t.textContent.replace(/ Map(\s*)$/, ' Maps$1'); });
+    const tp = document.getElementById('map-trio-plddt');
+    if (tp) {
+        tp.style.display = on && !uniState.lightweight ? '' : 'none';
+        const cb = tp.querySelector('.pae-plddt-cb');
+        if (cb) cb.checked = !!uniState.showPaePlddt;
+    }
     if (on && !trio) {
         trio = document.createElement('div'); trio.id = 'map-trio'; trio.className = 'map-trio';
         cards[0].parentNode.insertBefore(trio, cards[0]); cards.forEach((c) => trio.appendChild(c));
