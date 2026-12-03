@@ -2658,7 +2658,7 @@ function clusterColorComponents(A){
   const colorAt = new Array(N+1).fill(GRAY);
   const mode = COLOR3D;
   if (mode === 'plddt' && A._plddt){ for (let sr=1;sr<=N;sr++){ const v=A._plddt.get(qc+':'+sr); if(v!=null) colorAt[sr]=plddtColor(v); } }
-  else if (mode === 'am' && A._am){ for (let sr=1;sr<=N;sr++){ const v=A._am[sr]; if(v!=null && v>=AM_CUTOFF) colorAt[sr]=amColor(v); } }
+  else if (mode === 'am' && A._am){ for (let sr=1;sr<=N;sr++){ const v=A._am[sr]; if(v!=null && v>=AM_CUTOFF) colorAt[sr]=amColor(Math.round(v * 25) / 25); } }
   else {   // cluster consensus: color a residue with a cluster only when >= COMMONALITY fraction of its members contact it
     const active = ACTIVE || _allClusters(k), toStruct = (r) => map ? map[r-1] : r, thr = COMMONALITY;
     const byRes = {}, clusterSize = {};

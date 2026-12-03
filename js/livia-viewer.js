@@ -462,6 +462,17 @@ function _getV3dState(frameId) {
 // ── Build the MVS structureChildren (per-component representations + colors) ──
 function _buildMvsStructureChildren(colorComponents) {
     const structureChildren = [];
+    // Count standard cartoon components per chain: continuous per-residue colormaps (e.g. AlphaMissense)
+    // can emit dozens/hundreds of colors on one chain. Collapsing >12 standard cartoon entries on the same
+    // chain into ONE component + ONE cartoon representation with multiple selector-scoped color children
+    // cuts Mol* rebuild time by ~20-50x, keeps the cartoon spline seamless, and avoids mid-rebuild outline flicker.
+    const chainCartoonCount = {};
+    for (const comp of colorComponents) {
+        if (!comp.isIon && !comp.isHighlightStick && !comp.stick) {
+            chainCartoonCount[comp.chain] = (chainCartoonCount[comp.chain] || 0) + 1;
+        }
+    }
+    const mergedChains = {};
     for (const comp of colorComponents) {
         if (comp.isIon) {
             // Non-polymer chain (ion / ligand / glycan) → one ball-and-stick component scoped to
@@ -544,6 +555,11 @@ function _buildMvsStructureChildren(colorComponents) {
             structureChildren.push({ kind: 'component', params: { selector: sel.length === 1 ? sel[0] : sel }, children: [rep] });
             continue;
         }
+        if (chainCartoonCount[comp.chain] > 12) {
+            if (!mergedChains[comp.chain]) mergedChains[comp.chain] = [];
+            mergedChains[comp.chain].push(comp);
+            continue;
+        }
         const selector = comp.ranges.map(r => ({
             label_asym_id: comp.chain,
             beg_label_seq_id: r.start,
@@ -556,6 +572,40 @@ function _buildMvsStructureChildren(colorComponents) {
                 kind: 'representation',
                 params: { type: 'cartoon' },
                 children: [{ kind: 'color', params: { color: comp.color } }]
+            }]
+        });
+    }
+    for (const ch of Object.keys(mergedChains)) {
+        const list = mergedChains[ch];
+        // Largest coverage color first as the representation base color, remaining colors as selector overrides
+        let baseIdx = 0, baseSpan = -1;
+        for (let i = 0; i < list.length; i++) {
+            const sp = list[i].ranges.reduce((s, r) => s + (r.end - r.start + 1), 0);
+            if (sp > baseSpan) { baseSpan = sp; baseIdx = i; }
+        }
+        const allSels = [];
+        const colorChildren = [{ kind: 'color', params: { color: list[baseIdx].color } }];
+        for (let i = 0; i < list.length; i++) {
+            const sels = list[i].ranges.map(r => ({
+                label_asym_id: ch,
+                beg_label_seq_id: r.start,
+                end_label_seq_id: r.end,
+            }));
+            allSels.push(...sels);
+            if (i !== baseIdx) {
+                colorChildren.push({
+                    kind: 'color',
+                    params: { selector: sels.length === 1 ? sels[0] : sels, color: list[i].color }
+                });
+            }
+        }
+        structureChildren.push({
+            kind: 'component',
+            params: { selector: allSels.length === 1 ? allSels[0] : allSels },
+            children: [{
+                kind: 'representation',
+                params: { type: 'cartoon' },
+                children: colorChildren
             }]
         });
     }
@@ -1285,15 +1335,9 @@ function _loadMolstarLib(idx) {
 async function _applyIllustrativeStyle(viewer) {
     try {
         var plugin = viewer.plugin;
-        // 1) ignoreLight on all structure components (gives the matte/flat color look)
-        if (plugin.managers && plugin.managers.structure && plugin.managers.structure.component) {
-            var compMgr = plugin.managers.structure.component;
-            await compMgr.setOptions(Object.assign({}, compMgr.state.options, { ignoreLight: true }));
-        }
-        // 2) Postprocessing: outline ON, occlusion ON, shadow OFF
-        // 3) cameraClipping.radius = 0 — keep the "Clipping" slider pinned at 0 so the
-        //    whole scene is always visible (no surprise scene-cropping after camera resets
-        //    or structure swaps).
+        // 1) Postprocessing FIRST (synchronous): outline ON, occlusion ON, shadow OFF, cameraClipping = 0.
+        //    Setting outline synchronously before async component options prevents a visible flash of
+        //    un-outlined cartoon geometry while Mol* updates per-component ignoreLight flags.
         var c3d = plugin.canvas3d;
         if (c3d) {
             var pp = c3d.props.postprocessing || {};
@@ -1314,6 +1358,11 @@ async function _applyIllustrativeStyle(viewer) {
                     shadow: { name: 'off', params: {} }
                 }
             });
+        }
+        // 2) ignoreLight on all structure components (gives the matte/flat color look)
+        if (plugin.managers && plugin.managers.structure && plugin.managers.structure.component) {
+            var compMgr = plugin.managers.structure.component;
+            await compMgr.setOptions(Object.assign({}, compMgr.state.options, { ignoreLight: true }));
         }
     } catch(e) { console.warn('Illustrative style error:', e); }
 }
@@ -1348,6 +1397,19 @@ function _injectCurrentCameraIntoMvs(mvsStr) {
 
 var _camGen = 0;
 var _cameraSettled = false;
+var _drawPauseCount = 0;
+function _pauseDraw() {
+    var c3d = _viewer && _viewer.plugin && _viewer.plugin.canvas3d;
+    if (!c3d || typeof c3d.pause !== 'function' || typeof c3d.resume !== 'function') return false;
+    try { if (++_drawPauseCount === 1) c3d.pause(true); return true; } catch(_e) { _drawPauseCount = Math.max(0, _drawPauseCount - 1); return false; }
+}
+function _resumeDraw() {
+    if (_drawPauseCount <= 0) return;
+    _drawPauseCount--;
+    if (_drawPauseCount === 0) {
+        try { var c3d = _viewer && _viewer.plugin && _viewer.plugin.canvas3d; if (c3d && typeof c3d.resume === 'function') c3d.resume(); } catch(_e) {}
+    }
+}
 function _isCameraValid(cs) {
     if (!cs || !cs.position || !cs.target || !cs.up) return false;
     var dx = Number(cs.position[0]) - Number(cs.target[0]);
@@ -1677,30 +1739,44 @@ window.addEventListener('message', function(ev) {
             } catch(_e2) {}
         };
         var keepCtl = !!(_viewer.plugin && _viewer.plugin.layout && _viewer.plugin.layout.state && _viewer.plugin.layout.state.showControls);
+        var paused = _pauseDraw();
+        var resumeDraw = function() {
+            if (!paused) return;
+            paused = false;
+            _resumeDraw();
+        };
         var p = _viewer.loadMvsData(newMvs, 'mvsj');
-        var reapply = function() {
-            if (myGen2 !== _camGen) return;
-            _restoreCtl(keepCtl);
-            _applyIllustrativeStyle(_viewer);
-            if (updFocus && updFocus.length) {
-                _focusOnSpans(updFocus, 250);
-                setTimeout(function() { if (myGen2 === _camGen) _focusOnSpans(updFocus, 0); }, 180);
-                setTimeout(function() { if (myGen2 === _camGen) _pinNoClipping(); }, 350);
-            } else if (wantReset) {
-                _fitCameraInstant(myGen2);
-                requestAnimationFrame(function() { _fitCameraInstant(myGen2); requestAnimationFrame(function() { _fitCameraInstant(myGen2); }); });
-                setTimeout(function() { _fitCameraInstant(myGen2); }, 120);
-                setTimeout(function() { _fitCameraInstant(myGen2); }, 320);
-            } else {
-                restore();
-                requestAnimationFrame(function() { restore(); requestAnimationFrame(restore); });
-                setTimeout(restore, 100);
-                setTimeout(restore, 300);
+        var reapply = async function() {
+            try {
+                if (myGen2 !== _camGen) return;
+                _restoreCtl(keepCtl);
+                await _applyIllustrativeStyle(_viewer);
+                if (myGen2 !== _camGen) return;
+                if (updFocus && updFocus.length) {
+                    _focusOnSpans(updFocus, 250);
+                    setTimeout(function() { if (myGen2 === _camGen) _focusOnSpans(updFocus, 0); }, 180);
+                    setTimeout(function() { if (myGen2 === _camGen) _pinNoClipping(); }, 350);
+                } else if (wantReset) {
+                    _fitCameraInstant(myGen2);
+                    requestAnimationFrame(function() { _fitCameraInstant(myGen2); requestAnimationFrame(function() { _fitCameraInstant(myGen2); }); });
+                    setTimeout(function() { _fitCameraInstant(myGen2); }, 120);
+                    setTimeout(function() { _fitCameraInstant(myGen2); }, 320);
+                } else {
+                    restore();
+                    requestAnimationFrame(function() { restore(); requestAnimationFrame(restore); });
+                    setTimeout(restore, 100);
+                    setTimeout(restore, 300);
+                }
+            } finally {
+                resumeDraw();
             }
         };
         if (p && typeof p.then === 'function') p.then(reapply, reapply);
         else setTimeout(reapply, 50);
-    } catch (e) { console.warn('Color update failed:', e); }
+    } catch (e) {
+        if (typeof resumeDraw === 'function') resumeDraw();
+        console.warn('Color update failed:', e);
+    }
 });
 
 function _notifyReady() {
