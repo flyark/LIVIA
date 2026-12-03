@@ -189,8 +189,21 @@ async function handleBiogrid(reqUrl, allowOrigin, env, ctx) {
     + '&format=json&accessKey=' + encodeURIComponent(env.BIOGRID_KEY);   // key attached here only, server-side
   let data;
   try {
-    const upstream = await fetch(target, { cf: { cacheTtl: 86400, cacheEverything: true } });
-    data = await upstream.json();
+    const upstream = await fetch(target, {
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (compatible; LIVIA-proxy/1.0; +https://flyark.github.io/LIVIA)',
+        'Accept': 'application/json',
+      },
+      cf: { cacheTtl: 86400, cacheEverything: true },
+    });
+    const ct = (upstream.headers.get('content-type') || '').toLowerCase();
+    const raw = await upstream.text();
+    if (!upstream.ok || !ct.includes('json')) {
+      return new Response(JSON.stringify({
+        error: 'BioGRID upstream returned HTTP ' + upstream.status + (ct ? ' (' + ct.split(';')[0] + ')' : ''),
+      }), { status: 502, headers: jsonHeaders() });
+    }
+    data = JSON.parse(raw);
   } catch (e) {
     return new Response(JSON.stringify({ error: 'BioGRID request failed', detail: String(e && e.message || e) }), { status: 502, headers: jsonHeaders() });
   }
