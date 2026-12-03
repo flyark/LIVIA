@@ -10,27 +10,40 @@
 
 const ALLOWED_ORIGINS = [
   'https://flyark.github.io',
+];
+
+const DEV_ORIGINS = [
   'http://localhost:8765',
   'http://localhost:8000',
   'http://127.0.0.1:8765',
   'http://127.0.0.1:8000',
 ];
 
-const ALLOWED_TARGET_HOSTS = [
+const ALLOWED_TARGET_HOSTS = new Set([
   'www.flyrnai.org',
   'flyrnai.org',
   // AFDB already sends CORS headers, so direct fetch works without the proxy.
   // Listed here as a resilience fallback only.
   'alphafold.ebi.ac.uk',
-  // OSF-hosted prediction bundles (FlyPredictome cluster structures) — OSF sends no CORS header, so LIVIA
-  // (universal.html?data=<osf_url>) must fetch them through this proxy. fetch() follows the OSF 302 to the file.
+  // OSF-hosted prediction bundles (FlyPredictome cluster structures) and live OSF 302 storage hosts.
   'osf.io',
   'files.osf.io',
   'files.us.osf.io',
-];
+  'files.de.osf.io',
+  'files.ca.osf.io',
+  'files.au.osf.io',
+  'cdn.osf.io',
+]);
 
-function pickAllowOrigin(reqOrigin) {
-  return ALLOWED_ORIGINS.includes(reqOrigin) ? reqOrigin : ALLOWED_ORIGINS[0];
+function isAllowedTargetHost(hostname) {
+  return ALLOWED_TARGET_HOSTS.has(String(hostname || '').toLowerCase());
+}
+
+function pickAllowOrigin(reqOrigin, env) {
+  if (!reqOrigin) return null;
+  if (ALLOWED_ORIGINS.includes(reqOrigin)) return reqOrigin;
+  if (env && env.ALLOW_LOCALHOST === '1' && DEV_ORIGINS.includes(reqOrigin)) return reqOrigin;
+  return null;
 }
 
 // Row cap — a safety valve so a pathological page can't run the parser unbounded.
@@ -242,6 +255,7 @@ async function handleAfdbArchive(reqUrl, allowOrigin) {
   if (upstream.status !== 206) return text(502, 'EBI archive answered ' + upstream.status + ' (expected 206 for a range)');
   const headers = new Headers(corsHeaders(allowOrigin));
   headers.set('Content-Type', 'application/octet-stream');
+  headers.set('X-Content-Type-Options', 'nosniff');
   for (const k of ['Content-Range', 'Content-Length']) { const v = upstream.headers.get(k); if (v) headers.set(k, v); }
   headers.set('Access-Control-Expose-Headers', 'Content-Range');
   headers.set('Cache-Control', 'public, max-age=86400');
@@ -276,6 +290,7 @@ async function handlePredictome(reqUrl, allowOrigin) {
   if (upstream.status !== 206) return text(502, 'Predictome archive answered ' + upstream.status + ' (expected 206 for a range)');
   const headers = new Headers(corsHeaders(allowOrigin));
   headers.set('Content-Type', 'application/octet-stream');
+  headers.set('X-Content-Type-Options', 'nosniff');
   for (const k of ['Content-Range', 'Content-Length']) { const v = upstream.headers.get(k); if (v) headers.set(k, v); }
   headers.set('Access-Control-Expose-Headers', 'Content-Range');
   headers.set('Cache-Control', 'public, max-age=86400');
@@ -283,19 +298,22 @@ async function handlePredictome(reqUrl, allowOrigin) {
 }
 
 function corsHeaders(allowOrigin) {
-  return {
-    'Access-Control-Allow-Origin': allowOrigin,
+  const h = {
     'Access-Control-Allow-Methods': 'GET, OPTIONS',
     'Access-Control-Allow-Headers': 'Content-Type',
     'Access-Control-Max-Age': '86400',
     'Vary': 'Origin',
   };
+  if (allowOrigin) h['Access-Control-Allow-Origin'] = allowOrigin;
+  return h;
 }
+
+const ACTIVE_CONTENT_TYPE_RE = /^\s*(text\/html|image\/svg\+xml|application\/xhtml\+xml|text\/javascript|application\/javascript|application\/x-javascript|text\/xml|application\/xml)\b/i;
 
 export default {
   async fetch(request, env, ctx) {
     const reqOrigin = request.headers.get('Origin') || '';
-    const allowOrigin = pickAllowOrigin(reqOrigin);
+    const allowOrigin = pickAllowOrigin(reqOrigin, env);
 
     if (request.method === 'OPTIONS') {
       return new Response(null, { status: 204, headers: corsHeaders(allowOrigin) });
@@ -309,47 +327,95 @@ export default {
 
     // Fast FlyPredictome partner-list endpoint (server-side extract + cache; see handleFpSummary).
     const fpSummaryFbgn = reqUrl.searchParams.get('fpSummary');
-    if (fpSummaryFbgn) return handleFpSummary(fpSummaryFbgn, allowOrigin, ctx);
+    if (fpSummaryFbgn) {
+      if (!allowOrigin) {
+        return new Response(JSON.stringify({ error: 'Origin not allowed' }), {
+          status: 403, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Vary': 'Origin' },
+        });
+      }
+      return handleFpSummary(fpSummaryFbgn, allowOrigin, ctx);
+    }
 
     // AFDB collaboration archives by byte range, over HTTP server-side (see handleAfdbArchive).
     if (reqUrl.searchParams.get('afdbArchive')) return handleAfdbArchive(reqUrl, allowOrigin);
     if (reqUrl.searchParams.get('predictome')) return handlePredictome(reqUrl, allowOrigin);
 
     // BioGRID pairwise-interaction check by NCBI Gene ID — key attached server-side only; see handleBiogrid.
-    if (reqUrl.searchParams.get('biogrid')) return handleBiogrid(reqUrl, allowOrigin, env, ctx);
+    if (reqUrl.searchParams.get('biogrid')) {
+      if (!allowOrigin) {
+        return new Response(JSON.stringify({ error: 'Origin not allowed' }), {
+          status: 403, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Vary': 'Origin' },
+        });
+      }
+      return handleBiogrid(reqUrl, allowOrigin, env, ctx);
+    }
 
     const target = reqUrl.searchParams.get('url');
     if (!target) {
       return new Response('LIVIA CORS proxy. Usage: ?url=<encoded target URL>', {
-        status: 400, headers: { ...corsHeaders(allowOrigin), 'Content-Type': 'text/plain' },
+        status: 400, headers: { ...corsHeaders(allowOrigin), 'Content-Type': 'text/plain', 'X-Content-Type-Options': 'nosniff' },
       });
     }
 
-    let targetUrl;
-    try { targetUrl = new URL(target); }
+    let curUrl;
+    try { curUrl = new URL(target); }
     catch { return new Response('Invalid target URL', { status: 400, headers: corsHeaders(allowOrigin) }); }
 
-    if (targetUrl.protocol !== 'https:' && targetUrl.protocol !== 'http:') {
-      return new Response('Only http/https targets allowed', { status: 400, headers: corsHeaders(allowOrigin) });
-    }
-    if (!ALLOWED_TARGET_HOSTS.includes(targetUrl.hostname)) {
-      return new Response(`Target host not allowed: ${targetUrl.hostname}`, { status: 403, headers: corsHeaders(allowOrigin) });
+    const validateTargetUrl = (u) => {
+      if (u.protocol !== 'https:' && u.protocol !== 'http:') return 'Only http/https targets allowed';
+      if (u.port !== '') return 'Custom ports not allowed';
+      if (!isAllowedTargetHost(u.hostname)) return `Target host not allowed: ${u.hostname}`;
+      if (u.protocol === 'http:' && u.hostname !== 'www.flyrnai.org' && u.hostname !== 'flyrnai.org') {
+        return 'HTTPS required for this target host';
+      }
+      return null;
+    };
+
+    const initialErr = validateTargetUrl(curUrl);
+    if (initialErr) {
+      return new Response(initialErr, { status: 403, headers: corsHeaders(allowOrigin) });
     }
 
     try {
-      const upstream = await fetch(targetUrl.toString(), {
-        method: 'GET',
-        headers: {
-          'User-Agent': 'Mozilla/5.0 (compatible; LIVIA-proxy/1.0; +https://flyark.github.io/LIVIA)',
-          'Accept': '*/*',
-        },
-        // Cloudflare cache for hot assets (PAE PNG, PDB CIF) — 1 hour
-        cf: { cacheTtl: 3600, cacheEverything: true },
-      });
+      let upstream = null;
+      const MAX_REDIRECTS = 4;
+      for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
+        upstream = await fetch(curUrl.toString(), {
+          method: 'GET',
+          redirect: 'manual',
+          headers: {
+            'User-Agent': 'Mozilla/5.0 (compatible; LIVIA-proxy/1.0; +https://flyark.github.io/LIVIA)',
+            'Accept': '*/*',
+          },
+          // Cloudflare cache for hot assets (PAE PNG, PDB CIF) — 1 hour
+          cf: { cacheTtl: 3600, cacheEverything: true },
+        });
+        if (upstream.status >= 300 && upstream.status < 400) {
+          const loc = upstream.headers.get('Location');
+          try { upstream.body && upstream.body.cancel(); } catch (_) {}
+          if (!loc || hop === MAX_REDIRECTS) {
+            return new Response('Too many redirects or missing Location', { status: 502, headers: corsHeaders(allowOrigin) });
+          }
+          let nextUrl;
+          try { nextUrl = new URL(loc, curUrl); }
+          catch { return new Response('Invalid redirect target', { status: 502, headers: corsHeaders(allowOrigin) }); }
+          const hopErr = validateTargetUrl(nextUrl);
+          if (hopErr) {
+            return new Response(`Redirect blocked: ${hopErr}`, { status: 403, headers: corsHeaders(allowOrigin) });
+          }
+          curUrl = nextUrl;
+          continue;
+        }
+        break;
+      }
 
       const headers = new Headers(corsHeaders(allowOrigin));
-      const ct = upstream.headers.get('Content-Type');
-      if (ct) headers.set('Content-Type', ct);
+      const rawCt = upstream.headers.get('Content-Type') || 'application/octet-stream';
+      const safeCt = ACTIVE_CONTENT_TYPE_RE.test(rawCt) ? 'application/octet-stream' : rawCt;
+      headers.set('Content-Type', safeCt);
+      headers.set('X-Content-Type-Options', 'nosniff');
+      headers.set('Content-Security-Policy', "default-src 'none'; sandbox");
+      headers.set('Content-Disposition', 'attachment');
       const cl = upstream.headers.get('Content-Length');
       if (cl) headers.set('Content-Length', cl);
       headers.set('Cache-Control', 'public, max-age=3600');

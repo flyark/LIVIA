@@ -83,51 +83,122 @@ impl UpperDistMatrix {
 }
 
 /// Pack variable-length 1-based (or 0-based non-negative) integer residue fingerprints
-/// into `u64` bitset rows `[n * words]`.
+/// into `u64` bitset rows `[n * words]`, falling back to sorted two-pointer intersection
+/// when residue indices exceed `MAX_BITSET_RESIDUE` or total bitset size exceeds budget.
 /// `offsets` has length `n + 1`, `flat_residues` holds concatenated residue numbers.
 pub fn cosine_dist_from_csr(offsets: &[u32], flat_residues: &[u32]) -> UpperDistMatrix {
+    const MAX_BITSET_RESIDUE: u32 = 200_000;
+    const MAX_BITSET_WORDS_TOTAL: usize = 32_000_000; // 256 MB hard cap
+
     let n = offsets.len().saturating_sub(1);
     let mut dmat = UpperDistMatrix::with_size(n);
     if n <= 1 {
         return dmat;
     }
-    let mut max_r = 0u32;
-    for &r in flat_residues {
-        if r > max_r {
-            max_r = r;
-        }
-    }
-    let words = ((max_r as usize) / 64) + 1;
-    let mut bits = vec![0u64; n * words];
-    let mut pop = vec![0u32; n];
 
+    let flat_len = flat_residues.len();
+    let mut max_r = 0u32;
     for i in 0..n {
         let start = offsets[i] as usize;
         let end = offsets[i + 1] as usize;
-        let row = &mut bits[i * words..(i + 1) * words];
-        for &r in &flat_residues[start..end] {
-            let idx = r as usize;
-            let w = idx >> 6;
-            let mask = 1u64 << (idx & 63);
-            if (row[w] & mask) == 0 {
-                row[w] |= mask;
-                pop[i] += 1;
+        if start <= end && end <= flat_len {
+            for &r in &flat_residues[start..end] {
+                if r > max_r {
+                    max_r = r;
+                }
             }
         }
     }
 
+    let bitset_words = if max_r <= MAX_BITSET_RESIDUE {
+        let words = ((max_r as usize) / 64) + 1;
+        n.checked_mul(words)
+            .filter(|&tot| tot <= MAX_BITSET_WORDS_TOTAL)
+            .map(|tot| (words, tot))
+    } else {
+        None
+    };
+
+    if let Some((words, total_words)) = bitset_words {
+        let mut bits = Vec::new();
+        if bits.try_reserve_exact(total_words).is_ok() {
+            bits.resize(total_words, 0u64);
+            let mut pop = vec![0u32; n];
+
+            for i in 0..n {
+                let start = offsets[i] as usize;
+                let end = offsets[i + 1] as usize;
+                if start > end || end > flat_len {
+                    continue;
+                }
+                let row = &mut bits[i * words..(i + 1) * words];
+                for &r in &flat_residues[start..end] {
+                    let idx = r as usize;
+                    let w = idx >> 6;
+                    let mask = 1u64 << (idx & 63);
+                    if (row[w] & mask) == 0 {
+                        row[w] |= mask;
+                        pop[i] += 1;
+                    }
+                }
+            }
+
+            for i in 0..n {
+                let pi = pop[i];
+                let row_i = &bits[i * words..(i + 1) * words];
+                for j in (i + 1)..n {
+                    let pj = pop[j];
+                    let d = if pi == 0 || pj == 0 {
+                        1.0
+                    } else {
+                        let row_j = &bits[j * words..(j + 1) * words];
+                        let mut dot = 0u32;
+                        for w in 0..words {
+                            dot += (row_i[w] & row_j[w]).count_ones();
+                        }
+                        1.0 - (dot as f64) / ((pi as f64) * (pj as f64)).sqrt()
+                    };
+                    dmat.set_upper(i, j, d);
+                }
+            }
+            return dmat;
+        }
+    }
+
+    // Sparse sorted-set fallback for very large residue coordinates or memory-bounded environments.
+    let mut rows: Vec<Vec<u32>> = Vec::with_capacity(n);
     for i in 0..n {
-        let pi = pop[i];
-        let row_i = &bits[i * words..(i + 1) * words];
+        let start = offsets[i] as usize;
+        let end = offsets[i + 1] as usize;
+        if start < end && end <= flat_len {
+            let mut v = flat_residues[start..end].to_vec();
+            v.sort_unstable();
+            v.dedup();
+            rows.push(v);
+        } else {
+            rows.push(Vec::new());
+        }
+    }
+    for i in 0..n {
+        let a = &rows[i];
+        let pi = a.len();
         for j in (i + 1)..n {
-            let pj = pop[j];
+            let b = &rows[j];
+            let pj = b.len();
             let d = if pi == 0 || pj == 0 {
                 1.0
             } else {
-                let row_j = &bits[j * words..(j + 1) * words];
-                let mut dot = 0u32;
-                for w in 0..words {
-                    dot += (row_i[w] & row_j[w]).count_ones();
+                let (mut ia, mut ib, mut dot) = (0usize, 0usize, 0usize);
+                while ia < pi && ib < pj {
+                    if a[ia] == b[ib] {
+                        dot += 1;
+                        ia += 1;
+                        ib += 1;
+                    } else if a[ia] < b[ib] {
+                        ia += 1;
+                    } else {
+                        ib += 1;
+                    }
                 }
                 1.0 - (dot as f64) / ((pi as f64) * (pj as f64)).sqrt()
             };
@@ -674,5 +745,25 @@ mod tests {
         }
         assert_eq!(fast_k, brute_best_k);
         assert_eq!(fast_k, 4);
+    }
+
+    #[test]
+    fn test_huge_residue_sparse_fallback_and_bad_csr_offsets() {
+        // Residue coordinates >> 200_000 must use sparse fallback without OOM and match exact cosine distance.
+        let offsets = [0u32, 3, 6, 8];
+        let flat = [
+            10u32, 500_000_000, 500_000_000, // row 0: {10, 500_000_000} (size 2)
+            500_000_000, 999_999_999, 10,    // row 1: {10, 500_000_000, 999_999_999} (size 3), overlap 2
+            777_777_777, 888_888_888,        // row 2: disjoint
+        ];
+        let dmat = cosine_dist_from_csr(&offsets, &flat);
+        let expected_01 = 1.0 - 2.0 / (2.0_f64 * 3.0_f64).sqrt();
+        assert!((dmat.get(0, 1) - expected_01).abs() < 1e-12);
+        assert!((dmat.get(0, 2) - 1.0).abs() < 1e-12);
+
+        // Invalid / inverted / out-of-bounds CSR offsets must not panic.
+        let bad_offsets = [5u32, 2, 999];
+        let bad_dmat = cosine_dist_from_csr(&bad_offsets, &[1, 2, 3]);
+        assert!((bad_dmat.get(0, 1) - 1.0).abs() < 1e-12);
     }
 }

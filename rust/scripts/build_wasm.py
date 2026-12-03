@@ -19,6 +19,7 @@ JS_TEMPLATE = r"""/* LIVIA WebAssembly Compute Engine (livia-wasm.js)
   const WASM_B64 = '__WASM_B64__';
 
   let exportsObj = null;
+  let compiledModule = null;
   let initPromise = null;
   let initFailed = false;
 
@@ -74,12 +75,31 @@ JS_TEMPLATE = r"""/* LIVIA WebAssembly Compute Engine (livia-wasm.js)
     try {
       const mod = new WebAssembly.Module(getBytes());
       const inst = new WebAssembly.Instance(mod, {});
+      compiledModule = mod;
       exportsObj = inst.exports;
       cachedBytes = null;
       return true;
     } catch (_err) {
       return false;
     }
+  };
+
+  const initFromModule = function (mod) {
+    if (exportsObj) return true;
+    if (!(mod instanceof WebAssembly.Module)) return false;
+    try {
+      const inst = new WebAssembly.Instance(mod, {});
+      compiledModule = mod;
+      exportsObj = inst.exports;
+      cachedBytes = null;
+      return true;
+    } catch (_err) {
+      return false;
+    }
+  };
+
+  const getModule = function () {
+    return compiledModule;
   };
 
   const ready = function () {
@@ -94,6 +114,7 @@ JS_TEMPLATE = r"""/* LIVIA WebAssembly Compute Engine (livia-wasm.js)
     initPromise = WebAssembly.instantiate(getBytes(), {})
       .then(function (res) {
         const inst = res.instance || res;
+        if (res && res.module) compiledModule = res.module;
         exportsObj = inst.exports;
         cachedBytes = null;
         return true;
@@ -117,6 +138,7 @@ JS_TEMPLATE = r"""/* LIVIA WebAssembly Compute Engine (livia-wasm.js)
   const allocF64 = function (arr) {
     const byteLen = arr.length * 8;
     const ptr = exportsObj.wasm_alloc(byteLen);
+    if (!ptr) throw new Error('WASM allocation failed');
     const view = new Float64Array(exportsObj.memory.buffer, ptr, arr.length);
     view.set(arr);
     return { ptr: ptr, byteLen: byteLen };
@@ -125,6 +147,7 @@ JS_TEMPLATE = r"""/* LIVIA WebAssembly Compute Engine (livia-wasm.js)
   const allocF32 = function (arr) {
     const byteLen = arr.length * 4;
     const ptr = exportsObj.wasm_alloc(byteLen);
+    if (!ptr) throw new Error('WASM allocation failed');
     const view = new Float32Array(exportsObj.memory.buffer, ptr, arr.length);
     view.set(arr);
     return { ptr: ptr, byteLen: byteLen };
@@ -133,6 +156,7 @@ JS_TEMPLATE = r"""/* LIVIA WebAssembly Compute Engine (livia-wasm.js)
   const allocU32 = function (arr) {
     const byteLen = arr.length * 4;
     const ptr = exportsObj.wasm_alloc(byteLen);
+    if (!ptr) throw new Error('WASM allocation failed');
     const view = new Uint32Array(exportsObj.memory.buffer, ptr, arr.length);
     view.set(arr);
     return { ptr: ptr, byteLen: byteLen };
@@ -141,6 +165,7 @@ JS_TEMPLATE = r"""/* LIVIA WebAssembly Compute Engine (livia-wasm.js)
   const allocU8 = function (arr) {
     const byteLen = arr.byteLength;
     const ptr = exportsObj.wasm_alloc(byteLen);
+    if (!ptr) throw new Error('WASM allocation failed');
     const view = new Uint8Array(exportsObj.memory.buffer, ptr, byteLen);
     view.set(arr);
     return { ptr: ptr, byteLen: byteLen };
@@ -1091,17 +1116,33 @@ JS_TEMPLATE = r"""/* LIVIA WebAssembly Compute Engine (livia-wasm.js)
         exportsObj.wasm_out_f32_len()
       );
       const mapCells = nTotal * nTotal;
-      const lisFlat = f32View.slice(0, mapCells);
-      const clisFlat = f32View.slice(mapCells, mapCells * 2);
-      const lisMap = new Array(nTotal);
-      const clisMap = new Array(nTotal);
-      for (let r = 0; r < nTotal; r++) {
-        const rOff = r * nTotal;
-        lisMap[r] = lisFlat.subarray(rOff, rOff + nTotal);
-        clisMap[r] = clisFlat.subarray(rOff, rOff + nTotal);
+      let lisMap = null, clisMap = null, sparseClis = null;
+      if (opts.sparseMaps) {
+        let nnz = 0;
+        for (let k = 0; k < mapCells; k++) {
+          if (f32View[mapCells + k] > 0) nnz++;
+        }
+        const sIdx = new Uint32Array(nnz);
+        const sVal = new Float32Array(nnz);
+        let p = 0;
+        for (let k = 0; k < mapCells; k++) {
+          const v = f32View[mapCells + k];
+          if (v > 0) { sIdx[p] = k; sVal[p] = v; p++; }
+        }
+        sparseClis = { n: nTotal, idx: sIdx, val: sVal };
+      } else {
+        const lisFlat = f32View.slice(0, mapCells);
+        const clisFlat = f32View.slice(mapCells, mapCells * 2);
+        lisMap = new Array(nTotal);
+        clisMap = new Array(nTotal);
+        for (let r = 0; r < nTotal; r++) {
+          const rOff = r * nTotal;
+          lisMap[r] = lisFlat.subarray(rOff, rOff + nTotal);
+          clisMap[r] = clisFlat.subarray(rOff, rOff + nTotal);
+        }
+        lisMap._flat = lisFlat;
+        clisMap._flat = clisFlat;
       }
-      lisMap._flat = lisFlat;
-      clisMap._flat = clisFlat;
 
       const f64 = readOutF64();
       const u32 = readOutU32();
@@ -1166,7 +1207,9 @@ JS_TEMPLATE = r"""/* LIVIA WebAssembly Compute Engine (livia-wasm.js)
       if (nTotal > 800) {
         exportsObj.wasm_clear_outputs();
       }
-      return { pairs: pairs, lisMap: lisMap, clisMap: clisMap };
+      return opts.sparseMaps
+        ? { pairs: pairs, lisMap: null, clisMap: null, sparseClis: sparseClis }
+        : { pairs: pairs, lisMap: lisMap, clisMap: clisMap };
     } finally {
       freeBuf(pBuf);
       freeBuf(cbBuf);
@@ -1179,9 +1222,11 @@ JS_TEMPLATE = r"""/* LIVIA WebAssembly Compute Engine (livia-wasm.js)
   };
 
   root.LiviaWasm = {
-    version: '1.1.0',
+    version: '1.1.1',
     ready: ready,
     isReady: isReady,
+    getModule: getModule,
+    initFromModule: initFromModule,
     leidenNetwork: leidenNetwork,
     leidenAtlas: leidenAtlas,
     steinerAdd: steinerAdd,

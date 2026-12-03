@@ -3,9 +3,10 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'self'; object-src 'none'; script-src 'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' https://cdn.jsdelivr.net https://unpkg.com https://gc.zgo.at; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://unpkg.com; img-src 'self' data: blob: https://livia.goatcounter.com; font-src 'self' data:; frame-src 'self' blob:; connect-src 'self' blob: data: https://alphafold.ebi.ac.uk https://rest.uniprot.org https://www.ebi.ac.uk https://ted.cathdb.info https://livia-proxy.flyark.workers.dev https://www.flyrnai.org https://flyark.github.io https://livia.goatcounter.com https://gc.zgo.at https://cdn.jsdelivr.net https://unpkg.com;">
     <link rel="icon" type="image/svg+xml" href="favicon.svg">
     <title>LIVIA — AlphaFold DB Dimer Analysis</title>
-    <link rel="stylesheet" href="css/livia.css?v=20261123a">
+    <link rel="stylesheet" href="css/livia.css?v=20261203">
     <style>
         /* ── Page-specific styles for Dimer ── */
         .step-link { color: #2471A3; text-decoration: none; }
@@ -49,6 +50,8 @@
         .dimer-table { width: 100%; border-collapse: collapse; font-size: 0.85rem; margin-bottom: 1rem; }
         .dimer-table th { text-align: left; padding: 0.5rem 0.8rem; background: #f8f9fa; font-weight: 600; font-size: 0.8rem; color: #666; }
         .dimer-table td { padding: 0.5rem 0.8rem; border-top: 1px solid #eee; }
+        .dimer-table th.num, .dimer-table td.num { text-align: right; font-variant-numeric: tabular-nums; }
+        .dimer-table th.ctr, .dimer-table td.ctr { text-align: center; }
         .dimer-table tr.clickable { cursor: pointer; }
         .dimer-table tr.clickable:hover { background: #f0f7fc; }
         .dimer-table tr.selected { background: #d4e6f6; box-shadow: inset 4px 0 0 #c4a35a; font-weight: 600; }
@@ -72,9 +75,10 @@
         /* Dimer-specific sortable headers */
         .dimer-table th.sortable { cursor: pointer; user-select: none; position: relative; }
         .dimer-table th.sortable:hover { background: #e8f0fe; }
-        .dimer-table th.sortable::after { content: ' C5'; font-size: 0.7em; color: #707070; }
-        .dimer-table th.sort-asc::after { content: ' B2'; color: #2471A3; }
-        .dimer-table th.sort-desc::after { content: ' BC'; color: #2471A3; }
+        .dimer-table th.sortable:focus-visible { outline: 2px solid #2471A3; outline-offset: 2px; }
+        .dimer-table th.sortable::after { content: ' \21C5'; font-size: 0.7em; color: #707070; }
+        .dimer-table th.sort-asc::after { content: ' \25B2'; color: #2471A3; }
+        .dimer-table th.sort-desc::after { content: ' \25BC'; color: #2471A3; }
 
         .help-content {
             display: grid;
@@ -107,8 +111,8 @@
         @media (max-width: 768px) {
             .map-row { flex-wrap: wrap; justify-content: center; flex-direction: column; align-items: center; }
             .map-item { width: 100%; }
-            .map-item canvas { width: 100%; height: auto; }
-            canvas { max-width: 100%; height: auto; }
+            .map-item canvas { width: 100%; height: auto !important; }
+            canvas { max-width: 100%; height: auto !important; }
             .dimer-table th, .dimer-table td { white-space: nowrap; padding: 0.3rem 0.5rem; font-size: 0.75rem; }
             #maps-flex { flex-wrap: wrap !important; overflow: visible !important; flex-direction: column; }
             .colorbar-labels { width: 100%; max-width: 300px; }
@@ -116,9 +120,10 @@
     </style>
 </head>
 <body>
+<a class="skip-link" href="#main-content">Skip to main content</a>
 
 <div class="header">
-    <div class="container" role="main">
+    <div class="container">
         <div class="header-brand">
             <a class="brand-home" href="index.html" aria-label="LIVIA Home"><svg class="brand-mark" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="12" fill="#1A5276"/><path d="M20 14V47H47" stroke="#fff" stroke-width="9" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg></a>
             <div>
@@ -143,7 +148,7 @@
     </div>
 </div>
 
-<div class="container">
+<div class="container" id="main-content" role="main">
 
     <!-- Bookmarklet tip -->
     <a href="tutorials.html#bm-install" style="display:flex; align-items:center; gap:0.6rem; background:#eaf2f8; border:1px solid #d4e3f0; border-radius:8px; padding:0.5rem 0.9rem; margin-bottom:1rem; text-decoration:none; color:#1a5276; font-size:0.85rem;">
@@ -155,25 +160,25 @@
     <!-- Step 1: Fetch Dimer -->
     <div class="card">
         <div class="step-header">Fetch Dimer Prediction &nbsp;<span style="font-weight:400; font-size:0.8rem; color:#6B6B6B;">(the prediction is fetched from AlphaFold DB; all analysis runs in your browser &middot; <a href="about.html#data" style="color:#2471A3;">what LIVIA looks up online</a>)</span></div>
-        <label>UniProt ID, AlphaFold Model ID, or AlphaFold DB URL</label>
+        <label for="uniprot-input">UniProt ID, AlphaFold Model ID, or AlphaFold DB URL</label>
         <div style="display:flex; gap:0.5rem; align-items:center;">
             <div class="ac-wrap" style="flex:1;">
-                <input type="text" id="uniprot-input" placeholder="e.g. P69905, AF-0000000066214167, or protein name" autocomplete="off" style="width:100%; padding:0.5rem 0.8rem; border:2px solid #e0e0e0; border-radius:8px; font-size:0.9rem;">
+                <input type="text" id="uniprot-input" aria-label="UniProt ID, AlphaFold Model ID, or AlphaFold DB URL" placeholder="e.g. P69905, AF-0000000066214167, or protein name" autocomplete="off" style="width:100%; padding:0.5rem 0.8rem; border:2px solid #e0e0e0; border-radius:8px; font-size:0.9rem;">
                 <div class="ac-list" id="ac-list"></div>
             </div>
-            <button class="btn btn-primary" style="margin:0;" id="btn-fetch" onclick="fetchDimers()">Search</button>
+            <button type="button" class="btn btn-primary" style="margin:0;" id="btn-fetch" onclick="fetchDimers()">Search</button>
         </div>
         <div style="display:flex; gap:0.4rem; flex-wrap:wrap; margin-top:0.5rem; align-items:center;">
             <span style="font-size:0.8rem; color:#6B6B6B;">Heterodimer:</span>
-            <button class="example-btn" onclick="tryExample('AF-0000000205399062')">Prpf39–C6orf52</button>
-            <button class="example-btn" onclick="tryExample('AF-0000000204799972')">Atg6–Uvrag</button>
+            <button type="button" class="example-btn" onclick="tryExample('AF-0000000205399062')">Prpf39–C6orf52</button>
+            <button type="button" class="example-btn" onclick="tryExample('AF-0000000204799972')">Atg6–Uvrag</button>
             <span style="font-size:0.8rem; color:#6B6B6B; margin-left:0.4rem;">Homodimer:</span>
-            <button class="example-btn" onclick="tryExample('AF-0000000066214167')">Fiber protein 2</button>
-            <button class="example-btn" onclick="tryExample('AF-0000000066082551')">pp71</button>
-            <button class="example-btn" onclick="tryExample('AF-0000000065862457')">dj-1beta</button>
+            <button type="button" class="example-btn" onclick="tryExample('AF-0000000066214167')">Fiber protein 2</button>
+            <button type="button" class="example-btn" onclick="tryExample('AF-0000000066082551')">pp71</button>
+            <button type="button" class="example-btn" onclick="tryExample('AF-0000000065862457')">dj-1beta</button>
         </div>
         <div style="font-size:0.8rem; color:#6B6B6B; margin-top:0.4rem;">Not all proteins have dimer predictions. Browse <a href="https://alphafold.ebi.ac.uk" target="_blank" style="color:#2471A3;">AlphaFold DB</a> to find available complexes, then paste the URL or model ID here.</div>
-        <div class="status" id="status"></div>
+        <div class="status" id="status" role="status" aria-live="polite"></div>
         <div id="external-links" style="display:none; font-size:0.82rem; margin-top:0.3rem;"></div>
         <div id="protein-info" style="display:none; margin-top:0.5rem; padding:0.6rem 0.8rem; background:#f8f9fa; border-radius:8px; font-size:0.82rem; line-height:1.5; border:1px solid #e8e8e8;"></div>
 
@@ -182,7 +187,7 @@
             <label>Found Dimers &mdash; click a row to load</label>
             <div style="overflow-x:auto;">
                 <table class="dimer-table" id="dimer-table">
-                    <thead><tr><th>Complex</th><th>Type</th><th>Gene(s)</th><th title="as reported by AlphaFold DB; LIVIA recomputes its own values after loading the pair">pLDDT</th><th title="as reported by AlphaFold DB; LIVIA recomputes its own values after loading the pair">ipTM</th><th title="as reported by AlphaFold DB; LIVIA recomputes its own values after loading the pair">AFDB ipSAE</th><th title="as reported by AlphaFold DB; LIVIA recomputes its own values after loading the pair">AFDB pDockQ2</th><th title="as reported by AlphaFold DB; LIVIA recomputes its own values after loading the pair">AFDB LIS</th></tr></thead>
+                    <thead><tr><th>Complex</th><th class="ctr">Type</th><th>Gene(s)</th><th class="num" title="as reported by AlphaFold DB; LIVIA recomputes its own values after loading the pair">pLDDT</th><th class="num" title="as reported by AlphaFold DB; LIVIA recomputes its own values after loading the pair">ipTM</th><th class="num" title="as reported by AlphaFold DB; LIVIA recomputes its own values after loading the pair">AFDB ipSAE</th><th class="num" title="as reported by AlphaFold DB; LIVIA recomputes its own values after loading the pair">AFDB pDockQ2</th><th class="num" title="as reported by AlphaFold DB; LIVIA recomputes its own values after loading the pair">AFDB LIS</th></tr></thead>
                     <tbody id="dimer-tbody"></tbody>
                 </table>
             </div>
@@ -190,7 +195,7 @@
     </div>
 
     <!-- Error -->
-    <div class="error-msg" id="error-msg"></div>
+    <div class="error-msg" id="error-msg" role="alert"></div>
 
     <!-- Results -->
     <div class="results" id="results" data-subnav>
@@ -200,12 +205,12 @@
             <label style="font-size:0.78rem; color:#666; display:inline-flex; align-items:center; gap:0.3rem; margin:0.2rem 0 0.4rem;"><input type="checkbox" id="toggle-lir-cols" onchange="document.getElementById('pairs-table').classList.toggle('show-lir-cols', this.checked)"> Show iLIA/LIR/cLIR columns</label>
             <div style="overflow-x:auto;">
             <table class="data-table" id="pairs-table">
-                <thead><tr><th>Protein A</th><th>Protein B</th><th>iLIS</th><th>iLISA</th><th>ipSAE</th><th title="lis.py's approximation of actifpTM (Varga et al. 2025), from the PAE over residue pairs in contact">actifpTM*</th><th>ipTM</th><th>LIS</th><th>cLIS</th><th title="Bryant et al. 2022, pure geometric interface, no PAE">pDockQ</th><th title="pDockQ fed this file's own PAE+contact-gated cLIR interface">LIpDockQ</th><th title="Zhu et al. 2023, CA-based interface; mean of the two per-chain directions">pDockQ2</th><th title="pDockQ2's PAE-decay applied to this file's own cLIR interface; mean of the two per-chain directions">LIpDockQ2</th><th class="col-extra">iLIA</th><th class="col-extra">LIR (A/B)</th><th class="col-extra">cLIR (A/B)</th></tr></thead>
+                <thead><tr><th>Protein A</th><th>Protein B</th><th class="num">iLIS</th><th class="num">iLISA</th><th class="num">ipSAE</th><th class="num" title="lis.py's approximation of actifpTM (Varga et al. 2025), from the PAE over residue pairs in contact">actifpTM*</th><th class="num">ipTM</th><th class="num">LIS</th><th class="num">cLIS</th><th class="num" title="Bryant et al. 2022, pure geometric interface, no PAE">pDockQ</th><th class="num" title="pDockQ computed on the PAE- and contact-gated cLIR interface">LIpDockQ</th><th class="num" title="Zhu et al. 2023, CA-based interface; mean of the two per-chain directions">pDockQ2</th><th class="num" title="pDockQ2's PAE-decay applied to the PAE- and contact-gated cLIR interface; mean of the two per-chain directions">LIpDockQ2</th><th class="col-extra num">iLIA</th><th class="col-extra ctr">LIR (A/B)</th><th class="col-extra ctr">cLIR (A/B)</th></tr></thead>
                 <tbody id="pairs-tbody"></tbody>
             </table>
             </div>
             <div style="margin-top:0.5rem;">
-                <a class="btn-download cxc" style="background:#1D7D45; border-color:#1D7D45; font-size:0.82rem; cursor:pointer;" onclick="downloadCSV()">&#8595; Download CSV</a>
+                <button type="button" class="btn-download cxc" style="background:#1D7D45; border-color:#1D7D45; font-size:0.82rem; cursor:pointer;" onclick="downloadCSV()">&#8595; Download CSV</button>
             </div>
             <div style="margin-top:0.6rem; font-size:0.75rem; color:#707070; line-height:1.8;">
                 <div style="display:flex; gap:0.8rem; flex-wrap:wrap; align-items:center;">
@@ -222,52 +227,46 @@
         <!-- Label Settings -->
         <div class="card result-card" id="map-labels-card" style="display:none;">
             <h2 data-nav="" style="margin:0 0 0.6rem;">Label Settings</h2>
-            <!-- ONE grid: group-label column + four (sub-label, control) column pairs. Sub-labels and controls
-                 are SEPARATE grid cells, so BOTH the sub-labels and the dropdowns line up into clean vertical
-                 columns across every row (a per-row flexbox can't do this). Sub-labels are right-aligned so
-                 they hug their control; empty cells pad the short rows. -->
-            <div style="display:grid; grid-template-columns:max-content repeat(4, max-content max-content); gap:0.45rem 0.4rem; align-items:baseline; font-size:0.8rem; color:#555; margin-bottom:0.7rem;">
-                <span style="font-weight:600; color:#6B6B6B;">Names</span>
-                <span style="justify-self:start; margin-left:0.6rem;" title="Axis labels: resolved gene name or chain ID (A/B). Custom labels below override either.">show</span>
-                <select id="map-label-mode" onchange="setMapLabelMode(this.value)" style="font-size:0.8rem; padding:1px 2px;"><option value="gene">gene name</option><option value="chain">chain ID</option></select>
-                <span style="justify-self:start; margin-left:0.6rem;" title="Which edges carry the chain/gene name — for many-chain complexes, drop one axis to avoid overlap">on</span>
-                <select id="map-label-axis" onchange="uniLabelAxis=this.value; redrawMapLabels();" style="font-size:0.8rem; padding:1px 2px;"><option value="both">top + left</option><option value="y">left only</option><option value="x">top only</option><option value="none">none</option></select>
-                <span style="justify-self:start; margin-left:0.6rem;" title="Direction of the left-edge (row) names — horizontal, or rotated vertical to save width">left</span>
-                <select id="map-label-diry" onchange="uniLabelDirY=this.value; redrawMapLabels();" style="font-size:0.8rem; padding:1px 2px;"><option value="vertical">vertical</option><option value="horizontal">horizontal</option></select>
-                <span style="justify-self:start; margin-left:0.6rem;" title="Direction of the top-edge (column) names — horizontal, or rotated vertical to save height">top</span>
-                <select id="map-label-dirx" onchange="uniLabelDirX=this.value; redrawMapLabels();" style="font-size:0.8rem; padding:1px 2px;"><option value="horizontal">horizontal</option><option value="vertical">vertical</option></select>
+            <div class="label-settings-grid">
+                <span class="ls-group-hdr">Names</span>
+                <span class="ls-k" title="Axis labels: resolved gene name or chain ID (A/B). Custom labels below override either.">show</span>
+                <select id="map-label-mode" aria-label="Label name source" onchange="setMapLabelMode(this.value)"><option value="gene">gene name</option><option value="chain">chain ID</option></select>
+                <span class="ls-k" title="Which edges carry the chain/gene name — for many-chain complexes, drop one axis to avoid overlap">on</span>
+                <select id="map-label-axis" aria-label="Label axes" onchange="uniLabelAxis=this.value; redrawMapLabels();"><option value="both">top + left</option><option value="y">left only</option><option value="x">top only</option><option value="none">none</option></select>
+                <span class="ls-k" title="Direction of the left-edge (row) names — horizontal, or rotated vertical to save width">left</span>
+                <select id="map-label-diry" aria-label="Left label direction" onchange="uniLabelDirY=this.value; redrawMapLabels();"><option value="vertical">vertical</option><option value="horizontal">horizontal</option></select>
+                <span class="ls-k" title="Direction of the top-edge (column) names — horizontal, or rotated vertical to save height">top</span>
+                <select id="map-label-dirx" aria-label="Top label direction" onchange="uniLabelDirX=this.value; redrawMapLabels();"><option value="horizontal">horizontal</option><option value="vertical">vertical</option></select>
 
-                <span style="font-weight:600; color:#6B6B6B;">Style</span>
-                <span style="justify-self:start; margin-left:0.6rem;" title="Name style: a filled chip in the chain color with contrasting text, or plain colored text">chip</span>
-                <select id="map-label-style" onchange="uniLabelStyle=this.value; redrawMapLabels();" style="font-size:0.8rem; padding:1px 2px;"><option value="filled">filled chip</option><option value="text">text</option></select>
-                <span style="justify-self:start; margin-left:0.6rem;" title="Text color (used by the text style): each chain's color, or plain black">color</span>
-                <select id="map-label-color" onchange="setLabelBlack(this.value==='black')" style="font-size:0.8rem; padding:1px 2px;"><option value="chain">chain</option><option value="black">black</option></select>
-                <span style="justify-self:start; margin-left:0.6rem;" title="Chain/gene name font size (1 = default; type any value, e.g. 1.2)">font</span>
-                <input type="number" id="map-label-scale" value="1" min="0.4" max="4" step="0.05" style="width:3.4rem; font-size:0.8rem; padding:1px 3px;" oninput="uniLabelScale=parseFloat(this.value)||1; redrawMapLabelsSoon();">
-                <span></span><span></span>
+                <span class="ls-group-hdr">Style</span>
+                <span class="ls-k" title="Name style: a filled chip in the chain color with contrasting text, or plain colored text">chip</span>
+                <select id="map-label-style" aria-label="Label chip style" onchange="uniLabelStyle=this.value; redrawMapLabels();"><option value="filled">filled chip</option><option value="text">text</option></select>
+                <span class="ls-k" title="Text color (used by the text style): each chain's color, or plain black">color</span>
+                <select id="map-label-color" aria-label="Label text color" onchange="setLabelBlack(this.value==='black')"><option value="chain">chain</option><option value="black">black</option></select>
+                <span class="ls-k" title="Chain/gene name font size (1 = default; type any value, e.g. 1.2)">font</span>
+                <input type="number" id="map-label-scale" aria-label="Chain name font scale" value="1" min="0.4" max="4" step="0.05" style="width:3.4rem; font-size:0.8rem; padding:1px 3px;" oninput="uniLabelScale=parseFloat(this.value)||1; redrawMapLabelsSoon();">
+                <span class="ls-spacer"></span><span class="ls-spacer"></span>
 
-                <span style="font-weight:600; color:#6B6B6B;">Length</span>
-                <label for="map-label-size" style="justify-self:start; margin-left:0.6rem; cursor:pointer; font-weight:400; color:#555;" title="Show each chain's length (residue count) along the bottom edge of the PAE/LIS/cLIS maps">show</label>
+                <span class="ls-group-hdr">Length</span>
+                <label for="map-label-size" class="ls-k inline-label" title="Show each chain's length (residue count) along the bottom edge of the PAE/LIS/cLIS maps">show</label>
                 <input type="checkbox" id="map-label-size" checked onchange="uniShowMapSize=this.checked; redrawMapLabels();" style="justify-self:start;">
-                <span style="justify-self:start; margin-left:0.6rem;" title="Length format: N = residue count (e.g. 746); 1–N = full range (e.g. 1–746)">format</span>
-                <select id="map-size-format" onchange="uniSizeFormat=this.value; redrawMapLabels();" style="font-size:0.8rem; padding:1px 2px;"><option value="count">N</option><option value="range">1–N</option></select>
-                <span style="justify-self:start; margin-left:0.6rem;" title="Length-number color: plain black, or each chain's color">color</span>
-                <select id="map-size-color" onchange="uniSizeColorMode=this.value; redrawMapLabels();" style="font-size:0.8rem; padding:1px 2px;"><option value="black">black</option><option value="chain">chain</option></select>
-                <span style="justify-self:start; margin-left:0.6rem;" title="Length-number font size (1 = default; type any value)">font</span>
-                <input type="number" id="map-size-scale" value="1" min="0.4" max="4" step="0.05" style="width:3.4rem; font-size:0.8rem; padding:1px 3px;" oninput="uniSizeScale=parseFloat(this.value)||1; redrawMapLabelsSoon();">
+                <span class="ls-k" title="Length format: N = residue count (e.g. 746); 1–N = full range (e.g. 1–746)">format</span>
+                <select id="map-size-format" aria-label="Length label format" onchange="uniSizeFormat=this.value; redrawMapLabels();"><option value="count">N</option><option value="range">1–N</option></select>
+                <span class="ls-k" title="Length-number color: plain black, or each chain's color">color</span>
+                <select id="map-size-color" aria-label="Length label color" onchange="uniSizeColorMode=this.value; redrawMapLabels();"><option value="black">black</option><option value="chain">chain</option></select>
+                <span class="ls-k" title="Length-number font size (1 = default; type any value)">font</span>
+                <input type="number" id="map-size-scale" aria-label="Length font scale" value="1" min="0.4" max="4" step="0.05" style="width:3.4rem; font-size:0.8rem; padding:1px 3px;" oninput="uniSizeScale=parseFloat(this.value)||1; redrawMapLabelsSoon();">
 
-                <span style="font-weight:600; color:#6B6B6B;">Domains</span>
-                <label for="map-label-domains" style="justify-self:start; margin-left:0.6rem; cursor:pointer; font-weight:400; color:#555;" title="UniProt/Pfam domain track along the top and left edges of the PAE/LIS/cLIS maps (same source as the Linear/Circular Contact Map domain tracks)">show</label>
+                <span class="ls-group-hdr">Domains</span>
+                <label for="map-label-domains" class="ls-k inline-label" title="UniProt/Pfam domain track along the top and left edges of the PAE/LIS/cLIS maps (same source as the Linear/Circular Contact Map domain tracks)">show</label>
                 <input type="checkbox" id="map-label-domains" checked onchange="uniShowMapDom=this.checked; redrawMapLabels();" style="justify-self:start;">
-                <span style="justify-self:start; margin-left:0.6rem;" title="Which sits closer to the plot: the chain/gene name, or the domain track">order</span>
-                <select id="map-label-dom-order" onchange="uniMapDomOrder=this.value; redrawMapLabels();" style="font-size:0.8rem; padding:1px 2px;"><option value="inside" selected>domains inside</option><option value="outside">name inside</option></select>
-                <span style="justify-self:start; margin-left:0.6rem;" title="Domain box colors: cycle a fixed palette by domain index, or match each domain to its own chain's color">color</span>
-                <select id="map-label-dom-color" onchange="uniMapDomColorMode=this.value; redrawMapLabels();" style="font-size:0.8rem; padding:1px 2px;"><option value="chain" selected>by subunit</option><option value="domain">by domain</option></select>
-                <span></span><span></span>
+                <span class="ls-k" title="Which sits closer to the plot: the chain/gene name, or the domain track">order</span>
+                <select id="map-label-dom-order" aria-label="Domain track order" onchange="uniMapDomOrder=this.value; redrawMapLabels();"><option value="inside" selected>domains inside</option><option value="outside">name inside</option></select>
+                <span class="ls-k" title="Domain box colors: cycle a fixed palette by domain index, or match each domain to its own chain's color">color</span>
+                <select id="map-label-dom-color" aria-label="Domain track color mode" onchange="uniMapDomColorMode=this.value; redrawMapLabels();"><option value="chain" selected>by subunit</option><option value="domain">by domain</option></select>
+                <span class="ls-spacer"></span><span class="ls-spacer"></span>
 
-                <span style="font-weight:600; color:#6B6B6B;">Custom</span>
-                <!-- Custom-label editor: spans from the sub-label column (col 2) so the hint/textarea start
-                     where "show"/"chip" start — same left edge as the other rows' first control. -->
+                <span class="ls-group-hdr">Custom</span>
                 <div id="custom-labels-cell" style="grid-column:2 / -1; margin-left:0.6rem; display:flex; flex-direction:column; gap:0.3rem; align-items:stretch;"></div>
             </div>
         </div>
@@ -292,7 +291,7 @@
         <div class="card result-card" id="seq-viewer-card" style="display:none;">
             <h2 data-nav="Sequence">Sequence Viewer</h2>
             <div style="font-size:0.82rem; color:#6B6B6B; margin-bottom:0.5rem;">
-                Light background = interaction residue (LIR: PAE &le; <span class="pae-v">12</span>&nbsp;&Aring;). Dark background = contact residue (cLIR: also C&beta; &le; <span class="cb-v">8</span>&nbsp;&Aring;). Each chain uses its own color.<span class="cut-note" style="display:none; color:#8F6400;"> At these cutoffs the scores change, and the FPR bands (set at PAE &le; 12 &Aring; and C&beta; &le; 8 &Aring;) no longer apply.</span>
+                Light background = interaction residue (LIR: PAE &le; <span class="pae-v">12</span>&nbsp;&Aring;). Dark background = contact residue (cLIR: also C&beta; &le; <span class="cb-v">8</span>&nbsp;&Aring;). Each chain uses its own color.<span class="cut-note" style="display:none; color:#8F6400;"> At these cutoffs the scores change, and the confidence bands (set at PAE &le; 12 &Aring; and C&beta; &le; 8 &Aring;) no longer apply.</span>
             </div>
             <div id="seq-viewer" style="font-family:'SF Mono','Fira Code',monospace; overflow-x:auto;"></div>
         </div>
@@ -309,7 +308,7 @@
                 <label style="display:inline-flex; align-items:center; gap:4px; cursor:pointer; white-space:nowrap;" title="Per-residue pLDDT confidence strip beside each chain bar (AlphaFold color scale)"><input type="checkbox" id="contact-show-plddt" checked onchange="window.__redrawDimerContact&&window.__redrawDimerContact()"> pLDDT</label>
                 <label style="display:inline-flex; align-items:center; gap:4px; cursor:pointer; white-space:nowrap;"><input type="checkbox" id="contact-show-ids" checked onchange="window.showConnIDs=this.checked; window.__redrawDimerContact&&window.__redrawDimerContact()"> chain IDs</label>
                 <label style="display:inline-flex; align-items:center; gap:4px; cursor:pointer; white-space:nowrap;"><input type="checkbox" id="contact-swap-ab" onchange="window.__redrawDimerContact&&window.__redrawDimerContact()"> swap chains (top&harr;bottom)</label>
-                <label style="display:inline-flex; align-items:center; gap:4px; white-space:nowrap;">x-ticks <input type="number" id="contact-xticks" min="2" max="30" value="5" style="width:48px; font-size:0.8rem; padding:1px 3px;" onchange="window.__redrawDimerContact&&window.__redrawDimerContact()"></label>
+                <label style="display:inline-flex; align-items:center; gap:4px; white-space:nowrap;">x-ticks <input type="number" id="contact-xticks" aria-label="Linear contact map x-axis tick count" min="2" max="30" value="5" style="width:48px; font-size:0.8rem; padding:1px 3px;" onchange="window.__redrawDimerContact&&window.__redrawDimerContact()"></label>
             </div>
             <canvas id="contact-canvas" style="display:block; margin:0 auto; max-width:100%;"></canvas>
             <div id="contact-count-text" style="font-size:0.8rem; color:#6B6B6B; text-align:center; margin-top:4px;"></div>
@@ -350,16 +349,17 @@
         <div class="card result-card" id="viewer3d-card" style="display:none;">
             <h2 data-nav="3D structure">3D Structure Viewer</h2>
             <div style="font-size:0.82rem; color:#6B6B6B; margin-bottom:0.5rem;">
-                Interactive 3D preview powered by <a href="https://molstar.org" target="_blank" style="color:#2471A3;">Mol*</a> (<a href="https://doi.org/10.1093/nar/gkab314" target="_blank" style="color:#2471A3;">Sehnal et al. 2021</a>). LIR regions shown as cartoons; cLIR residues highlighted. Drag to rotate, scroll to zoom. <span style="color:#707070;">If the viewer appears empty, refresh the page.</span>
+                Interactive 3D preview powered by <a href="https://molstar.org" target="_blank" style="color:#2471A3;">Mol*</a> (<a href="https://doi.org/10.1093/nar/gkab314" target="_blank" style="color:#2471A3;">Sehnal et al. 2021</a>). LIR regions shown as cartoons; cLIR residues highlighted. Drag to rotate, scroll to zoom. <span style="color:#707070;">If the viewer appears empty, click Reload 3D below.</span>
             </div>
             <div id="chain-toggle-bar" style="display:none; align-items:center; gap:0.4rem; margin-bottom:0.5rem; flex-wrap:wrap; font-size:0.82rem; color:#555;">
                 <span>Chains shown in 3D:</span>
                 <div id="chain-toggle-buttons" style="display:flex; gap:0.25rem; flex-wrap:wrap;"></div>
-                <button id="chain-toggle-reset" onclick="resetChainVisibility()" style="padding:0.2rem 0.55rem; border:1px solid #ddd; border-radius:4px; background:#f8f9fa; cursor:pointer; font-size:0.75rem; color:#555;">Reset</button>
+                <button type="button" id="chain-toggle-reset" onclick="resetChainVisibility()" style="padding:0.2rem 0.55rem; border:1px solid #ddd; border-radius:4px; background:#f8f9fa; cursor:pointer; font-size:0.75rem; color:#555;">Reset</button>
             </div>
-            <iframe id="viewer3d-frame" style="width:100%; height:660px; border:1px solid #e0e0e0; border-radius:8px; background:#fff;" sandbox="allow-scripts allow-same-origin allow-downloads" allowfullscreen></iframe>
+            <iframe id="viewer3d-frame" title="Interactive 3D protein dimer structure viewer" style="width:100%; height:660px; border:1px solid #e0e0e0; border-radius:8px; background:#fff;" sandbox="allow-scripts allow-downloads" allowfullscreen></iframe>
             <div style="text-align:right; margin-top:0.3rem;">
-                <button onclick="document.getElementById('viewer3d-frame').requestFullscreen()" style="padding:0.25rem 0.6rem; border:1px solid #ddd; border-radius:4px; background:#f8f9fa; cursor:pointer; font-size:0.78rem; color:#555;">Fullscreen</button>
+                <button type="button" onclick="reloadViewer3d()" style="padding:0.25rem 0.6rem; border:1px solid #ddd; border-radius:4px; background:#f8f9fa; cursor:pointer; font-size:0.78rem; color:#555; margin-right:0.35rem;">Reload 3D</button>
+                <button type="button" onclick="document.getElementById('viewer3d-frame').requestFullscreen()" style="padding:0.25rem 0.6rem; border:1px solid #ddd; border-radius:4px; background:#f8f9fa; cursor:pointer; font-size:0.78rem; color:#555;">Fullscreen</button>
             </div>
         </div>
 
@@ -371,13 +371,13 @@
                 <label>Local interaction residue (LIR) display</label>
                 <div style="display:flex; align-items:center; gap:0.6rem; margin-bottom:0.5rem; font-size:0.85rem; color:#555; flex-wrap:wrap;">
                     <span class="lir-field"><span>Fill gaps &le;</span>
-                    <input type="number" id="gap-fill-input" value="10" min="0" max="200" style="width:55px; padding:0.3rem 0.4rem; border:2px solid #e0e0e0; border-radius:6px; font-size:0.85rem; text-align:center;">
+                    <input type="number" id="gap-fill-input" aria-label="Fill gaps up to this many residues" value="10" min="0" max="200" style="width:55px; padding:0.3rem 0.4rem; border:2px solid #e0e0e0; border-radius:6px; font-size:0.85rem; text-align:center;">
                     <span>residues</span></span>
                     <span class="lir-pipe" style="color:#ccc;">|</span>
                     <span class="lir-field"><span>Min segment &ge;</span>
-                    <input type="number" id="min-segment-input" value="3" min="1" max="50" style="width:55px; padding:0.3rem 0.4rem; border:2px solid #e0e0e0; border-radius:6px; font-size:0.85rem; text-align:center;">
+                    <input type="number" id="min-segment-input" aria-label="Minimum LIR segment length" value="3" min="1" max="50" style="width:55px; padding:0.3rem 0.4rem; border:2px solid #e0e0e0; border-radius:6px; font-size:0.85rem; text-align:center;">
                     <span>residues</span></span>
-                    <button class="btn btn-primary" style="font-size:0.82rem; padding:0 0.8rem; height:30px; margin:0;" onclick="updateGapFill()">Apply</button>
+                    <button type="button" class="btn btn-primary" style="font-size:0.82rem; padding:0 0.8rem; height:30px; margin:0;" onclick="updateGapFill()">Apply</button>
                 </div>
                 <div style="font-size:0.78rem; color:#707070; margin-bottom:0.5rem;">Gap filling bridges short breaks for continuous cartoon. Min segment removes isolated LIR fragments shorter than the threshold.</div>
                 <label class="lir-cb" style="display:flex; align-items:flex-start; gap:0.3rem; font-size:0.85rem; color:#555; cursor:pointer; user-select:none; margin-bottom:0.3rem;">
@@ -388,74 +388,75 @@
                 </label>
 
                 <label>Cutoffs</label>
-                <div style="display:flex; gap:1.5rem; margin-bottom:1rem; flex-wrap:wrap;">
+                <div style="display:flex; gap:1rem; align-items:center; margin-bottom:1rem; flex-wrap:wrap;">
                     <div>
                         <span style="font-size:0.85rem; color:#555;">PAE cutoff (&Aring;):</span>
-                        <input type="number" id="pae-cutoff" value="12" min="1" max="30" step="1" style="width:60px; padding:0.3rem; border:2px solid #e0e0e0; border-radius:6px; font-size:0.9rem;">
+                        <input type="number" id="pae-cutoff" aria-label="PAE cutoff in Angstroms" value="12" min="1" max="30" step="1" style="width:60px; padding:0.3rem; border:2px solid #e0e0e0; border-radius:6px; font-size:0.9rem;">
                     </div>
                     <div>
                         <span style="font-size:0.85rem; color:#555;">C&beta; cutoff (&Aring;):</span>
-                        <input type="number" id="cb-cutoff" value="8" min="1" max="20" step="1" style="width:60px; padding:0.3rem; border:2px solid #e0e0e0; border-radius:6px; font-size:0.9rem;">
+                        <input type="number" id="cb-cutoff" aria-label="C-beta distance cutoff in Angstroms" value="8" min="1" max="20" step="1" style="width:60px; padding:0.3rem; border:2px solid #e0e0e0; border-radius:6px; font-size:0.9rem;">
                     </div>
+                    <button type="button" id="btn-recompute-cutoffs" class="btn btn-primary" style="font-size:0.82rem; padding:0 0.85rem; height:32px; margin:0;" onclick="recomputeDimerCutoffs()">Apply &amp; Recompute</button>
                 </div>
 
                 <label>Presets &mdash; gradient (LIR light, cLIR dark)</label>
                 <div class="presets-row">
-                    <div class="preset-chip active" onclick="applyPreset('#80CBC4','#00897B','#FFAB91','#E64A19',this)"><div class="preset-strip"><span style="background:#80CBC4"></span><span style="background:#00897B"></span><span style="background:#E64A19"></span><span style="background:#FFAB91"></span></div>Teal / Coral</div>
-                    <div class="preset-chip" onclick="applyPreset('#b3d4e8','#2471A3','#f5cba7','#E67E22',this)"><div class="preset-strip"><span style="background:#b3d4e8"></span><span style="background:#2471A3"></span><span style="background:#E67E22"></span><span style="background:#f5cba7"></span></div>Blue / Orange</div>
-                    <div class="preset-chip" onclick="applyPreset('#d1c4e9','#5e35b1','#fff3b0','#f9a825',this)"><div class="preset-strip"><span style="background:#d1c4e9"></span><span style="background:#5e35b1"></span><span style="background:#f9a825"></span><span style="background:#fff3b0"></span></div>Purple / Gold</div>
-                    <div class="preset-chip" onclick="applyPreset('#cfd8dc','#546e7a','#f8bbd0','#c2185b',this)"><div class="preset-strip"><span style="background:#cfd8dc"></span><span style="background:#546e7a"></span><span style="background:#c2185b"></span><span style="background:#f8bbd0"></span></div>Slate / Rose</div>
-                    <div class="preset-chip" onclick="applyPreset('#c5cae9','#303f9f','#ffe0b2','#e65100',this)"><div class="preset-strip"><span style="background:#c5cae9"></span><span style="background:#303f9f"></span><span style="background:#e65100"></span><span style="background:#ffe0b2"></span></div>Indigo / Tangerine</div>
-                    <div class="preset-chip" onclick="applyPreset('#a8d5ba','#2e7d32','#ef9a9a','#c62828',this)"><div class="preset-strip"><span style="background:#a8d5ba"></span><span style="background:#2e7d32"></span><span style="background:#c62828"></span><span style="background:#ef9a9a"></span></div>Green / Red</div>
+                    <button type="button" class="preset-chip active" onclick="applyPreset('#80CBC4','#00897B','#FFAB91','#E64A19',this)"><span class="preset-strip"><span style="background:#80CBC4"></span><span style="background:#00897B"></span><span style="background:#E64A19"></span><span style="background:#FFAB91"></span></span>Teal / Coral</button>
+                    <button type="button" class="preset-chip" onclick="applyPreset('#b3d4e8','#2471A3','#f5cba7','#E67E22',this)"><span class="preset-strip"><span style="background:#b3d4e8"></span><span style="background:#2471A3"></span><span style="background:#E67E22"></span><span style="background:#f5cba7"></span></span>Blue / Orange</button>
+                    <button type="button" class="preset-chip" onclick="applyPreset('#d1c4e9','#5e35b1','#fff3b0','#f9a825',this)"><span class="preset-strip"><span style="background:#d1c4e9"></span><span style="background:#5e35b1"></span><span style="background:#f9a825"></span><span style="background:#fff3b0"></span></span>Purple / Gold</button>
+                    <button type="button" class="preset-chip" onclick="applyPreset('#cfd8dc','#546e7a','#f8bbd0','#c2185b',this)"><span class="preset-strip"><span style="background:#cfd8dc"></span><span style="background:#546e7a"></span><span style="background:#c2185b"></span><span style="background:#f8bbd0"></span></span>Slate / Rose</button>
+                    <button type="button" class="preset-chip" onclick="applyPreset('#c5cae9','#303f9f','#ffe0b2','#e65100',this)"><span class="preset-strip"><span style="background:#c5cae9"></span><span style="background:#303f9f"></span><span style="background:#e65100"></span><span style="background:#ffe0b2"></span></span>Indigo / Tangerine</button>
+                    <button type="button" class="preset-chip" onclick="applyPreset('#a8d5ba','#2e7d32','#ef9a9a','#c62828',this)"><span class="preset-strip"><span style="background:#a8d5ba"></span><span style="background:#2e7d32"></span><span style="background:#c62828"></span><span style="background:#ef9a9a"></span></span>Green / Red</button>
                 </div>
                 <label style="margin-top:0.5rem">Presets &mdash; high contrast (all 4 colors distinct)</label>
                 <div class="presets-row">
-                    <div class="preset-chip" onclick="applyPreset('#4DD0E1','#1A237E','#FFAB91','#B71C1C',this)"><div class="preset-strip"><span style="background:#4DD0E1"></span><span style="background:#1A237E"></span><span style="background:#B71C1C"></span><span style="background:#FFAB91"></span></div>Cyan / Navy / Peach / Crimson</div>
-                    <div class="preset-chip" onclick="applyPreset('#81D4FA','#283593','#EF9A9A','#C62828',this)"><div class="preset-strip"><span style="background:#81D4FA"></span><span style="background:#283593"></span><span style="background:#C62828"></span><span style="background:#EF9A9A"></span></div>Sky / Indigo / Salmon / Red</div>
-                    <div class="preset-chip" onclick="applyPreset('#AED581','#1B5E20','#FFD54F','#B71C1C',this)"><div class="preset-strip"><span style="background:#AED581"></span><span style="background:#1B5E20"></span><span style="background:#B71C1C"></span><span style="background:#FFD54F"></span></div>Lime / Forest / Gold / Maroon</div>
-                    <div class="preset-chip" onclick="applyPreset('#80CBC4','#004D40','#FFCC80','#BF360C',this)"><div class="preset-strip"><span style="background:#80CBC4"></span><span style="background:#004D40"></span><span style="background:#BF360C"></span><span style="background:#FFCC80"></span></div>Mint / DarkTeal / Apricot / Burnt</div>
-                    <div class="preset-chip" onclick="applyPreset('#CE93D8','#4A148C','#FFF176','#E65100',this)"><div class="preset-strip"><span style="background:#CE93D8"></span><span style="background:#4A148C"></span><span style="background:#E65100"></span><span style="background:#FFF176"></span></div>Orchid / Purple / Yellow / Fire</div>
-                    <div class="preset-chip" onclick="applyPreset('#BBDEFB','#0D47A1','#A5D6A7','#F4511E',this)"><div class="preset-strip"><span style="background:#BBDEFB"></span><span style="background:#0D47A1"></span><span style="background:#F4511E"></span><span style="background:#A5D6A7"></span></div>Blue / Navy / Sage / Ember</div>
+                    <button type="button" class="preset-chip" onclick="applyPreset('#4DD0E1','#1A237E','#FFAB91','#B71C1C',this)"><span class="preset-strip"><span style="background:#4DD0E1"></span><span style="background:#1A237E"></span><span style="background:#B71C1C"></span><span style="background:#FFAB91"></span></span>Cyan / Navy / Peach / Crimson</button>
+                    <button type="button" class="preset-chip" onclick="applyPreset('#81D4FA','#283593','#EF9A9A','#C62828',this)"><span class="preset-strip"><span style="background:#81D4FA"></span><span style="background:#283593"></span><span style="background:#C62828"></span><span style="background:#EF9A9A"></span></span>Sky / Indigo / Salmon / Red</button>
+                    <button type="button" class="preset-chip" onclick="applyPreset('#AED581','#1B5E20','#FFD54F','#B71C1C',this)"><span class="preset-strip"><span style="background:#AED581"></span><span style="background:#1B5E20"></span><span style="background:#B71C1C"></span><span style="background:#FFD54F"></span></span>Lime / Forest / Gold / Maroon</button>
+                    <button type="button" class="preset-chip" onclick="applyPreset('#80CBC4','#004D40','#FFCC80','#BF360C',this)"><span class="preset-strip"><span style="background:#80CBC4"></span><span style="background:#004D40"></span><span style="background:#BF360C"></span><span style="background:#FFCC80"></span></span>Mint / DarkTeal / Apricot / Burnt</button>
+                    <button type="button" class="preset-chip" onclick="applyPreset('#CE93D8','#4A148C','#FFF176','#E65100',this)"><span class="preset-strip"><span style="background:#CE93D8"></span><span style="background:#4A148C"></span><span style="background:#E65100"></span><span style="background:#FFF176"></span></span>Orchid / Purple / Yellow / Fire</button>
+                    <button type="button" class="preset-chip" onclick="applyPreset('#BBDEFB','#0D47A1','#A5D6A7','#F4511E',this)"><span class="preset-strip"><span style="background:#BBDEFB"></span><span style="background:#0D47A1"></span><span style="background:#F4511E"></span><span style="background:#A5D6A7"></span></span>Blue / Navy / Sage / Ember</button>
                 </div>
                 <label style="margin-top:0.5rem">Presets &mdash; solid</label>
                 <div class="presets-row">
-                    <div class="preset-chip" onclick="applyPreset('#00897B','#00897B','#E64A19','#E64A19',this)"><div class="preset-strip"><span style="background:#00897B"></span><span style="background:#00897B"></span><span style="background:#E64A19"></span><span style="background:#E64A19"></span></div>Teal / Coral</div>
-                    <div class="preset-chip" onclick="applyPreset('#2471A3','#2471A3','#E67E22','#E67E22',this)"><div class="preset-strip"><span style="background:#2471A3"></span><span style="background:#2471A3"></span><span style="background:#E67E22"></span><span style="background:#E67E22"></span></div>Blue / Orange</div>
-                    <div class="preset-chip" onclick="applyPreset('#5e35b1','#5e35b1','#f9a825','#f9a825',this)"><div class="preset-strip"><span style="background:#5e35b1"></span><span style="background:#5e35b1"></span><span style="background:#f9a825"></span><span style="background:#f9a825"></span></div>Purple / Gold</div>
-                    <div class="preset-chip" onclick="applyPreset('#546e7a','#546e7a','#c2185b','#c2185b',this)"><div class="preset-strip"><span style="background:#546e7a"></span><span style="background:#546e7a"></span><span style="background:#c2185b"></span><span style="background:#c2185b"></span></div>Slate / Rose</div>
-                    <div class="preset-chip" onclick="applyPreset('#6A9EC6','#6A9EC6','#D4A76A','#D4A76A',this)"><div class="preset-strip"><span style="background:#6A9EC6"></span><span style="background:#6A9EC6"></span><span style="background:#D4A76A"></span><span style="background:#D4A76A"></span></div>Steel / Wheat</div>
-                    <div class="preset-chip" onclick="applyPreset('#6495ED','#6495ED','#FF6347','#FF6347',this)"><div class="preset-strip"><span style="background:#6495ED"></span><span style="background:#6495ED"></span><span style="background:#FF6347"></span><span style="background:#FF6347"></span></div>Cornflower / Tomato</div>
-                    <div class="preset-chip" onclick="applyPreset('#87CEEB','#87CEEB','#FFD700','#FFD700',this)"><div class="preset-strip"><span style="background:#87CEEB"></span><span style="background:#87CEEB"></span><span style="background:#FFD700"></span><span style="background:#FFD700"></span></div>SkyBlue / Gold</div>
-                    <div class="preset-chip" onclick="applyPreset('#90EE90','#90EE90','#DDA0DD','#DDA0DD',this)"><div class="preset-strip"><span style="background:#90EE90"></span><span style="background:#90EE90"></span><span style="background:#DDA0DD"></span><span style="background:#DDA0DD"></span></div>LightGreen / Plum</div>
-                    <div class="preset-chip" onclick="applyPreset('#FFA07A','#FFA07A','#20B2AA','#20B2AA',this)"><div class="preset-strip"><span style="background:#FFA07A"></span><span style="background:#FFA07A"></span><span style="background:#20B2AA"></span><span style="background:#20B2AA"></span></div>Salmon / Teal</div>
+                    <button type="button" class="preset-chip" onclick="applyPreset('#00897B','#00897B','#E64A19','#E64A19',this)"><span class="preset-strip"><span style="background:#00897B"></span><span style="background:#00897B"></span><span style="background:#E64A19"></span><span style="background:#E64A19"></span></span>Teal / Coral</button>
+                    <button type="button" class="preset-chip" onclick="applyPreset('#2471A3','#2471A3','#E67E22','#E67E22',this)"><span class="preset-strip"><span style="background:#2471A3"></span><span style="background:#2471A3"></span><span style="background:#E67E22"></span><span style="background:#E67E22"></span></span>Blue / Orange</button>
+                    <button type="button" class="preset-chip" onclick="applyPreset('#5e35b1','#5e35b1','#f9a825','#f9a825',this)"><span class="preset-strip"><span style="background:#5e35b1"></span><span style="background:#5e35b1"></span><span style="background:#f9a825"></span><span style="background:#f9a825"></span></span>Purple / Gold</button>
+                    <button type="button" class="preset-chip" onclick="applyPreset('#546e7a','#546e7a','#c2185b','#c2185b',this)"><span class="preset-strip"><span style="background:#546e7a"></span><span style="background:#546e7a"></span><span style="background:#c2185b"></span><span style="background:#c2185b"></span></span>Slate / Rose</button>
+                    <button type="button" class="preset-chip" onclick="applyPreset('#6A9EC6','#6A9EC6','#D4A76A','#D4A76A',this)"><span class="preset-strip"><span style="background:#6A9EC6"></span><span style="background:#6A9EC6"></span><span style="background:#D4A76A"></span><span style="background:#D4A76A"></span></span>Steel / Wheat</button>
+                    <button type="button" class="preset-chip" onclick="applyPreset('#6495ED','#6495ED','#FF6347','#FF6347',this)"><span class="preset-strip"><span style="background:#6495ED"></span><span style="background:#6495ED"></span><span style="background:#FF6347"></span><span style="background:#FF6347"></span></span>Cornflower / Tomato</button>
+                    <button type="button" class="preset-chip" onclick="applyPreset('#87CEEB','#87CEEB','#FFD700','#FFD700',this)"><span class="preset-strip"><span style="background:#87CEEB"></span><span style="background:#87CEEB"></span><span style="background:#FFD700"></span><span style="background:#FFD700"></span></span>SkyBlue / Gold</button>
+                    <button type="button" class="preset-chip" onclick="applyPreset('#90EE90','#90EE90','#DDA0DD','#DDA0DD',this)"><span class="preset-strip"><span style="background:#90EE90"></span><span style="background:#90EE90"></span><span style="background:#DDA0DD"></span><span style="background:#DDA0DD"></span></span>LightGreen / Plum</button>
+                    <button type="button" class="preset-chip" onclick="applyPreset('#FFA07A','#FFA07A','#20B2AA','#20B2AA',this)"><span class="preset-strip"><span style="background:#FFA07A"></span><span style="background:#FFA07A"></span><span style="background:#20B2AA"></span><span style="background:#20B2AA"></span></span>Salmon / Teal</button>
                 </div>
                 <label style="margin-top:0.5rem">Presets &mdash; coloring modes</label>
                 <div class="presets-row">
-                    <div class="preset-chip" onclick="applyCxcPreset('plddt',this)"><div class="preset-strip"><span style="background:#0053D6"></span><span style="background:#65CBF3"></span><span style="background:#FFDB13"></span><span style="background:#FF7D45"></span></div>pLDDT</div>
-                    <div class="preset-chip" onclick="applyCxcPreset('bychain',this)"><div class="preset-strip"><span style="background:#6495ED"></span><span style="background:#FF6347"></span><span style="background:#90EE90"></span><span style="background:#DDA0DD"></span></div>bychain</div>
-                    <div class="preset-chip" onclick="applyCxcPreset('bypolymer',this)"><div class="preset-strip"><span style="background:#87CEEB"></span><span style="background:#FFA07A"></span><span style="background:#98FB98"></span><span style="background:#DDA0DD"></span></div>bypolymer</div>
+                    <button type="button" class="preset-chip" onclick="applyCxcPreset('plddt',this)"><span class="preset-strip"><span style="background:#0053D6"></span><span style="background:#65CBF3"></span><span style="background:#FFDB13"></span><span style="background:#FF7D45"></span></span>pLDDT</button>
+                    <button type="button" class="preset-chip" onclick="applyCxcPreset('bychain',this)"><span class="preset-strip"><span style="background:#6495ED"></span><span style="background:#FF6347"></span><span style="background:#90EE90"></span><span style="background:#DDA0DD"></span></span>bychain</button>
+                    <button type="button" class="preset-chip" onclick="applyCxcPreset('bypolymer',this)"><span class="preset-strip"><span style="background:#87CEEB"></span><span style="background:#FFA07A"></span><span style="background:#98FB98"></span><span style="background:#DDA0DD"></span></span>bypolymer</button>
                 </div>
                 <label style="margin-top:1rem">Color Scheme</label>
                 <div class="color-section">
                     <div class="color-group">
                         <h3>Chain A</h3>
                         <div class="color-pair">
-                            <input type="color" id="color-lir-a" value="#80CBC4">
+                            <input type="color" id="color-lir-a" aria-label="Chain A LIR color" value="#80CBC4">
                             <div><div class="color-label">LIR</div><div class="color-hex" id="hex-lir-a">#80CBC4</div></div>
                         </div>
                         <div class="color-pair">
-                            <input type="color" id="color-clir-a" value="#00897B">
+                            <input type="color" id="color-clir-a" aria-label="Chain A cLIR color" value="#00897B">
                             <div><div class="color-label">cLIR</div><div class="color-hex" id="hex-clir-a">#00897B</div></div>
                         </div>
                     </div>
                     <div class="color-group">
                         <h3>Chain B</h3>
                         <div class="color-pair">
-                            <input type="color" id="color-lir-b" value="#FFAB91">
+                            <input type="color" id="color-lir-b" aria-label="Chain B LIR color" value="#FFAB91">
                             <div><div class="color-label">LIR</div><div class="color-hex" id="hex-lir-b">#FFAB91</div></div>
                         </div>
                         <div class="color-pair">
-                            <input type="color" id="color-clir-b" value="#E64A19">
+                            <input type="color" id="color-clir-b" aria-label="Chain B cLIR color" value="#E64A19">
                             <div><div class="color-label">cLIR</div><div class="color-hex" id="hex-clir-b">#E64A19</div></div>
                         </div>
                     </div>
@@ -548,23 +549,57 @@
 </div>
 </div>
 
-<script src="js/livia-core.js?v=20261008b"></script>
-<script src="js/livia-reported.js?v=20261106a"></script>
+<script src="js/livia-core.js?v=20261203"></script>
+<script src="js/livia-reported.js?v=20261203"></script>
 <script src="js/livia-scripts.js?v=20260627"></script>
-<script src="js/livia-viewer.js?v=20261119a"></script>
-<script src="js/livia-util.js?v=20261118a"></script>
+<script src="js/livia-viewer.js?v=20261203"></script>
+<script src="js/livia-util.js?v=20261203"></script>
 <script src="js/livia-colors.js?v=20261010a"></script>
 <script src="js/canvas2svg.js?v=20260720"></script>
-<script src="js/livia-maps.js?v=20261117b"></script>
-<script src="js/livia-subnav.js?v=20261007a"></script>
+<script src="js/livia-maps.js?v=20261203"></script>
+<script src="js/livia-subnav.js?v=20261203"></script>
 <script>
+// ── Safe 5-char HTML escaping & accession helpers ──
+function escHtml(s) {
+    return String(s == null ? '' : s)
+        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+function isValidUniProt(id) { return /^[A-Za-z0-9_-]{4,20}$/.test(String(id || '')); }
+function ensureDimerMolstarWarmup() {
+    if (typeof warmupMolstarFrame === 'function') warmupMolstarFrame('viewer3d-frame');
+}
+function recomputeDimerCutoffs() {
+    if (!dimerCifText || !dimerPaeData) return;
+    processDimer();
+}
+
 // ── Callbacks for shared modules ──
-onColorChange = () => { if (dimerPairResult) { generateAndDisplayScript(); buildDimerSequenceViewer(); buildDimerContactMap(); buildChordDiagram(); buildComparisonCharts(); updateViewer3d(); renderChainToggleBar(); } };
+let _colorChangeTimer = null;
+onColorChange = () => {
+    if (!dimerPairResult) return;
+    clearTimeout(_colorChangeTimer);
+    _colorChangeTimer = setTimeout(() => {
+        if (!dimerPairResult) return;
+        generateAndDisplayScript();
+        buildDimerSequenceViewer();
+        buildDimerContactMap();
+        buildChordDiagram();
+        buildComparisonCharts();
+        updateViewer3d();
+        renderChainToggleBar();
+    }, 50);
+};
 attachChainColorUpload(document.getElementById('chain-color-upload'), {});   // CSV/paste chain colors (A/B)
 onScriptTabSwitch = () => { if (dimerPairResult) generateAndDisplayScript(); };
 onMapScaleChange = () => { if (dimerPairResult) drawAllMaps(); };   // "PAE / LIS / cLIS colors" controls (livia-colors.js)
 document.addEventListener('DOMContentLoaded', () => {
     initColorPickers();
+    const inp = document.getElementById('uniprot-input');
+    if (inp) {
+        inp.addEventListener('focus', ensureDimerMolstarWarmup, { once: true });
+        inp.addEventListener('input', ensureDimerMolstarWarmup, { once: true });
+    }
     // Deep link: ?id=AF-... or ?id=<UniProt acc> loads the entry on page open
     const params = new URLSearchParams(window.location.search);
     const id = params.get('id');
@@ -621,8 +656,20 @@ function resetChainVisibility() {
     document.querySelectorAll('#chain-toggle-buttons button').forEach(b => applyChainToggleStyle(b, true));
     updateViewer3d();
 }
-let domainCache = new Map(); // UniProt ID -> domain array cache
+let uniprotInfoCache = new Map(); // UniProt ID -> Promise<object|null> (shared trimmed REST JSON)
+let domainCache = new Map(); // UniProt ID -> Promise<domain[]> cache
 let tedCache = new Map();    // UniProt ID -> TED domain array cache
+
+function fetchUniprotEntry(uid) {
+    if (!uid || !isValidUniProt(uid)) return Promise.resolve(null);
+    if (uniprotInfoCache.has(uid)) return uniprotInfoCache.get(uid);
+    const url = `https://rest.uniprot.org/uniprotkb/${encodeURIComponent(uid)}.json?fields=accession,id,gene_names,protein_name,organism_name,organism_id,lineage,length,cc_function,ft_domain`;
+    const p = fetch(url)
+        .then(resp => (resp.ok ? resp.json() : null))
+        .catch(() => { uniprotInfoCache.delete(uid); return null; });
+    uniprotInfoCache.set(uid, p);
+    return p;
+}
 let chainDomains = { A: [], B: [] }; // domain annotations per chain
 let chainTedDomains = { A: [], B: [] }; // TED domain annotations per chain
 let monomerData = {}; // { uniprotId: { pdbText, paeData, plddt: Map } }
@@ -694,6 +741,7 @@ function setStatus(msg, type = '') {
 // EXAMPLE
 // ============================================================================
 function tryExample(id) {
+    ensureDimerMolstarWarmup();
     document.getElementById('uniprot-input').value = id || 'AF-0000000066214167';
     fetchDimers();
 }
@@ -764,7 +812,7 @@ async function searchUniprot(query) {
 
             const item = document.createElement('div');
             item.className = 'ac-item';
-            item.innerHTML = `<span class="ac-id">${acc}</span><span class="ac-gene">${esc(gene)}</span><span class="ac-name">${esc(name.substring(0, 50))}</span><br><span class="ac-org">${esc(org)}</span>`;
+            item.innerHTML = `<span class="ac-id">${escHtml(acc)}</span><span class="ac-gene">${escHtml(gene)}</span><span class="ac-name">${escHtml(name.substring(0, 50))}</span><br><span class="ac-org">${escHtml(org)}</span>`;
             item.addEventListener('click', () => {
                 document.getElementById('uniprot-input').value = acc;
                 hideAc();
@@ -794,16 +842,17 @@ function parseInput(raw) {
 function showExternalLinks(entry) {
     const el = document.getElementById('external-links');
     const parts = [];
-    if (entry.complexName) parts.push(`<strong>${entry.complexName}</strong>`);
-    if (entry.gene && entry.gene.length > 0) parts.push(`(${entry.gene.join(', ')})`);
+    if (entry.complexName) parts.push(`<strong>${escHtml(entry.complexName)}</strong>`);
+    if (entry.gene && entry.gene.length > 0) parts.push(`(${escHtml(entry.gene.join(', '))})`);
     const uniprotIds = entry.uniprotAccession || [];
     if (uniprotIds.length > 0) {
         for (const uid of uniprotIds) {
-            parts.push(`<a href="https://www.uniprot.org/uniprot/${uid}" target="_blank" style="color:#2471A3;">UniProt: ${uid}</a>`);
+            if (!isValidUniProt(uid)) continue;
+            parts.push(`<a href="https://www.uniprot.org/uniprot/${encodeURIComponent(uid)}" target="_blank" rel="noopener" style="color:#2471A3;">UniProt: ${escHtml(uid)}</a>`);
         }
     }
     if (entry.modelEntityId) {
-        parts.push(`<a href="https://alphafold.ebi.ac.uk/entry/${entry.modelEntityId}" target="_blank" style="color:#2471A3;">AlphaFold Database</a>`);
+        parts.push(`<a href="https://alphafold.ebi.ac.uk/entry/${encodeURIComponent(entry.modelEntityId)}" target="_blank" rel="noopener" style="color:#2471A3;">AlphaFold Database</a>`);
     }
     el.innerHTML = parts.join(' &middot; ');
     el.style.display = parts.length > 0 ? '' : 'none';
@@ -817,11 +866,7 @@ async function showProteinInfo(entry) {
     if (uniprotIds.length === 0) return;
 
     try {
-        const infos = await Promise.all(uniprotIds.map(async uid => {
-            const resp = await fetch(`https://rest.uniprot.org/uniprotkb/${uid}.json`);
-            if (!resp.ok) return null;
-            return resp.json();
-        }));
+        const infos = await Promise.all(uniprotIds.map(uid => fetchUniprotEntry(uid)));
 
         const parts = [];
         const atlasHits = [];
@@ -842,17 +887,17 @@ async function showProteinInfo(entry) {
             funcText = funcText.replace(/\s*\(By similarity\)/gi, '').replace(/\s*\(PubMed:\d+\)/gi, '');
 
             const lines = [];
-            let head = `<strong>${esc(entryName)}</strong> · ${esc(protName)}`;
+            let head = `<strong>${escHtml(entryName)}</strong> · ${escHtml(protName)}`;
             if (spId && acc) {
                 const aUrl = LiviaMaps.atlasProteinUrl(spId, acc);
-                if (aUrl) head += ` · <a href="${aUrl}" target="_blank" rel="noopener" style="color:#1B4F72;font-weight:600;text-decoration:none" title="Open ${esc(acc)} in LIVIA Atlas">LIVIA Atlas ↗</a>`;
+                if (aUrl) head += ` · <a href="${escHtml(aUrl)}" target="_blank" rel="noopener" style="color:#1B4F72;font-weight:600;text-decoration:none" title="Open ${escHtml(acc)} in LIVIA Atlas">LIVIA Atlas ↗</a>`;
             }
             lines.push(head);
             const meta = [];
-            if (org) meta.push(`<strong>${esc(org)}</strong>`);
-            if (len) meta.push(`${len} aa`);
+            if (org) meta.push(`<strong>${escHtml(org)}</strong>`);
+            if (len) meta.push(`${Number(len)} aa`);
             if (meta.length > 0) lines.push(`<span style="color:#666;">${meta.join(' · ')}</span>`);
-            if (funcText) lines.push(`<span style="color:#555;">${esc(funcText)}</span>`);
+            if (funcText) lines.push(`<span style="color:#555;">${escHtml(funcText)}</span>`);
             parts.push(lines.join('<br>'));
         }
         if (atlasHits.length === 2 && atlasHits[0].spId === atlasHits[1].spId && atlasHits[0].acc !== atlasHits[1].acc) {
@@ -860,8 +905,8 @@ async function showProteinInfo(entry) {
             const nUrl = LiviaMaps.atlasNetworkUrl(atlasHits[0].spId, [atlasHits[0].acc, atlasHits[1].acc]);
             const pillStyle = 'display:inline-flex;align-items:center;gap:0.25rem;padding:0.15rem 0.55rem;border-radius:999px;background:#eef5fb;border:1px solid #bcd4ea;color:#1B4F72;font-size:0.76rem;font-weight:600;text-decoration:none';
             const pills = [];
-            if (pUrl) pills.push(`<a href="${pUrl}" target="_blank" rel="noopener" style="${pillStyle}">Pair in LIVIA Atlas (${esc(atlasHits[0].acc)} × ${esc(atlasHits[1].acc)}) ↗</a>`);
-            if (nUrl) pills.push(`<a href="${nUrl}" target="_blank" rel="noopener" style="${pillStyle}">Partner network ↗</a>`);
+            if (pUrl) pills.push(`<a href="${escHtml(pUrl)}" target="_blank" rel="noopener" style="${pillStyle}">Pair in LIVIA Atlas (${escHtml(atlasHits[0].acc)} × ${escHtml(atlasHits[1].acc)}) ↗</a>`);
+            if (nUrl) pills.push(`<a href="${escHtml(nUrl)}" target="_blank" rel="noopener" style="${pillStyle}">Partner network ↗</a>`);
             if (pills.length) parts.push(`<div style="display:flex;flex-wrap:wrap;gap:0.4rem">${pills.join('')}</div>`);
         }
 
@@ -879,6 +924,7 @@ let _dimerFetchSeq = 0;
 let _selectDimerSeq = 0;
 async function fetchDimers() {
     hideAc();
+    ensureDimerMolstarWarmup();
     const rawInput = document.getElementById('uniprot-input').value.trim();
     if (!rawInput) { setStatus('Please enter a UniProt ID, model ID, or URL.', 'error'); return; }
 
@@ -962,7 +1008,7 @@ function displayDimerTable() {
 
         const tr = document.createElement('tr');
         tr.className = 'clickable';
-        tr.innerHTML = `<td>${esc(name)}</td><td>${typeTag}</td><td>${esc(genes)}</td><td>${plddt}</td><td>${iptm}</td><td>${ipsae}</td><td>${pdockq2}</td><td>${lis}</td>`;
+        tr.innerHTML = `<td>${escHtml(name)}</td><td class="ctr">${typeTag}</td><td>${escHtml(genes)}</td><td class="num">${plddt}</td><td class="num">${iptm}</td><td class="num">${ipsae}</td><td class="num">${pdockq2}</td><td class="num">${lis}</td>`;
         tr.onclick = () => selectDimer(i, tr);
         tbody.appendChild(tr);
     }
@@ -1029,27 +1075,22 @@ async function selectDimer(idx, trEl) {
         else if (uniprotIds[0]) domainPromises.push(fetchTedDomains(uniprotIds[0]).then(d => { nextTed.B = d; }));
 
         if (!entry.gene || entry.gene.length === 0) {
-            const genePromises = [...new Set(uniprotIds)].map(async uid => {
-                try {
-                    const resp = await fetch(`https://rest.uniprot.org/uniprotkb/${uid}.json`);
-                    if (resp.ok) {
-                        const data = await resp.json();
-                        return data.genes?.[0]?.geneName?.value || data.uniProtkbId || uid;
-                    }
-                } catch {}
-                return uid;
+            const uniqueUids = [...new Set(uniprotIds)];
+            const genePromises = uniqueUids.map(async uid => {
+                const data = await fetchUniprotEntry(uid);
+                return data?.genes?.[0]?.geneName?.value || data?.uniProtkbId || uid;
             });
             domainPromises.push(Promise.all(genePromises).then(symbols => {
                 const symbolMap = {};
-                [...new Set(uniprotIds)].forEach((uid, i) => { symbolMap[uid] = symbols[i]; });
+                uniqueUids.forEach((uid, i) => { symbolMap[uid] = symbols[i]; });
                 entry.gene = uniprotIds.map(uid => symbolMap[uid]);
             }));
         }
 
+        // Only block initial render on CIF + PAE; domain/gene annotations stream in non-blocking
         const [cifText, paeData] = await Promise.all([
             fetchTextViaProxy(cifUrl),
-            fetchJsonViaProxy(paeUrl),
-            Promise.allSettled(domainPromises)
+            fetchJsonViaProxy(paeUrl)
         ]);
         if (selSeq !== _selectDimerSeq) return;
 
@@ -1065,11 +1106,34 @@ async function selectDimer(idx, trEl) {
         fetchMonomerData(uniqueIds);
 
         setStatus('Analyzing...', 'loading');
-        await new Promise(r => setTimeout(r, 10));
+        await new Promise(r => requestAnimationFrame(r));
         if (selSeq !== _selectDimerSeq) return;
 
         processDimer();
         queryDimerMist();
+
+        // Refresh domain tracks, gene names, and legends once background UniProt/InterPro/TED promises settle
+        if (domainPromises.length > 0) {
+            Promise.allSettled(domainPromises).then(() => {
+                if (selSeq !== _selectDimerSeq || !dimerPairResult) return;
+                chainDomains = nextDomains;
+                chainTedDomains = nextTed;
+                showExternalLinks(entry);
+                const genes = entry.gene || [];
+                const accs = entry.uniprotAccession || [];
+                const tr = document.querySelector('#pairs-tbody tr');
+                if (tr && tr.children.length >= 2) {
+                    tr.children[0].textContent = genes[0] || accs[0] || dimerPairResult.ci;
+                    tr.children[1].textContent = genes[1] || genes[0] || accs[1] || accs[0] || dimerPairResult.cj;
+                }
+                renderCustomLabelInputs();
+                drawAllMaps();
+                buildDimerContactMap();
+                buildChordDiagram();
+                buildDimerSequenceViewer();
+                if (typeof viewer3dDomainMode !== 'undefined' && viewer3dDomainMode) updateViewer3d();
+            });
+        }
 
     } catch (e) {
         if (selSeq !== _selectDimerSeq) return;
@@ -1079,88 +1143,102 @@ async function selectDimer(idx, trEl) {
 }
 
 // ============================================================================
-// CIF PARSING
+// CIF PARSING (memoized + pre-computed column indices)
 // ============================================================================
+let _cifSeqCacheKey = null, _cifSeqCacheVal = null;
 function parseCifSequence(cifText) {
+    if (cifText === _cifSeqCacheKey && _cifSeqCacheVal) return _cifSeqCacheVal;
     // Extract per-chain sequences from CIF CA atoms
     const chains = new Map(); // chain -> [{resnum, aa}]
+    const seenByChain = new Map(); // chain -> Set<resnum>
     const lines = cifText.split('\n');
     let inAtomSite = false;
     const colNames = [];
+    let ix = null;
 
     for (const line of lines) {
         if (line.startsWith('_atom_site.')) {
             inAtomSite = true;
             colNames.push(line.trim().split('.')[1]);
+            ix = null;
             continue;
         }
         if (inAtomSite && !line.startsWith('_atom_site.') && !line.startsWith('#') && line.trim()) {
             if (line.startsWith('loop_') || line.startsWith('_')) { inAtomSite = false; continue; }
-            const parts = line.trim().split(/\s+/);
-            // Boltz CIFs wrap the trailing pdbx_PDB_model_num field onto the next
-            // line for some atoms; gate on parts[0] being ATOM/HETATM instead of
-            // a strict colNames match (getCol returns '' for out-of-bounds columns).
-            if (!parts.length || (parts[0] !== 'ATOM' && parts[0] !== 'HETATM')) continue;
-            const getCol = (name) => parts[colNames.indexOf(name)] || '';
-            if (getCol('group_PDB') !== 'ATOM') continue;
-            if (getCol('label_atom_id') !== 'CA') continue;
-            const chain = getCol('label_asym_id');
-            const resSeq = parseInt(getCol('label_seq_id'));
-            const resName = getCol('label_comp_id');
+            const trimmed = line.trimStart();
+            if (!trimmed.startsWith('ATOM') && !trimmed.startsWith('HETATM')) continue;
+            if (!ix) ix = {
+                group: colNames.indexOf('group_PDB'),
+                atom: colNames.indexOf('label_atom_id'),
+                chain: colNames.indexOf('label_asym_id'),
+                seq: colNames.indexOf('label_seq_id'),
+                comp: colNames.indexOf('label_comp_id')
+            };
+            const parts = trimmed.split(/\s+/);
+            if ((ix.group >= 0 ? parts[ix.group] : '') !== 'ATOM') continue;
+            if ((ix.atom >= 0 ? parts[ix.atom] : '') !== 'CA') continue;
+            const chain = (ix.chain >= 0 ? parts[ix.chain] : '') || '';
+            const resSeq = parseInt(ix.seq >= 0 ? parts[ix.seq] : '', 10);
+            const resName = (ix.comp >= 0 ? parts[ix.comp] : '') || '';
             if (isNaN(resSeq)) continue;
-            if (!chains.has(chain)) chains.set(chain, []);
-            const arr = chains.get(chain);
-            if (!arr.find(r => r.resnum === resSeq)) {
-                arr.push({ resnum: resSeq, aa: AA3TO1[resName] || 'X' });
+            let seen = seenByChain.get(chain);
+            if (!seen) { seen = new Set(); seenByChain.set(chain, seen); chains.set(chain, []); }
+            if (!seen.has(resSeq)) {
+                seen.add(resSeq);
+                chains.get(chain).push({ resnum: resSeq, aa: AA3TO1[resName] || 'X' });
             }
         }
     }
+    _cifSeqCacheKey = cifText;
+    _cifSeqCacheVal = chains;
     return chains; // Map<string, [{resnum, aa}]>
 }
 
 // ============================================================================
 // UNIPROT DOMAIN ANNOTATIONS
 // ============================================================================
-async function fetchDomains(uniprotId) {
-    if (!uniprotId) return [];
+function fetchDomains(uniprotId) {
+    if (!uniprotId || !isValidUniProt(uniprotId)) return Promise.resolve([]);
     if (domainCache.has(uniprotId)) return domainCache.get(uniprotId);
-    let domains = [];
-    try {
-        // Try UniProt curated domains first
-        const resp = await fetch(`https://rest.uniprot.org/uniprotkb/${uniprotId}.json`);
-        if (resp.ok) {
-            const data = await resp.json();
-            domains = (data.features || [])
-                .filter(f => f.type === 'Domain')
-                .map(f => ({ name: f.description || 'Domain', start: f.location?.start?.value, end: f.location?.end?.value }))
-                .filter(d => d.start != null && d.end != null);
-        }
-        // Fallback: InterPro/Pfam if no UniProt domains
-        if (domains.length === 0) {
-            const iprResp = await fetch(`https://www.ebi.ac.uk/interpro/api/entry/pfam/protein/uniprot/${uniprotId}?format=json`);
-            if (iprResp.ok) {
-                const iprData = await iprResp.json();
-                for (const entry of (iprData.results || [])) {
-                    const name = entry.metadata?.name || 'Pfam domain';
-                    for (const prot of (entry.proteins || [])) {
-                        for (const loc of (prot.entry_protein_locations || [])) {
-                            for (const frag of (loc.fragments || [])) {
-                                if (frag.start != null && frag.end != null) {
-                                    domains.push({ name, start: frag.start, end: frag.end });
+    const promise = (async () => {
+        let domains = [];
+        try {
+            // Reuse shared trimmed UniProt entry (already includes ft_domain)
+            const data = await fetchUniprotEntry(uniprotId);
+            if (data) {
+                domains = (data.features || [])
+                    .filter(f => f.type === 'Domain')
+                    .map(f => ({ name: f.description || 'Domain', start: f.location?.start?.value, end: f.location?.end?.value }))
+                    .filter(d => d.start != null && d.end != null);
+            }
+            // Fallback: InterPro/Pfam if no UniProt domains
+            if (domains.length === 0) {
+                const iprResp = await fetch(`https://www.ebi.ac.uk/interpro/api/entry/pfam/protein/uniprot/${encodeURIComponent(uniprotId)}?format=json`);
+                if (iprResp.ok) {
+                    const iprData = await iprResp.json();
+                    for (const entry of (iprData.results || [])) {
+                        const name = entry.metadata?.name || 'Pfam domain';
+                        for (const prot of (entry.proteins || [])) {
+                            for (const loc of (prot.entry_protein_locations || [])) {
+                                for (const frag of (loc.fragments || [])) {
+                                    if (frag.start != null && frag.end != null) {
+                                        domains.push({ name, start: frag.start, end: frag.end });
+                                    }
                                 }
                             }
                         }
                     }
+                    domains.sort((a, b) => a.start - b.start);
                 }
-                // Sort by start position
-                domains.sort((a, b) => a.start - b.start);
             }
+        } catch (e) {
+            domainCache.delete(uniprotId);
+            console.warn(`Failed to fetch domains for ${uniprotId}:`, e);
         }
-    } catch (e) {
-        console.warn(`Failed to fetch domains for ${uniprotId}:`, e);
-    }
-    domainCache.set(uniprotId, domains);
-    return domains;
+        return domains;
+    })();
+    domainCache.set(uniprotId, promise);
+    return promise;
 }
 
 function buildDimerContactMap() {
@@ -1200,7 +1278,7 @@ function buildDimerContactMap() {
     if (!coordA || !coordB) { card.style.display = 'none'; return; }
 
     // Find contact pairs — uses the REAL chain-A/B residues + coords (display swap applied later)
-    const contactDist = parseFloat((document.getElementById('cb-cutoff') || {}).value) || 8;   // the Cβ cutoff the cLIR sets used
+    const contactDist = v.cbCutoff || parseFloat((document.getElementById('cb-cutoff') || {}).value) || 8;   // the Cβ cutoff the cLIR sets used
     const contacts = [];
     for (const resA of clirI_real) {
         const cA = coordA.get(resA);
@@ -1521,7 +1599,7 @@ function buildDimerContactMap() {
             for (let di = 0; di < cl.domains.length; di++) {
                 const d = cl.domains[di];
                 const item = document.createElement('span');
-                item.innerHTML = `<span style="display:inline-block; width:10px; height:10px; background:${domPalette[di % domPalette.length]}; border:1px solid ${domBorderPalette[di % domBorderPalette.length]}; vertical-align:middle; margin-right:3px; border-radius:2px;"></span>${d.name} (${d.start}\u2013${d.end})`;
+                item.innerHTML = `<span style="display:inline-block; width:10px; height:10px; background:${domPalette[di % domPalette.length]}; border:1px solid ${domBorderPalette[di % domBorderPalette.length]}; vertical-align:middle; margin-right:3px; border-radius:2px;"></span>${escHtml(d.name)} (${Number(d.start)}\u2013${Number(d.end)})`;
                 row.appendChild(item);
             }
             // TED domain legend items
@@ -1529,13 +1607,14 @@ function buildDimerContactMap() {
                 const d = cl.tedDomains[di];
                 const item = document.createElement('span');
                 const color = TED_PALETTE_LEG[di % TED_PALETTE_LEG.length];
-                item.innerHTML = `<span style="display:inline-block; width:10px; height:10px; background:${color}99; border:1px solid ${color}; vertical-align:middle; margin-right:3px; border-radius:2px;"></span>${d.name} (${d.start}\u2013${d.end})`;
+                item.innerHTML = `<span style="display:inline-block; width:10px; height:10px; background:${color}99; border:1px solid ${color}; vertical-align:middle; margin-right:3px; border-radius:2px;"></span>${escHtml(d.name)} (${Number(d.start)}\u2013${Number(d.end)})`;
                 row.appendChild(item);
             }
-            if (cl.acc) {
+            if (cl.acc && isValidUniProt(cl.acc)) {
                 const link = document.createElement('a');
-                link.href = `https://www.uniprot.org/uniprot/${cl.acc}`;
+                link.href = `https://www.uniprot.org/uniprot/${encodeURIComponent(cl.acc)}`;
                 link.target = '_blank';
+                link.rel = 'noopener';
                 link.style.cssText = 'font-size:0.68rem; color:#2471A3;';
                 link.textContent = `UniProt: ${cl.acc}`;
                 row.appendChild(link);
@@ -1634,8 +1713,8 @@ function buildChordDiagram() {
     const _plddtOn = dimerShowChordPlddt && (plddtA.some(x => x != null) || plddtB.some(x => x != null));
     { const _lg = document.getElementById('chord-plddt-legend'); if (_lg) { _lg.innerHTML = LiviaMaps.plddtLegendHtml(); _lg.style.display = _plddtOn ? 'flex' : 'none'; } }
 
-    // Find cLIR-cLIR contact pairs (Cβ ≤ 8 Å) using filtered sets
-    const contactDist = parseFloat((document.getElementById('cb-cutoff') || {}).value) || 8;   // the Cβ cutoff the cLIR sets used
+    // Find cLIR-cLIR contact pairs (Cβ ≤ cutoff) using filtered sets
+    const contactDist = v.cbCutoff || parseFloat((document.getElementById('cb-cutoff') || {}).value) || 8;   // the Cβ cutoff the cLIR sets used
     const contacts = [];
     for (const resA of clirI_f) {
         const cA = coordA.get(resA);
@@ -1778,8 +1857,8 @@ function buildDimerSequenceViewer() {
         // in the sequence viewer consistently with the maps/chord/linear/per-residue figures.
         const geneName = (typeof chainGeneName === 'function' ? chainGeneName(cc.name) : '') || genes[ci] || genes[0] || '';
         const acc = accs[ci] || accs[0] || '';
-        let labelHtml = `Chain ${cc.name}${geneName ? ': ' + geneName : ''} (${cc.seq.length} residues)`;
-        if (acc) labelHtml += ` <a href="https://www.uniprot.org/uniprot/${acc}" target="_blank" style="font-weight:400; font-size:0.78rem; color:#2471A3;">UniProt: ${acc}</a>`;
+        let labelHtml = `Chain ${escHtml(cc.name)}${geneName ? ': ' + escHtml(geneName) : ''} (${cc.seq.length} residues)`;
+        if (acc && isValidUniProt(acc)) labelHtml += ` <a href="https://www.uniprot.org/uniprot/${encodeURIComponent(acc)}" target="_blank" rel="noopener" style="font-weight:400; font-size:0.78rem; color:#2471A3;">UniProt: ${escHtml(acc)}</a>`;
         label.innerHTML = labelHtml;
         container.appendChild(label);
 
@@ -1794,84 +1873,110 @@ function buildDimerSequenceViewer() {
     }
 }
 
+let _cifCoordsCacheKey = null, _cifCoordsCacheVal = null;
 function parseCifCoords(cifText) {
-    const coords = [];
+    if (cifText === _cifCoordsCacheKey && _cifCoordsCacheVal) return _cifCoordsCacheVal;
     const lines = cifText.split('\n');
     let inAtomSite = false;
     const colNames = [];
+    let ix = null;
     const residues = new Map();
 
     for (const line of lines) {
         if (line.startsWith('_atom_site.')) {
             inAtomSite = true;
             colNames.push(line.trim().split('.')[1]);
+            ix = null;
             continue;
         }
         if (inAtomSite && !line.startsWith('_atom_site.') && !line.startsWith('#') && line.trim()) {
             if (line.startsWith('loop_') || line.startsWith('_')) { inAtomSite = false; continue; }
-            const parts = line.trim().split(/\s+/);
-            // Boltz CIFs wrap the trailing pdbx_PDB_model_num field onto the next
-            // line for some atoms; gate on parts[0] being ATOM/HETATM instead of
-            // a strict colNames match (getCol returns '' for out-of-bounds columns).
-            if (!parts.length || (parts[0] !== 'ATOM' && parts[0] !== 'HETATM')) continue;
-
-            const getCol = (name) => parts[colNames.indexOf(name)] || '';
-            const groupPDB = getCol('group_PDB');
-            if (groupPDB !== 'ATOM') continue;
-
-            const atomName = getCol('label_atom_id');
-            const resName = getCol('label_comp_id');
-            const chain = getCol('label_asym_id');
-            const resSeq = parseInt(getCol('label_seq_id'));
-            const x = parseFloat(getCol('Cartn_x'));
-            const y = parseFloat(getCol('Cartn_y'));
-            const z = parseFloat(getCol('Cartn_z'));
-
+            const trimmed = line.trimStart();
+            if (!trimmed.startsWith('ATOM') && !trimmed.startsWith('HETATM')) continue;
+            if (!ix) ix = {
+                group: colNames.indexOf('group_PDB'),
+                atom: colNames.indexOf('label_atom_id'),
+                comp: colNames.indexOf('label_comp_id'),
+                chain: colNames.indexOf('label_asym_id'),
+                seq: colNames.indexOf('label_seq_id'),
+                x: colNames.indexOf('Cartn_x'),
+                y: colNames.indexOf('Cartn_y'),
+                z: colNames.indexOf('Cartn_z')
+            };
+            const parts = trimmed.split(/\s+/);
+            if ((ix.group >= 0 ? parts[ix.group] : '') !== 'ATOM') continue;
+            const atomName = ix.atom >= 0 ? parts[ix.atom] : '';
+            if (atomName !== 'CB' && atomName !== 'CA') continue;
+            const resName = ix.comp >= 0 ? parts[ix.comp] : '';
+            if (atomName === 'CA' && resName !== 'GLY') continue;
+            const chain = ix.chain >= 0 ? parts[ix.chain] : '';
+            const resSeq = parseInt(ix.seq >= 0 ? parts[ix.seq] : '', 10);
+            const x = parseFloat(ix.x >= 0 ? parts[ix.x] : '');
+            const y = parseFloat(ix.y >= 0 ? parts[ix.y] : '');
+            const z = parseFloat(ix.z >= 0 ? parts[ix.z] : '');
             if (isNaN(resSeq) || isNaN(x)) continue;
 
             const key = `${chain}_${resSeq}`;
             if (atomName === 'CB') {
                 residues.set(key, {chain, resnum: resSeq, x, y, z});
-            } else if (atomName === 'CA' && resName === 'GLY' && !residues.has(key)) {
+            } else if (!residues.has(key)) {
                 residues.set(key, {chain, resnum: resSeq, x, y, z});
             }
         }
     }
-    return [...residues.values()];
+    const out = [...residues.values()];
+    _cifCoordsCacheKey = cifText;
+    _cifCoordsCacheVal = out;
+    return out;
 }
 
 // CA-only counterpart to parseCifCoords, for pDockQ2 (Zhu et al. 2023): its fitted logistic
 // constants were calibrated against a strictly CA-CA interface, not the Cb-preferred one used
 // everywhere else in this file (Cb points into the interface along the sidechain, so a Cb-Cb
 // cutoff admits more contacts than the same cutoff on CA-CA, silently invalidating the constants).
+let _cifCaCacheKey = null, _cifCaCacheVal = null;
 function parseCifCaCoords(cifText) {
+    if (cifText === _cifCaCacheKey && _cifCaCacheVal) return _cifCaCacheVal;
     const residues = new Map();
     let inAtomSite = false;
     const colNames = [];
+    let ix = null;
     for (const line of cifText.split('\n')) {
         if (line.startsWith('_atom_site.')) {
             inAtomSite = true;
             colNames.push(line.trim().split('.')[1]);
+            ix = null;
             continue;
         }
         if (inAtomSite && !line.startsWith('_atom_site.') && !line.startsWith('#') && line.trim()) {
             if (line.startsWith('loop_') || line.startsWith('_')) { inAtomSite = false; continue; }
-            const parts = line.trim().split(/\s+/);
-            if (!parts.length || (parts[0] !== 'ATOM' && parts[0] !== 'HETATM')) continue;
-            const getCol = (name) => parts[colNames.indexOf(name)] || '';
-            if (getCol('group_PDB') !== 'ATOM') continue;
-            const atomName = getCol('label_atom_id');
-            const chain = getCol('label_asym_id');
-            const resSeq = parseInt(getCol('label_seq_id'));
-            const x = parseFloat(getCol('Cartn_x'));
-            const y = parseFloat(getCol('Cartn_y'));
-            const z = parseFloat(getCol('Cartn_z'));
+            const trimmed = line.trimStart();
+            if (!trimmed.startsWith('ATOM') && !trimmed.startsWith('HETATM')) continue;
+            if (!ix) ix = {
+                group: colNames.indexOf('group_PDB'),
+                atom: colNames.indexOf('label_atom_id'),
+                chain: colNames.indexOf('label_asym_id'),
+                seq: colNames.indexOf('label_seq_id'),
+                x: colNames.indexOf('Cartn_x'),
+                y: colNames.indexOf('Cartn_y'),
+                z: colNames.indexOf('Cartn_z')
+            };
+            const parts = trimmed.split(/\s+/);
+            if ((ix.group >= 0 ? parts[ix.group] : '') !== 'ATOM') continue;
+            if ((ix.atom >= 0 ? parts[ix.atom] : '') !== 'CA') continue;
+            const chain = ix.chain >= 0 ? parts[ix.chain] : '';
+            const resSeq = parseInt(ix.seq >= 0 ? parts[ix.seq] : '', 10);
+            const x = parseFloat(ix.x >= 0 ? parts[ix.x] : '');
+            const y = parseFloat(ix.y >= 0 ? parts[ix.y] : '');
+            const z = parseFloat(ix.z >= 0 ? parts[ix.z] : '');
             if (isNaN(resSeq) || isNaN(x)) continue;
-            const key = `${chain}_${resSeq}`;
-            if (atomName === 'CA') residues.set(key, {chain, resnum: resSeq, x, y, z});
+            residues.set(`${chain}_${resSeq}`, {chain, resnum: resSeq, x, y, z});
         }
     }
-    return [...residues.values()];
+    const out = [...residues.values()];
+    _cifCaCacheKey = cifText;
+    _cifCaCacheVal = out;
+    return out;
 }
 
 // ============================================================================
@@ -2753,9 +2858,9 @@ function displayDimerResults() {
     // UniProt links in sequence viewer
     const seqLink = document.getElementById('seq-uniprot-link');
     if (seqLink) {
-        const accs = selectedDimer.uniprotAccession || [];
+        const accs = (selectedDimer.uniprotAccession || []).filter(isValidUniProt);
         if (accs.length > 0) {
-            seqLink.innerHTML = accs.map(a => `<a href="https://www.uniprot.org/uniprot/${a}" target="_blank" style="color:#2471A3;">UniProt: ${a}</a>`).join(' &middot; ');
+            seqLink.innerHTML = accs.map(a => `<a href="https://www.uniprot.org/uniprot/${encodeURIComponent(a)}" target="_blank" rel="noopener" style="color:#2471A3;">UniProt: ${escHtml(a)}</a>`).join(' &middot; ');
         } else { seqLink.innerHTML = ''; }
     }
 
@@ -2767,22 +2872,22 @@ function displayDimerResults() {
     const tbody = document.getElementById('pairs-tbody');
     tbody.innerHTML = `
         <tr>
-            <td>${esc(geneA)}</td>
-            <td>${esc(geneB)}</td>
-            <td>${ilisColor(v.iLIS)}</td>
-            <td>${v.iLISA.toFixed(1)}</td>
-            <td>${v.ipSAE.toFixed(3)}</td>
-            <td>${(v.actifpTM||0).toFixed(3)}</td>
-            <td>${v.ipTM.toFixed(2)}</td>
-            <td>${v.LIS.toFixed(3)}</td>
-            <td>${v.cLIS.toFixed(3)}</td>
-            <td>${v.pDockQ == null || isNaN(v.pDockQ) ? '' : v.pDockQ.toFixed(3)}</td>
-            <td>${v.LIpDockQ == null || isNaN(v.LIpDockQ) ? '' : v.LIpDockQ.toFixed(3)}</td>
-            <td>${v.pDockQ2 == null || isNaN(v.pDockQ2) ? '' : v.pDockQ2.toFixed(3)}</td>
-            <td>${v.LIpDockQ2 == null || isNaN(v.LIpDockQ2) ? '' : v.LIpDockQ2.toFixed(3)}</td>
-            <td class="col-extra">${v.iLIA.toFixed(1)}</td>
-            <td class="col-extra">${v.lirI.size} / ${v.lirJ.size}</td>
-            <td class="col-extra">${v.clirI.size} / ${v.clirJ.size}</td>
+            <td>${escHtml(geneA)}</td>
+            <td>${escHtml(geneB)}</td>
+            <td class="num">${ilisColor(v.iLIS)}</td>
+            <td class="num">${v.iLISA.toFixed(1)}</td>
+            <td class="num">${v.ipSAE.toFixed(3)}</td>
+            <td class="num">${(v.actifpTM||0).toFixed(3)}</td>
+            <td class="num">${v.ipTM.toFixed(2)}</td>
+            <td class="num">${v.LIS.toFixed(3)}</td>
+            <td class="num">${v.cLIS.toFixed(3)}</td>
+            <td class="num">${v.pDockQ == null || isNaN(v.pDockQ) ? '' : v.pDockQ.toFixed(3)}</td>
+            <td class="num">${v.LIpDockQ == null || isNaN(v.LIpDockQ) ? '' : v.LIpDockQ.toFixed(3)}</td>
+            <td class="num">${v.pDockQ2 == null || isNaN(v.pDockQ2) ? '' : v.pDockQ2.toFixed(3)}</td>
+            <td class="num">${v.LIpDockQ2 == null || isNaN(v.LIpDockQ2) ? '' : v.LIpDockQ2.toFixed(3)}</td>
+            <td class="col-extra num">${v.iLIA.toFixed(1)}</td>
+            <td class="col-extra ctr">${v.lirI.size} / ${v.lirJ.size}</td>
+            <td class="col-extra ctr">${v.clirI.size} / ${v.clirJ.size}</td>
         </tr>
     `;
 
@@ -3510,8 +3615,8 @@ function generateAndDisplayScript() {
     const clirISpec = resSpec(clirI_filtered, v.ci);
     const clirJSpec = resSpec(clirJ_filtered, v.cj);
 
-    const paeCut = document.getElementById('pae-cutoff').value || '12';
-    const cbCut = document.getElementById('cb-cutoff').value || '8';
+    const paeCut = v.paeCutoff != null ? String(v.paeCutoff) : (document.getElementById('pae-cutoff').value || '12');
+    const cbCut = v.cbCutoff != null ? String(v.cbCutoff) : (document.getElementById('cb-cutoff').value || '8');
 
     let lines = [
         `# ChimeraX: Chain ${v.ci} \u2014 Chain ${v.cj} (iLIS=${iLIS}, ipTM=${ipTM})`,
@@ -3869,19 +3974,27 @@ function updateViewer3d() {
     parent.replaceChild(newFrame, frame);
 }
 
-// Warm up Mol* at page entry
-if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', () => warmupMolstarFrame('viewer3d-frame'));
-} else {
-    warmupMolstarFrame('viewer3d-frame');
+function reloadViewer3d() {
+    const frame = document.getElementById('viewer3d-frame');
+    if (!frame || !dimerPairResult || !dimerCifText) return;
+    viewer3dStructText = null;
+    if (viewer3dBlobUrl) { URL.revokeObjectURL(viewer3dBlobUrl); viewer3dBlobUrl = null; }
+    if (typeof _molstarWarmState !== 'undefined') _molstarWarmState.delete('viewer3d-frame');
+    const parent = frame.parentNode;
+    const newFrame = frame.cloneNode(false);
+    newFrame.removeAttribute('src');
+    parent.replaceChild(newFrame, frame);
+    updateViewer3d();
 }
+
+// Mol* warmup is deferred until user intent (input focus/typing, search, example click, or ?id= deep link).
 
 </script>
 <script>window.goatcounter = { path: function () { return location.pathname.replace(/index\.html$/, ''); }, title: 'LIVIA ' + (location.pathname.split('/').pop() || 'index.html') };   /* the page only: never the file, pair or query */</script>
 <script data-goatcounter="https://livia.goatcounter.com/count"
         async src="https://gc.zgo.at/count.js"></script>
-<script src="js/livia-count.js?v=20261105a"></script>
-<script src="js/livia-version.js?v=20261117b"></script>
+<script src="js/livia-count.js?v=20261203"></script>
+<script src="js/livia-version.js?v=20261203"></script>
 <script>
 // the captions follow the cutoff inputs; a non-default cutoff says the FPR bands no longer apply
 (function () {

@@ -3,17 +3,19 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://cdn.jsdelivr.net https://unpkg.com https://cdn.sheetjs.com https://gc.zgo.at; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://unpkg.com; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' blob: data: https:; frame-src 'none'; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
 <title>LIVIA — PPI Network</title>
-<script src="js/livia-xlsx.js?v=20261104a"></script>
-<script src="js/livia-maps.js?v=20261117b"></script>
-<script src="js/clip-pipeline.js?v=20261006a"></script>
-<script src="js/livia-wasm.js?v=20261201a"></script>
-<script src="https://cdn.jsdelivr.net/npm/fflate@0.8.2/umd/index.js"></script>
+<script src="js/livia-xlsx.js?v=20261203"></script>
+<script src="js/livia-maps.js?v=20261203"></script>
+<script src="js/clip-pipeline.js?v=20261203"></script>
+<script src="https://cdn.jsdelivr.net/npm/fflate@0.8.2/umd/index.js" integrity="sha384-DT0Ls0mO7JmjTnT+oBuMhEJzYJO1zUqzuuMXNdnOmOQRIpN2BgSjvBV/j50NngIT" crossorigin="anonymous"></script>
 <link rel="icon" type="image/svg+xml" href="favicon.svg">
-<link rel="stylesheet" href="css/livia.css?v=20261123a">
+<link rel="stylesheet" href="css/livia.css?v=20261203">
 <style>
   /* network-specific — livia.css provides the shell (body, .header, .container, .card, .btn, .input-tabs, .footer) */
   :root{ --accent:#2471A3; --ink:#1b2733; --mut:#566370; --line:#e2e8ee; }
+  .skip-link{ position:absolute; left:-9999px; top:0; z-index:9999; background:#1a5276; color:#fff; padding:0.5rem 0.9rem; border-radius:0 0 8px 0; font-size:0.85rem; font-weight:600; text-decoration:none; }
+  .skip-link:focus{ left:0; }
   .header{ padding-left:0; padding-right:0; }
   .header > .container, body > .container{ max-width:1500px; }
   .dz{ border:2px dashed #b7c6d6; border-radius:10px; padding:14px; text-align:center; color:#557; cursor:pointer; transition:.15s; background:#fff; min-height:96px; display:flex; flex-direction:column; justify-content:center; }
@@ -22,7 +24,9 @@
   .hint a{ color:var(--accent); }   /* match clip.html tone — was inheriting the vivid browser-default link blue */
   .zones3{ display:grid; grid-template-columns:repeat(3,1fr); gap:14px; align-items:start; margin-top:10px; }
   .convrow{ margin-top:10px; display:flex; flex-wrap:wrap; align-items:center; gap:6px; }
+  .convrow label{ margin-bottom:0; display:inline-flex; align-items:center; gap:5px; cursor:pointer; }
   .convrow select{ font-size:12px; padding:2px 5px; border:1px solid var(--line); border-radius:5px; }
+  #buildbar > span:first-child{ display:inline-flex; flex-wrap:wrap; align-items:center; gap:6px; }
   .optfiles{ margin-top:12px; border-top:1px solid var(--line); padding-top:10px; }
   .optfiles > summary, details.pop > summary{ cursor:pointer; font-weight:600; font-size:.88rem; color:var(--accent); }
   .optfiles .opt{ font-weight:400; font-size:.78rem; color:#5E6C6C; margin-left:4px; }
@@ -87,12 +91,21 @@
   .hint code{ background:#f0f0f0; padding:.1rem .3rem; border-radius:4px; }
   .hidden{ display:none!important; }
   @media(max-width:1000px){ .main{ grid-template-columns:1fr; } #modules{ max-height:none; } }
-  @media(max-width:760px){ .zones3{ grid-template-columns:1fr; } }
+  @media(max-width:768px){
+    .zones3{ grid-template-columns:1fr; }
+    .sep{ display:none; }
+    #net{ height:520px; }
+    #netsearch input{ width:min(170px, calc(100vw - 90px)); }
+    #nodeinfo{ top:auto; bottom:12px; left:12px; right:12px; width:auto; max-height:46%; overflow-y:auto; z-index:6; }
+    .ctrlbar{ gap:10px; padding:0.75rem 0.9rem; }
+    .ctrlbar .fpr-seg button{ height:34px; padding:0 10px; }
+  }
 </style>
 </head>
 <body>
+<a class="skip-link" href="#main-content">Skip to main content</a>
 <div class="header">
-  <div class="container" role="main">
+  <div class="container">
     <div class="header-brand">
             <a class="brand-home" href="index.html" aria-label="LIVIA Home"><svg class="brand-mark" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="12" fill="#1A5276"/><path d="M20 14V47H47" stroke="#fff" stroke-width="9" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg></a>
             <div>
@@ -112,12 +125,12 @@
       <a href="https://flyark.github.io/livia-atlas/" target="_blank" rel="noopener">LIVIA Atlas<span class="new-tag">new</span></a>
       <a href="tutorials.html">Tutorials</a>
       <a href="about.html">About</a>
-      <a href="https://github.com/flyark/LIVIA" target="_blank">GitHub</a>
+      <a href="https://github.com/flyark/LIVIA" target="_blank" rel="noopener">GitHub</a>
     </div>
   </div>
 </div>
 
-<div class="container">
+<div class="container" id="main-content" role="main">
   <div class="card" id="incard">
     <div class="incoll">
       <div style="font-size:0.82rem; color:#6B6B6B; margin-bottom:0.8rem;">
@@ -129,7 +142,7 @@
           <input id="in" type="file" accept=".csv,.zip,.xlsx,.fasta,.fa,.faa,.fas,.fna,.mfa,.pep,.seq" multiple class="hidden">
         </div>
       <div class="hint" style="margin-top:6px">▶ <a id="load-ex" href="#" style="font-weight:600">Try example</a> — fly small interactome · 565 proteins in the file; those with no pair past the cutoff are left out of the network (from <a href="https://doi.org/10.64898/2026.04.14.718529" target="_blank" style="color:var(--accent)">Kim et al. 2026</a>)</div>
-      <div class="hint convrow"><label><input type="checkbox" id="mg-auto" checked> Convert IDs to gene symbols on load</label> <select id="mg-species" aria-label="Species for name conversion"><option value="">all species</option><option value="7227">fly</option><option value="9606">human</option><option value="10090">mouse</option><option value="10116">rat</option><option value="6239">worm</option><option value="7955">zebrafish</option><option value="559292">yeast</option><option value="3702">arabidopsis</option><option value="83333">E. coli</option></select> · <a id="mg-convert" href="#">convert now</a> · <a href="https://github.com/flyark/LIVIA/issues" target="_blank">names not resolving?</a></div>
+      <div class="hint convrow"><label><input type="checkbox" id="mg-auto"> Convert IDs to gene symbols on load (via MyGene.info / UniProt)</label> <select id="mg-species" aria-label="Species for name conversion"><option value="">all species</option><option value="7227">fly</option><option value="9606">human</option><option value="10090">mouse</option><option value="10116">rat</option><option value="6239">worm</option><option value="7955">zebrafish</option><option value="559292">yeast</option><option value="3702">arabidopsis</option><option value="83333">E. coli</option></select> · <a id="mg-convert" href="#">convert now</a> · <a href="https://github.com/flyark/LIVIA/issues" target="_blank" rel="noopener">names not resolving?</a></div>
       <details class="optfiles" id="optfiles">
         <summary>Optional files <span class="opt">identity map · node subset · cluster map · saved settings</span></summary>
         <div class="zones3">
@@ -170,14 +183,14 @@
 
   <div class="ctrlbar" id="buildbar">
     <span><label class="lb">iLIS &ge;</label> <input id="cut" aria-label="iLIS cutoff" type="range" min="0" max="0.9" step="0.001" value="0.223"> <input id="cutv" aria-label="iLIS cutoff value" type="number" min="0" max="1" step="0.001" value="0.223" style="width:78px"> <span class="fpr-seg" id="cut-fpr" role="group" aria-label="iLIS confidence presets"><button type="button" data-cut="0.223" class="on" title="Moderate confidence (iLIS ≥ 0.223; calibrated at 10% AFM-v2.3 FPR)">Moderate</button><button type="button" data-cut="0.339" title="High confidence (iLIS ≥ 0.339; calibrated at 5% AFM-v2.3 FPR)">High</button><button type="button" data-cut="0.551" title="Very high confidence (iLIS ≥ 0.551; calibrated at 1% AFM-v2.3 FPR)">Very high</button></span></span>
-    <span id="clustmode-wrap" class="hidden"><label class="lb">clustering</label> <select id="clustmode" title="user-defined: color + group by your uploaded cluster map (Leiden not run). Leiden: ignore the map and detect communities."><option value="user">user-defined</option><option value="leiden">Leiden (auto)</option></select></span>
-    <span id="labelby-wrap" class="hidden"><label class="lb">Label by</label> <select id="labelby"></select></span>
+    <span id="clustmode-wrap" class="hidden"><label class="lb" for="clustmode">clustering</label> <select id="clustmode" aria-label="Clustering mode" title="user-defined: color + group by your uploaded cluster map (Leiden not run). Leiden: ignore the map and detect communities."><option value="user">user-defined</option><option value="leiden">Leiden (auto)</option></select></span>
+    <span id="labelby-wrap" class="hidden"><label class="lb" for="labelby">Label by</label> <select id="labelby" aria-label="Node label column"></select></span>
     <details class="pop" id="clustopts">
       <summary>Clustering</summary>
       <div class="panel">
-        <span><label class="lb">resolution</label> <input id="res" aria-label="Leiden resolution" type="range" min="0.1" max="5" step="0.05" value="1.0"> <input id="resv" aria-label="Leiden resolution value" type="number" min="0" max="50" step="0.05" value="1.0" style="width:62px"></span>
-        <span><label class="lb">objective</label> <select id="objfn" aria-label="Leiden objective" title="modularity: standard (resolution ~0.5–3). CPM: resolution-limit-free — finds small communities; use a lower resolution near the iLIS scale (~0.2–0.5)."><option value="modularity">modularity</option><option value="CPM">CPM</option></select></span>
-        <span><label class="lb" title="seeds both Leiden and the layout: the same data, settings and seed give the same picture">seed</label> <input id="seed" aria-label="Leiden seed" type="number" min="1" step="1" value="1" style="width:56px"></span>
+        <span><label class="lb" for="resv">resolution</label> <input id="res" aria-label="Leiden resolution" type="range" min="0.1" max="5" step="0.05" value="1.0"> <input id="resv" aria-label="Leiden resolution value" type="number" min="0" max="50" step="0.05" value="1.0" style="width:62px"></span>
+        <span><label class="lb" for="objfn">objective</label> <select id="objfn" aria-label="Leiden objective" title="modularity: standard (resolution ~0.5–3). CPM: resolution-limit-free — finds small communities; use a lower resolution near the iLIS scale (~0.2–0.5)."><option value="modularity">modularity</option><option value="CPM">CPM</option></select></span>
+        <span><label class="lb" for="seed" title="seeds both Leiden and the layout: the same data, settings and seed give the same picture">seed</label> <input id="seed" aria-label="Leiden seed" type="number" min="1" step="1" value="1" style="width:56px"></span>
       </div>
     </details>
     <button id="build" disabled>Build network</button>
@@ -191,45 +204,45 @@
         <button id="expset" class="ghost" title="download current settings as JSON (reproducibility)">Settings (JSON)</button>
       </div>
     </details>
-    <span id="status"></span>
+    <span id="status" role="status" aria-live="polite"></span>
   </div>
 
   <div id="display" class="hidden">
     <div class="ctrlbar tight">
-      <span><label class="lb">color by</label> <select id="colorby"><option value="community">community</option><option value="degree">degree</option><option value="strength">strength (Σ iLIS)</option><option value="uniform">uniform</option></select> <input id="unicolor" type="color" value="#2471A3" class="hidden"></span>
+      <span><label class="lb" for="colorby">color by</label> <select id="colorby" aria-label="Color nodes by"><option value="community">community</option><option value="degree">degree</option><option value="strength">strength (Σ iLIS)</option><option value="uniform">uniform</option></select> <input id="unicolor" aria-label="Uniform node color" type="color" value="#2471A3" class="hidden"></span>
       <span id="colorlegend" class="hint hidden"></span>
-      <span><label class="lb">layout</label> <select id="layout"><option value="force">force (live)</option><option value="fr">spring (FR)</option><option value="kk">Kamada-Kawai</option><option value="drl">DrL</option><option value="community">community</option><option value="circle">circle</option><option value="grid">grid</option></select></span>
-      <span><label class="lb">node size</label> <input id="nsize" type="range" min="0.3" max="2.5" step="0.1" value="1"> <input id="nsizev" type="number" min="0.1" max="8" step="0.1" value="1" style="width:52px"></span>
-      <span><label class="lb" title="label only the N proteins with the most partners (0 = use labels ≥ deg)">label top N</label> <input id="lbltop" type="number" min="0" max="9999" step="1" value="0" style="width:52px"></span>
+      <span><label class="lb" for="layout">layout</label> <select id="layout" aria-label="Network layout"><option value="force">force (live)</option><option value="fr">spring (FR)</option><option value="kk">Kamada-Kawai</option><option value="drl">DrL</option><option value="community">community</option><option value="circle">circle</option><option value="grid">grid</option></select></span>
+      <span><label class="lb" for="nsizev">node size</label> <input id="nsize" aria-label="Node size scale" type="range" min="0.3" max="2.5" step="0.1" value="1"> <input id="nsizev" aria-label="Node size value" type="number" min="0.1" max="8" step="0.1" value="1" style="width:52px"></span>
+      <span><label class="lb" for="lbltop" title="label only the N proteins with the most partners (0 = use labels ≥ deg)">label top N</label> <input id="lbltop" aria-label="Label top N hubs" type="number" min="0" max="9999" step="1" value="0" style="width:52px"></span>
       <button id="moredisp" class="ghost" type="button" aria-expanded="false">More display ▸</button>
     </div>
     <div class="ctrlbar tight hidden" id="dispmore">
-      <span><label class="lb">iterations</label> <input id="layiter" type="number" min="10" max="5000" step="50" value="500" style="width:64px"></span>
+      <span><label class="lb" for="layiter">iterations</label> <input id="layiter" aria-label="Layout iterations" type="number" min="10" max="5000" step="50" value="500" style="width:64px"></span>
       <button id="physbtn" class="ghost" type="button" title="the force layout stops once it has settled; resume it to let nodes move again">▶ physics</button>
       <span class="sep"></span>
-      <span><label class="lb" title="keep only each protein's k strongest edges (by iLIS): a backbone of a dense network. Communities and partner counts are unchanged. 0 = every edge">top edges/node</label> <input id="topk" type="number" min="0" max="999" step="1" value="0" style="width:52px"></span>
+      <span><label class="lb" for="topk" title="keep only each protein's k strongest edges (by iLIS): a backbone of a dense network. Communities and partner counts are unchanged. 0 = every edge">top edges/node</label> <input id="topk" aria-label="Top edges per node" type="number" min="0" max="999" step="1" value="0" style="width:52px"></span>
       <span><label class="lb" title="hide the edges between communities"><input type="checkbox" id="intraonly"> intra-community edges only</label></span>
-      <span><label class="lb">min edges/node</label> <input id="mindeg" type="range" min="1" max="20" step="1" value="1"> <input id="mindegv" type="number" min="1" max="9999" step="1" value="1" style="width:56px"></span>
-      <span><label class="lb">edge width (by iLIS)</label> <input id="emin" type="range" min="0.5" max="10" step="0.5" value="4"> <input id="eminv" type="number" min="0" max="50" step="0.5" value="4" style="width:52px"></span>
+      <span><label class="lb" for="mindegv">min edges/node</label> <input id="mindeg" aria-label="Minimum edges per node" type="range" min="1" max="20" step="1" value="1"> <input id="mindegv" aria-label="Minimum edges per node value" type="number" min="1" max="9999" step="1" value="1" style="width:56px"></span>
+      <span><label class="lb" for="eminv">edge width (by iLIS)</label> <input id="emin" aria-label="Edge width scale" type="range" min="0.5" max="10" step="0.5" value="4"> <input id="eminv" aria-label="Edge width value" type="number" min="0" max="50" step="0.5" value="4" style="width:52px"></span>
       <span class="sep"></span>
-      <span><label class="lb">labels ≥ deg</label> <input id="lbldeg" type="range" min="1" max="40" step="1" value="1"> <input id="lbldegv" type="number" min="1" max="9999" step="1" value="1" style="width:56px"></span>
-      <span><label class="lb">label size</label> <input id="lblsize" type="range" min="6" max="30" step="1" value="12"> <input id="lblsizev" type="number" min="4" max="60" step="1" value="12" style="width:52px"></span>
-      <span><label class="lb"><input type="checkbox" id="lbloutline" checked> label outline</label> <input id="lblstroke" type="color" value="#ffffff" title="outline color"></span>
-      <span><label class="lb">label color</label> <input id="lblcolor" type="color" value="#000000"></span>
-      <span><label class="lb"><input type="checkbox" id="nborder" checked> node border</label> <input id="bcolor" type="color" value="#000000"></span>
+      <span><label class="lb" for="lbldegv">labels ≥ deg</label> <input id="lbldeg" aria-label="Minimum degree for label" type="range" min="1" max="40" step="1" value="1"> <input id="lbldegv" aria-label="Minimum degree for label value" type="number" min="1" max="9999" step="1" value="1" style="width:56px"></span>
+      <span><label class="lb" for="lblsizev">label size</label> <input id="lblsize" aria-label="Label font size" type="range" min="6" max="30" step="1" value="12"> <input id="lblsizev" aria-label="Label font size value" type="number" min="4" max="60" step="1" value="12" style="width:52px"></span>
+      <span><label class="lb"><input type="checkbox" id="lbloutline" checked> label outline</label> <input id="lblstroke" aria-label="Label outline color" type="color" value="#ffffff" title="outline color"></span>
+      <span><label class="lb" for="lblcolor">label color</label> <input id="lblcolor" aria-label="Label color" type="color" value="#000000"></span>
+      <span><label class="lb"><input type="checkbox" id="nborder" checked> node border</label> <input id="bcolor" aria-label="Node border color" type="color" value="#000000"></span>
       <div id="nodecolor-upload" style="flex-basis:100%"></div>
       <span class="hint">Community colors: click a swatch in the module list.</span>
     </div>
   </div>
 
-  <div id="layerbar" class="hint hidden" style="margin:0 2px 10px; padding:7px 11px; background:#f0f6fb; border-radius:8px">Layer view from <b id="layer-root"></b> (Leiden colors kept) · layout <select id="layer-mode" style="font-size:12px; padding:1px 4px; border:1px solid var(--line); border-radius:5px"><option value="concentric">concentric shells</option><option value="tree">tree</option></select> · <a id="layer-reset" href="#" style="font-weight:600">⟳ back to force layout</a></div>
+  <div id="layerbar" class="hint hidden" style="margin:0 2px 10px; padding:7px 11px; background:#f0f6fb; border-radius:8px">Layer view from <b id="layer-root"></b> (Leiden colors kept) · layout <select id="layer-mode" aria-label="Layer layout style" style="font-size:12px; padding:1px 4px; border:1px solid var(--line); border-radius:5px"><option value="concentric">concentric shells</option><option value="tree">tree</option></select> · <a id="layer-reset" href="#" style="font-weight:600">⟳ back to force layout</a></div>
   <div id="egobar" class="hint hidden" style="margin:0 2px 10px; padding:7px 11px; background:#f0f6fb; border-radius:8px">Neighbors of <b id="ego-root"></b> and the edges among them · <a id="ego-reset" href="#" style="font-weight:600">⟳ show the whole network</a></div>
   <div class="statbar" id="stats"></div>
 
   <div class="main">
     <div class="netwrap">
       <div id="net"></div>
-      <div id="netsearch" class="hidden"><input id="net-search-input" type="search" list="net-node-list" placeholder="🔍 find protein…" autocomplete="off" spellcheck="false"><span class="clr" id="net-search-clr" title="clear">×</span><datalist id="net-node-list"></datalist></div>
+      <div id="netsearch" class="hidden"><input id="net-search-input" aria-label="Find protein in network" type="search" list="net-node-list" placeholder="🔍 find protein…" autocomplete="off" spellcheck="false"><span class="clr" id="net-search-clr" title="clear">×</span><datalist id="net-node-list"></datalist></div>
       <div id="nodeinfo" class="hidden"><span class="x" id="ni-x">×</span><div class="nm" id="ni-name"></div><div class="meta" id="ni-meta"></div><button id="ni-clip">Open in cLIP →</button><button id="ni-ego" style="margin-top:6px; background:#eef3f8; color:var(--accent)">◎ Neighbors only</button><button id="ni-layer" style="margin-top:6px; background:#eef3f8; color:var(--accent)">⊕ Layers from here</button></div>
     </div>
     <div id="modules"><h3>Modules</h3><div class="hint">Build a network to see communities.</div></div>
@@ -237,9 +250,9 @@
 </div>
 
 <div class="footer">
-  <a href="https://github.com/flyark/LIVIA" target="_blank">LIVIA GitHub</a> &middot; <a href="https://github.com/flyark/AFM-LIS" target="_blank">AFM-LIS GitHub</a>
+  <a href="https://github.com/flyark/LIVIA" target="_blank" rel="noopener">LIVIA GitHub</a> &middot; <a href="https://github.com/flyark/AFM-LIS" target="_blank" rel="noopener">AFM-LIS GitHub</a> &middot; <a href="https://flyark.github.io/livia-atlas/" target="_blank" rel="noopener">LIVIA Atlas</a>
   <br>
-  <a href="https://doi.org/10.64898/2026.05.01.721633" target="_blank">Kim &amp; Perrimon (2026)</a>
+  <a href="https://doi.org/10.64898/2026.05.01.721633" target="_blank" rel="noopener">Kim &amp; Perrimon (2026)</a>
   <br>
   Ah-Ram Kim &middot; Harvard Medical School
 </div>
@@ -254,15 +267,33 @@ const FILES_RAW = [];              // [{name,text}] kept for the cLIP hand-off
 let ATLAS_SRC = null;
 const ATLAS_OK = /^(https:\/\/flyark\.github\.io\/livia-atlas\/|http:\/\/(\[::1\]|localhost|127\.0\.0\.1)(:\d+)?\/)/;   // the published Atlas, or a local copy
 let FASTA_RAW = '';                 // concatenated FASTA text (paired or per-symbol) for the cLIP hand-off
-let NAME_OF = {};                  // resolved node id -> Set(original prediction names)  (for the hand-off filter)
+let NAME_OF = Object.create(null);  // resolved node id -> Set(original prediction names)  (for the hand-off filter)
 let FILECOUNT = 0, NETWORK = null, NODES = null, EDGES = null, LAST = null;
-let META = null, META_COL = null, COMMCOLORS = {}, SUBSET = null, LAYER_ROOT = null;   // SUBSET: node ids to keep (tab 3); LAYER_ROOT: BFS-shell root or null
+let META = null, META_COL = null, COMMCOLORS = Object.create(null), SUBSET = null, LAYER_ROOT = null;   // SUBSET: node ids to keep (tab 3); LAYER_ROOT: BFS-shell root or null
 let USERCLUST = null;              // user-supplied node id -> cluster label (Map); overrides Leiden, drops unlisted nodes
-let NODECOLORS = {};               // per-node custom color override (node id -> hex); wins over the 'color by' mode
+let NODECOLORS = Object.create(null); // per-node custom color override (node id -> hex); wins over the 'color by' mode
 let NET_HL = null;                 // node id currently highlighted by the search box (null = none)
 let EGO_ROOT = null, PHYS = false, DRAWN = '';   // neighbors-only view root; whether the force layout is running; the drawn node/edge set
 
 // ---------- helpers ----------
+const vid = s => 'n:' + s;   // prefix vis.DataSet IDs so symbols like "__proto__" / "constructor" never collide with Object.prototype inside vis-network
+const fromVid = v => (typeof v === 'string' && v.startsWith('n:')) ? v.slice(2) : v;
+const safeHex = (v, fb = '#2471A3') => (typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v.trim())) ? v.trim() : fb;
+const nextFrame = () => new Promise(r => requestAnimationFrame(() => setTimeout(r, 0)));
+const ZIP_MAX_BYTES = 150 * 1024 * 1024, ZIP_MAX_ENTRIES = 2000, ZIP_MAX_ENTRY = 100 * 1024 * 1024, ZIP_MAX_TOTAL = 250 * 1024 * 1024;
+function safeUnzipSync(bytes){
+  let n = 0, total = 0;
+  return fflate.unzipSync(bytes, {
+    filter(file){
+      if (++n > ZIP_MAX_ENTRIES) throw new Error(`ZIP archive has too many entries (limit ${ZIP_MAX_ENTRIES}).`);
+      const sz = Number(file.originalSize) || 0;
+      if (sz > ZIP_MAX_ENTRY) throw new Error(`ZIP entry "${file.name}" exceeds 100 MB limit.`);
+      total += sz;
+      if (total > ZIP_MAX_TOTAL) throw new Error('ZIP uncompressed size exceeds 250 MB limit.');
+      return true;
+    }
+  });
+}
 // community colors, the Atlas's list: Tableau 10 without its gray (up to nine communities), then Tableau 20's pale pairs (up to 18),
 // Tableau 20b and 20c (grays dropped, up to 54), then golden-angle hues kept mid-tone. One list, so a community keeps its color whatever the count
 const COMM_TAB = ['#1f77b4','#ff7f0e','#2ca02c','#d62728','#9467bd','#8c564b','#e377c2','#bcbd22','#17becf',
@@ -275,7 +306,7 @@ function commColor(i){
   const f=n=>{ const k=(n+h/30)%12, c=l-a*Math.max(-1,Math.min(k-3,9-k,1)); return Math.round(255*c).toString(16).padStart(2,'0'); };
   return `#${f(0)}${f(8)}${f(4)}`;
 }
-const commHex = c => COMMCOLORS[c] || commColor(c);
+const commHex = c => safeHex(COMMCOLORS[c], commColor(c));
 // user-defined clustering: a loaded cluster map is used unless the toggle says Leiden
 function userClusterMode(){ return !!(USERCLUST && USERCLUST.size && (!$('clustmode') || $('clustmode').value === 'user')); }
 // display name for a community index: the user's label if any (a bare number → "Community N"), else 1-based "Community N"
@@ -311,7 +342,7 @@ function nodeColors(disp){   // per-displayed-node fill based on the 'color by' 
     const lo=Math.min(...vals), hi=Math.max(...vals);
     base = vals.map(v=>gradient(hi>lo?(v-lo)/(hi-lo):0.5));
   }
-  return base.map((c,i)=> NODECOLORS[nodes[i]] || c);
+  return base.map((c,i)=> NODECOLORS[nodes[i]] ? safeHex(NODECOLORS[nodes[i]], c) : c);
 }
 function updateColorLegend(){
   const mode=$('colorby').value, el=$('colorlegend'); $('unicolor').classList.toggle('hidden', mode!=='uniform');
@@ -329,7 +360,7 @@ function labelSet(nodes, degree){
 }
 const nodeRadius = (deg, dmax, scale) => (6 + 30*Math.sqrt(deg/(dmax||1))) * (scale||1);
 const edgeWidth  = (il, imin, imax, scale) => 0.3 + (+scale) * Math.max(0, Math.min(1, (il - imin) / ((imax - imin) || 1)));   // width ∝ iLIS
-const esc = s => String(s).replace(/[<&>]/g, c=>({'<':'&lt;','&':'&amp;','>':'&gt;'}[c]));
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const nodeLabel = s => s;   // node id is already the resolved identity (see resolveId)
 function setStatus(t){ $('status').textContent = t || ''; }
 
@@ -341,7 +372,7 @@ function parseIdentityMap(text){
   const nameK = ks.find(k=>lc(k)==='name'), chainK = ks.find(k=>lc(k)==='chain');
   if (nameK && chainK){                                 // mode 1: per-prediction (name, chain) -> ids (cLIP-style)
     const skip = new Set([nameK, chainK, ks.find(k=>lc(k)==='start'), ks.find(k=>lc(k)==='end')]);
-    const cols = ks.filter(k=>!skip.has(k)), byKey = {};
+    const cols = ks.filter(k=>!skip.has(k)), byKey = Object.create(null);
     for (const r of rows){ const nm=String(r[nameK]||'').trim(), ch=String(r[chainK]||'').trim(); if(!nm) continue; byKey[nm+'\x00'+ch]=r; }
     return { mode:'namechain', byKey, cols, _raw:text };
   }
@@ -381,25 +412,27 @@ async function routeFiles(list){
     if (!metaText && !META && looksLikeIdMap(name, text)) { metaText = text; return; }
     items.push({ name, text });
   };
+  let lastErr = '';
   for (const f of raw){
     if (/\.xlsx$/i.test(f.name)){                        // collaborator workbook → lis.py-style CSV, then the usual path
       try {
         const wb = LiviaXlsx.parseXlsx(new Uint8Array(await f.arrayBuffer()));
         const sh = LiviaXlsx.pickPairSheet(wb);
-        if (!sh){ setStatus(`no sheet in ${f.name} has Symbol_1/Symbol_2/iLIS columns`); continue; }
+        if (!sh){ lastErr = `no sheet in ${f.name} has Symbol_1/Symbol_2/iLIS columns`; setStatus(lastErr); continue; }
         const sp = $('mg-species'), tax = LiviaXlsx.speciesHint(sh.rows);
         if (sp && tax && !sp.value && [...sp.options].some(o=>o.value===tax)) sp.value = tax;
         items.push({ name:`${f.name} · ${sh.name}`, text: LiviaXlsx.sheetToCsv(sh, LiviaXlsx.lengthMap(wb)) });
         const seqs = LiviaXlsx.sequenceSheet(wb); if (seqs){ const r = LiviaXlsx.sequenceSheetToFasta(seqs); if (r.fasta) FASTA_RAW += (FASTA_RAW ? '\n' : '') + r.fasta; }   // Sequence sheet → FASTA for the hand-off
-      } catch(e){ setStatus('could not read the workbook: '+e.message); }
+      } catch(e){ lastErr = 'could not read the workbook: '+e.message; setStatus(lastErr); }
       continue;
     }
     if (/\.zip$/i.test(f.name)){
-      if (typeof fflate === 'undefined'){ setStatus('zip support failed to load (needs an internet connection)'); continue; }
-      try { const entries = fflate.unzipSync(new Uint8Array(await f.arrayBuffer())), dec = new TextDecoder();
-        for (const nm in entries){ if (nm.startsWith('__MACOSX/') || nm.endsWith('/')) continue; const base = nm.split('/').pop(); if (/\.(csv|fasta|fa|faa|fas|fna|mfa|pep|seq)$/i.test(base)) sortText(base, dec.decode(entries[nm])); }
-      } catch(e){ setStatus('could not read the zip: '+e.message); continue; }
-    } else { try { sortText(f.name, await f.text()); } catch(e){} }
+      if (typeof fflate === 'undefined'){ lastErr = 'zip support failed to load (needs an internet connection)'; setStatus(lastErr); continue; }
+      if (f.size > ZIP_MAX_BYTES){ lastErr = 'ZIP archive exceeds 150 MB limit.'; setStatus(lastErr); continue; }
+      try { const entries = safeUnzipSync(new Uint8Array(await f.arrayBuffer())), dec = new TextDecoder();
+        for (const nm in entries){ if (!Object.prototype.hasOwnProperty.call(entries, nm)) continue; if (nm.startsWith('__MACOSX/') || nm.endsWith('/')) continue; const base = nm.split('/').pop(); if (/\.(csv|fasta|fa|faa|fas|fna|mfa|pep|seq)$/i.test(base)) sortText(base, dec.decode(entries[nm])); }
+      } catch(e){ lastErr = 'could not read the zip: '+e.message; setStatus(lastErr); continue; }
+    } else { try { sortText(f.name, await f.text()); } catch(e){ lastErr = 'could not read '+f.name+': '+e.message; } }
   }
   if (metaText && !META){                               // a bundled identity map → set up META (same as the dedicated meta box)
     try { META = parseIdentityMap(metaText); } catch(e){ META = null; }
@@ -410,7 +443,7 @@ async function routeFiles(list){
       $('labelby-wrap').classList.remove('hidden');
     }
   }
-  if (!items.length){ setStatus(FASTA_RAW ? 'FASTA loaded, but no lis.py CSV in the upload — add the CSV/XLSX.' : 'No CSVs found in the upload.'); return; }
+  if (!items.length){ setStatus(lastErr || (FASTA_RAW ? 'FASTA loaded, but no lis.py CSV in the upload — add the CSV/XLSX.' : 'No CSVs found in the upload.')); return; }
   setStatus(`Parsing ${items.length} file(s)…`);
   const seenCols = new Set();   // for the message when no file has lis.py's columns
   for (const it of items){
@@ -438,7 +471,7 @@ async function loadExample(){
   }
   _netExBusy = true;
   setStatus('Loading example…');
-  RAWPAIRS.clear(); ATLAS_SRC = null; FILES_RAW.length=0; FASTA_RAW=''; FILECOUNT=0; META=null; META_COL=null;
+  RAWPAIRS.clear(); ATLAS_SRC = null; FILES_RAW.length=0; FASTA_RAW=''; FILECOUNT=0; META=null; META_COL=null; LAST=null;
   try {
     const resp = await fetch('examples/fly_pathway_interactome.zip');
     if (!resp.ok) throw new Error('HTTP ' + resp.status);
@@ -514,7 +547,7 @@ async function convertViaMyGene(){   // node names/IDs -> official symbols: myge
       const r = await fetch(`https://rest.uniprot.org/uniprotkb/search?query=${encodeURIComponent('('+q+')')}&fields=id,accession,gene_primary&format=json&size=500`);
       if (!r.ok) throw new Error('HTTP '+r.status);
       const res = await r.json();
-      const m = {}; for (const rr of (res.results||[])){ const g=rr.genes&&rr.genes[0]&&rr.genes[0].geneName&&rr.genes[0].geneName.value; if(g){ m[rr.uniProtkbId]=g; m[rr.primaryAccession]=g; } }
+      const m = Object.create(null); for (const rr of (res.results||[])){ const g=rr.genes&&rr.genes[0]&&rr.genes[0].geneName&&rr.genes[0].geneName.value; if(g){ m[rr.uniProtkbId]=g; m[rr.primaryAccession]=g; } }
       for (const b of chunk){ if(m[b]) sym.set(b, m[b]); }
     }
   } catch(e){ warn.push('UniProt unavailable ('+(e.message||e)+')'); }
@@ -523,7 +556,7 @@ async function convertViaMyGene(){   // node names/IDs -> official symbols: myge
   for (const id of ids){ const s = sym.get(baseOf.get(id)); if(s) lookup.set(id, { input:id, symbol:s }); }
   if (!lookup.size){ setStatus(`No names converted — keeping raw IDs.${warn.length ? ' ' + warn.join('; ') : ' Check the species / ID format.'} You can still build the network.`); return; }
   META = { mode:'lookup', lookup, cols:['input','symbol'], _raw:null }; META_COL='symbol';
-  $('labelby').innerHTML = META.cols.map(c=>`<option value="${c}">${c}</option>`).join(''); $('labelby').value='symbol'; $('labelby-wrap').classList.remove('hidden');
+  $('labelby').innerHTML = META.cols.map(c=>`<option value="${esc(c)}">${esc(c)}</option>`).join(''); $('labelby').value='symbol'; $('labelby-wrap').classList.remove('hidden');
   setStatus(`Converted ${lookup.size}/${ids.length} names → symbols.${note}`);
   updateLoaded(); rebuildIfBuilt();
 }
@@ -546,10 +579,28 @@ function updateLoaded(){
 }
 
 // ---------- vis-network: fetched on the first Build, not with the page ----------
+const VIS_SRI = 'sha384-yxKDWWf0wwdUj/gPeuL11czrnKFQROnLgY8ll7En9NYoXibgg3C6NK/UDHNtUgWJ';
+const VIS_URLS = [
+  'https://cdn.jsdelivr.net/npm/vis-network@9.1.9/standalone/umd/vis-network.min.js',
+  'https://unpkg.com/vis-network@9.1.9/standalone/umd/vis-network.min.js',
+];
 let VIS_P = null;
 function ensureVis(){
   if (window.vis && window.vis.Network) return Promise.resolve(window.vis);
-  return VIS_P || (VIS_P = new Promise((res,rej)=>{ const s=document.createElement('script'); s.src='https://unpkg.com/vis-network@9.1.9/standalone/umd/vis-network.min.js'; s.onload=()=>res(window.vis); s.onerror=()=>{ VIS_P=null; rej(new Error('The network drawing library (vis-network) did not load.')); }; document.head.appendChild(s); }));
+  return VIS_P || (VIS_P = new Promise((res,rej)=>{
+    let idx = 0;
+    const tryLoad = () => {
+      if (idx >= VIS_URLS.length){ VIS_P = null; rej(new Error('The network drawing library (vis-network) did not load.')); return; }
+      const s = document.createElement('script');
+      s.src = VIS_URLS[idx++];
+      s.integrity = VIS_SRI;
+      s.crossOrigin = 'anonymous';
+      s.onload = () => res(window.vis);
+      s.onerror = () => { s.remove(); tryLoad(); };
+      document.head.appendChild(s);
+    };
+    tryLoad();
+  }));
 }
 
 // ---------- WebAssembly Leiden + layouts (with pure-JS fallback inside livia-wasm.js) ----------
@@ -559,7 +610,7 @@ function ensureWasm(){
   if (!WASM_P){
     WASM_P = new Promise((res)=>{
       const s = document.createElement('script');
-      s.src = 'js/livia-wasm.js?v=20261201a';
+      s.src = 'js/livia-wasm.js?v=20261203';
       s.onload = () => { if (!window.LiviaWasm) WASM_P = null; (window.LiviaWasm ? window.LiviaWasm.ready() : Promise.resolve(false)).then(res); };
       s.onerror = () => { s.remove(); WASM_P = null; res(false); };
       document.head.appendChild(s);
@@ -577,7 +628,7 @@ async function leiden(nodes, edges, res, obj, seed){
 
 // ---------- build ----------
 function buildEdges(cut){                               // resolve identities, best iLIS per resolved pair, index original names for the hand-off
-  const best=new Map(); NAME_OF={}; let dup=0; const useUser=userClusterMode(), dropped=new Set();
+  const best=new Map(); NAME_OF=Object.create(null); let dup=0; const useUser=userClusterMode(), dropped=new Set();
   for (const r of RAWPAIRS.values()){
     const a=resolveId(r.name,r.ci,r.s1), b=resolveId(r.name,r.cj,r.s2);
     if(a){ (NAME_OF[a]=NAME_OF[a]||new Set()).add(r.name); } if(b){ (NAME_OF[b]=NAME_OF[b]||new Set()).add(r.name); }
@@ -593,26 +644,30 @@ function buildEdges(cut){                               // resolve identities, b
   }
   return { edges:[...best.values()], dup, dropped:dropped.size };
 }
+let _buildBusy = false;
 async function build(){
-  if (!RAWPAIRS.size) return;
+  if (!RAWPAIRS.size || _buildBusy) return;
+  _buildBusy = true;
   $('build').disabled = true;
   try {
     const visP = ensureVis(); visP.catch(()=>{});   // alongside Leiden; awaited before the first draw
     const useUser = userClusterMode();
     const cut=+$('cutv').value, res=+$('resv').value, obj=$('objfn').value, seed=+$('seed').value||1;
     const { edges, dup, dropped } = buildEdges(cut);
-    if(!edges.length){ setStatus(useUser?'No edges among the mapped nodes at this cutoff.':SUBSET?'No edges among the subset at this cutoff.':'No edges above this iLIS cutoff — lower the slider.'); $('build').disabled=false; return; }
+    if(!edges.length){ setStatus(useUser?'No edges among the mapped nodes at this cutoff.':SUBSET?'No edges among the subset at this cutoff.':'No edges above this iLIS cutoff — lower the slider.'); $('build').disabled=false; _buildBusy=false; return; }
     const nodeSet=new Set(); edges.forEach(e=>{nodeSet.add(e.a);nodeSet.add(e.b);});
     const nodes=[...nodeSet];
     const t0=performance.now();
     let membership, degree, commNames=null;
     if (useUser){                                        // user-defined clusters — no Leiden needed
       setStatus(`Applying your cluster map to ${nodes.length} nodes…`);
+      await nextFrame();
       ({ membership, commNames } = userMembership(nodes));
       degree = degreesOf(nodes, edges);
     } else {
       await ensureWasm();
       setStatus(`Running Leiden on ${nodes.length} nodes / ${edges.length} edges…`);
+      await nextFrame();
       ({ membership, degree } = await leiden(nodes, edges, res, obj, seed));
       // Renumber Leiden communities so Community 1, 2, 3... match the Modules display order (≥3 proteins first, by intra-community edges then mean iLIS)
       const cIdx0 = new Map(nodes.map((s, i) => [s, membership[i]]));
@@ -626,7 +681,14 @@ async function build(){
     const strengthMap=new Map(nodes.map(s=>[s,0])); edges.forEach(e=>{ strengthMap.set(e.a,strengthMap.get(e.a)+e.iLIS); strengthMap.set(e.b,strengthMap.get(e.b)+e.iLIS); });
     await visP;
     LAST = { nodes, edges, membership, degree, strengthMap, commNames };
-    render(getDisplay());
+    const disp = getDisplay();
+    let prePos = null;
+    if (disp.nodes.length > 200 && ($('layout').value === 'force' || !$('layout').value)){
+      setStatus(`Computing initial layout for ${disp.nodes.length} nodes…`);
+      await nextFrame();
+      try { prePos = await wasmLayout(disp.nodes, disp.edges, 'fr', Math.min(+$('layiter').value || 500, 350)); } catch(_e) { prePos = null; }
+    }
+    render(disp, prePos || false);
     renderModules(LAST); updateColorLegend();
     const nComm = Math.max(...membership)+1;
     $('stats').innerHTML = [['proteins',nodes.length],['edges',edges.length],['communities',nComm],['iLIS &ge;',cut.toFixed(3)], useUser?['clusters','user-defined']:['Leiden',Math.round(performance.now()-t0)+' ms'], dup?['duplicate pairs',dup+' → max iLIS']:null, (useUser&&dropped)?['dropped',dropped+' unmapped']:null, SUBSET?['subset','on']:null]
@@ -635,7 +697,7 @@ async function build(){
     populateNetSearch();
     setStatus('');
   } catch(e){ setStatus('Error: '+(e.message||e)); }
-  $('build').disabled = false;
+  finally { _buildBusy = false; $('build').disabled = false; }
 }
 
 // ---------- render (vis-network) ----------
@@ -660,29 +722,35 @@ function getDisplay(){                                  // what is drawn: min ed
   return { ...d, edges };
 }
 const drawnSig = (d) => d.nodes.join('\x01') + '\x02' + d.edges.map(e=>e.a+'\x01'+e.b).join('\x02');
-function render({ nodes, edges, membership, degree }, still){   // still: positions come from a fixed layout, no physics
+function render({ nodes, edges, membership, degree }, stillOrPos){   // stillOrPos: true = fixed layout (no physics); object = pre-laid-out coordinates map (physics off, draggable)
   DRAWN = drawnSig({ nodes, edges });
+  const prePos = (stillOrPos && typeof stillOrPos === 'object') ? stillOrPos : null;
+  const still = !!stillOrPos;
   const dmax=Math.max(1,...degree), iv=edges.map(e=>e.iLIS), imax=(iv.length?Math.max(...iv):1)||1, imin=iv.length?Math.min(...iv):0;
   const nsize=+$('nsizev').value, emin=+$('eminv').value, lbldeg=+$('lbldegv').value, border=$('nborder').checked, bcolor=$('bcolor').value, lblsize=+$('lblsizev').value, outline=$('lbloutline').checked, lblcolor=$('lblcolor').value, lblstroke=$('lblstroke').value;
   const cIdx=new Map(nodes.map((s,i)=>[s,membership[i]])), fills=nodeColors({nodes, membership, degree}), lab=labelSet(nodes, degree);
-  NODES = new vis.DataSet(nodes.map((s,i)=>({
-    id:s, label: lab.has(s) ? nodeLabel(s) : '',
-    size: nodeRadius(degree[i],dmax,nsize),
-    color: nodeColor(fills[i], bcolor),
-    borderWidth: border?1.5:0, font:{ size:lblsize, color:lblcolor, strokeWidth:outline?2.5:0, strokeColor:lblstroke },
-    title:`${nodeLabel(s)} · ${commLabel(membership[i])} · ${degree[i]} partners`
-  })));
+  NODES = new vis.DataSet(nodes.map((s,i)=>{
+    const item = {
+      id:vid(s), label: lab.has(s) ? nodeLabel(s) : '',
+      size: nodeRadius(degree[i],dmax,nsize),
+      color: nodeColor(fills[i], bcolor),
+      borderWidth: border?1.5:0, font:{ size:lblsize, color:lblcolor, strokeWidth:outline?2.5:0, strokeColor:lblstroke },
+      title:`${nodeLabel(s)} · ${commLabel(membership[i])} · ${degree[i]} partners`
+    };
+    if (prePos && prePos[s]){ item.x = prePos[s].x; item.y = prePos[s].y; }
+    return item;
+  }));
   EDGES = new vis.DataSet(edges.map((e,i)=>{ const intra=cIdx.get(e.a)===cIdx.get(e.b);
-    return { id:i, from:e.a, to:e.b, width:edgeWidth(e.iLIS,imin,imax,emin),
+    return { id:i, from:vid(e.a), to:vid(e.b), width:edgeWidth(e.iLIS,imin,imax,emin),
       color:{ color: intra?commHex(cIdx.get(e.a)):'#c7ced6', highlight:'#e67e22', hover:'#e67e22', opacity: intra?0.75:0.3 }, chosen:{ edge:EDGE_CHOSEN },
       title:`${nodeLabel(e.a)}–${nodeLabel(e.b)} · iLIS ${e.iLIS.toFixed(3)}` }; }));
   const opts={ nodes:{ shape:'dot', font:{ size:12, color:'#33414f' } }, edges:{ smooth:false }, layout:{ randomSeed: +$('seed').value||1 },
     physics:{ enabled:!still, stabilization:{ enabled:!still, iterations: +$('layiter').value||250 }, barnesHut:{ gravitationalConstant:-9000, springLength:130, springConstant:0.03, damping:0.25 } },
     interaction:{ hover:true, tooltipDelay:120 } };
   NETWORK = new vis.Network($('net'), { nodes:NODES, edges:EDGES }, opts);
-  if (still) setPhysics(false);
+  if (still) { setPhysics(false); if (prePos) NETWORK.fit({ animation:false }); }
   else { setPhysics(true); NETWORK.once('stabilizationIterationsDone', ()=>setPhysics(false)); }   // settled: stop, so restyling and screenshots never move nodes
-  NETWORK.on('click', p=>{ if(p.nodes && p.nodes.length) showNodeInfo(p.nodes[0]); else hideNodeInfo(); });
+  NETWORK.on('click', p=>{ if(p.nodes && p.nodes.length) showNodeInfo(fromVid(p.nodes[0])); else hideNodeInfo(); });
   LAYER_ROOT=null; NET_HL=null; EGO_ROOT=null; { const lb=$('layerbar'); if(lb) lb.classList.add('hidden'); } $('egobar').classList.add('hidden');
 }
 // a selected or hovered pair at full strength: a pair between communities is otherwise drawn at 0.3 and its highlight stays faint
@@ -700,7 +768,7 @@ function restyle(){
   const dmax=Math.max(1,...degree), iv=edges.map(e=>e.iLIS), imax=(iv.length?Math.max(...iv):1)||1, imin=iv.length?Math.min(...iv):0;
   const nsize=+$('nsizev').value, emin=+$('eminv').value, lbldeg=+$('lbldegv').value, border=$('nborder').checked, bcolor=$('bcolor').value, lblsize=+$('lblsizev').value, outline=$('lbloutline').checked, lblcolor=$('lblcolor').value, lblstroke=$('lblstroke').value;
   const cIdx=new Map(nodes.map((s,i)=>[s,membership[i]])), fills=nodeColors({nodes, membership, degree}), lab=labelSet(nodes, degree);
-  NODES.update(nodes.map((s,i)=>({ id:s, label: lab.has(s)?nodeLabel(s):'', size:nodeRadius(degree[i],dmax,nsize),
+  NODES.update(nodes.map((s,i)=>({ id:vid(s), label: lab.has(s)?nodeLabel(s):'', size:nodeRadius(degree[i],dmax,nsize),
     color: nodeColor(fills[i], bcolor), borderWidth:border?1.5:0, font:{ size:lblsize, color:lblcolor, strokeWidth:outline?2.5:0, strokeColor:lblstroke }, title:`${nodeLabel(s)} · ${commLabel(membership[i])} · ${degree[i]} partners` })));
   EDGES.update(edges.map((e,i)=>{ const intra=cIdx.get(e.a)===cIdx.get(e.b);
     return { id:i, width:edgeWidth(e.iLIS,imin,imax,emin), color:{ color:intra?commHex(cIdx.get(e.a)):'#c7ced6', highlight:'#e67e22', hover:'#e67e22', opacity:intra?0.75:0.3 }, chosen:{ edge:EDGE_CHOSEN } }; }));
@@ -721,12 +789,12 @@ function renderModules({ nodes, edges, membership, degree }){
     mods.map(m=>{
       const top=m.members[0], mem=m.members.slice(0,24).map(nodeLabel).join(', ')+(m.members.length>24?` … +${m.members.length-24}`:'');
       return `<div class="mod">
-        <div class="hd"><input type="color" value="${commHex(m.c)}" data-c="${m.c}" title="community color">${esc(commLabel(m.c))}
+        <div class="hd"><input type="color" value="${esc(commHex(m.c))}" data-c="${Number(m.c)}" title="community color">${esc(commLabel(m.c))}
           <span class="clipbtn" data-sym="${esc(top)}" title="${atlasKey(top) ? 'the hub’s predicted interaction residues on its LIVIA Atlas page (cLIP)' : 'open the hub in cLIP'}">${esc(nodeLabel(top))} → ${atlasKey(top) ? 'Atlas (cLIP)' : 'cLIP'}</span></div>
         <div class="st">${m.n} proteins · ${m.e} edges · mean iLIS ${m.mean.toFixed(3)}</div>
         <div class="mem">${esc(mem)}</div></div>`;
     }).join('');
-  $('modules').querySelectorAll('input[type=color]').forEach(inp=>inp.addEventListener('input',e=>{ COMMCOLORS[+e.target.dataset.c]=e.target.value; restyle(); }));
+  $('modules').querySelectorAll('input[type=color]').forEach(inp=>inp.addEventListener('input',e=>{ const hex = safeHex(e.target.value, ''); if (hex) { COMMCOLORS[+e.target.dataset.c]=hex; restyle(); } }));
   $('modules').querySelectorAll('.clipbtn').forEach(el=>el.addEventListener('click',()=>openInClip(el.dataset.sym)));
 }
 
@@ -748,24 +816,26 @@ function hideNodeInfo(){ $('nodeinfo').classList.add('hidden'); }
 function populateNetSearch(){
   const dl=$('net-node-list'); if(!dl||!LAST) return;
   dl.innerHTML = LAST.nodes.slice().sort((a,b)=>a.toLowerCase()<b.toLowerCase()?-1:a.toLowerCase()>b.toLowerCase()?1:0)
-    .map(n=>`<option value="${String(n).replace(/"/g,'&quot;')}"></option>`).join('');
+    .map(n=>`<option value="${esc(n)}"></option>`).join('');
   $('netsearch').classList.remove('hidden');
 }
 function netHighlightNode(id){
   if(!NODES) return;
   if(NET_HL && NET_HL!==id) restyle();          // revert the previous highlight (restyle recomputes every node from the controls)
   NET_HL=id;
-  const cur=NODES.get(id); if(!cur) return;
+  const v = vid(id);
+  const cur=NODES.get(v); if(!cur) return;
   const base=cur.size||10;
-  NODES.update({ id, borderWidth:4, color: nodeColor((cur.color&&cur.color.background)||'#2471A3', '#e67e22'), size:base*1.7, label:nodeLabel(id) });
+  NODES.update({ id:v, borderWidth:4, color: nodeColor((cur.color&&cur.color.background)||'#2471A3', '#e67e22'), size:base*1.7, label:nodeLabel(id) });
 }
 function netClearHighlight(){ if(NET_HL){ NET_HL=null; if(NODES) restyle(); } }
 function netFocusNode(id){
   netHighlightNode(id);
-  try{ NETWORK.selectNodes([id]); }catch(e){}
-  try{ const nb=NETWORK.getConnectedNodes(id);          // zoom so the node and its partners fit, whatever the network's size
-    if (nb.length) NETWORK.fit({ nodes:[id,...nb], animation:{ duration:650, easingFunction:'easeInOutQuad' } });
-    else NETWORK.focus(id,{ scale:1.5, locked:false, animation:{ duration:650, easingFunction:'easeInOutQuad' } }); }catch(e){}
+  const v = vid(id);
+  try{ NETWORK.selectNodes([v]); }catch(e){}
+  try{ const nb=NETWORK.getConnectedNodes(v);          // zoom so the node and its partners fit, whatever the network's size
+    if (nb.length) NETWORK.fit({ nodes:[v,...nb], animation:{ duration:650, easingFunction:'easeInOutQuad' } });
+    else NETWORK.focus(v,{ scale:1.5, locked:false, animation:{ duration:650, easingFunction:'easeInOutQuad' } }); }catch(e){}
   showNodeInfo(id);
 }
 function netFind(q){
@@ -779,10 +849,10 @@ function netFind(q){
           || LAST.nodes.find(n=>n.toLowerCase().includes(lc));  // substring
   if(!id){ if(inp) inp.classList.add('nf'); return; }
   if(inp) inp.classList.remove('nf');
-  if(NODES && !NODES.get(id)){                                  // hidden by the min-edges filter → reveal, then focus once relaid out
+  if(NODES && !NODES.get(vid(id))){                                  // hidden by the min-edges filter → reveal, then focus once relaid out
     $('mindeg').value=1; $('mindegv').value=1;
     if(LAYER_ROOT) layerLayout(LAYER_ROOT); else applyLayout($('layout').value);
-    setTimeout(()=>{ if(NODES && NODES.get(id)) netFocusNode(id); }, 400);
+    setTimeout(()=>{ if(NODES && NODES.get(vid(id))) netFocusNode(id); }, 400);
     return;
   }
   netFocusNode(id);
@@ -817,7 +887,8 @@ function openInClip(nodeId){
 // ---------- neighbors only: a protein, its partners and the edges among them; the rest hidden, positions kept ----------
 function egoView(root){
   if (!LAST || !NODES || !NETWORK) return;
-  const keep = new Set([root, ...NETWORK.getConnectedNodes(root)]);
+  const vRoot = vid(root);
+  const keep = new Set([vRoot, ...NETWORK.getConnectedNodes(vRoot)]);
   NODES.update(NODES.getIds().map(id=>({ id, hidden: !keep.has(id) })));
   NETWORK.fit({ nodes:[...keep], animation:{ duration:600 } });
   EGO_ROOT=root; $('ego-root').textContent=nodeLabel(root); $('egobar').classList.remove('hidden');
@@ -837,7 +908,8 @@ function layerLayout(root){
   const maxL=Math.max(...layer.values()), byLayer={};
   disp.nodes.forEach(n=>{ (byLayer[layer.get(n)]=byLayer[layer.get(n)]||[]).push(n); });
   const mode = $('layer-mode') ? $('layer-mode').value : 'concentric';
-  const key=new Map([[root,0]]), pos={ [root]:{x:0,y:0} };
+  const key=new Map([[root,0]]), pos=Object.create(null);
+  pos[root] = {x:0,y:0};
   for(let L=1;L<=maxL;L++){
     const arr=(byLayer[L]||[]).slice().sort((a,b)=>(key.get(parent.get(a))||0)-(key.get(parent.get(b))||0));   // keep children near their parent
     if (mode==='tree'){ const y=180*L, w=(arr.length-1)*84;                       // hierarchical: each layer a row going down
@@ -846,7 +918,7 @@ function layerLayout(root){
       arr.forEach((node,i)=>{ const a=(2*Math.PI*i)/arr.length - Math.PI/2; pos[node]={x:Math.round(r*Math.cos(a)),y:Math.round(r*Math.sin(a))}; key.set(node,a); }); }
   }
   const cIdx=new Map(disp.nodes.map((s,i)=>[s,disp.membership[i]])), degMap=new Map(disp.nodes.map((s,i)=>[s,disp.degree[i]]));
-  NODES.update(disp.nodes.map(n=>({ id:n, x:pos[n].x, y:pos[n].y, fixed:{x:true,y:true},
+  NODES.update(disp.nodes.map(n=>({ id:vid(n), x:pos[n].x, y:pos[n].y, fixed:{x:true,y:true},
     title:`${nodeLabel(n)} · ${commLabel(cIdx.get(n))} · ${degMap.get(n)} partners · layer ${layer.get(n)>reach?'\u221e':layer.get(n)}` })));
   setPhysics(false);
   NETWORK.fit({ animation:{ duration:600 } });
@@ -854,7 +926,7 @@ function layerLayout(root){
 }
 function resetLayout(){ if(LAST) render(getDisplay()); }   // render() restores force physics + clears the layer state
 function computeLayout(mode, disp){   // fixed positions for the overall network layouts
-  const { nodes, membership }=disp, pos={}, memb=new Map(nodes.map((n,i)=>[n,membership[i]]));
+  const { nodes, membership }=disp, pos=Object.create(null), memb=new Map(nodes.map((n,i)=>[n,membership[i]]));
   if (mode==='circle'){ const ord=nodes.slice().sort((a,b)=>memb.get(a)-memb.get(b)), R=80+nodes.length*3.5;
     ord.forEach((n,i)=>{ const a=2*Math.PI*i/ord.length; pos[n]={x:Math.round(R*Math.cos(a)),y:Math.round(R*Math.sin(a))}; }); }
   else if (mode==='grid'){ const ord=nodes.slice().sort((a,b)=>memb.get(a)-memb.get(b)), cols=Math.ceil(Math.sqrt(nodes.length)), G=68;
@@ -874,7 +946,7 @@ async function wasmLayout(nodes, edges, method, niter){
   const c = window.LiviaWasm.graphLayout(method, nodes.length, idxEdges, niter || 500, +$('seed').value || 1);
   const xs=c.map(p=>p[0]), ys=c.map(p=>p[1]);
   const minX=Math.min(...xs), minY=Math.min(...ys), span=Math.max(Math.max(...xs)-minX, Math.max(...ys)-minY)||1;
-  const S=Math.min(1500, 80+nodes.length*13)/span, pos={};
+  const S=Math.min(1500, 80+nodes.length*13)/span, pos=Object.create(null);
   nodes.forEach((s,i)=>{ pos[s]={ x:Math.round((c[i][0]-minX)*S), y:Math.round((c[i][1]-minY)*S) }; });
   return pos;
 }
@@ -887,7 +959,7 @@ async function applyLayout(mode){
   if (drawnSig(disp) !== DRAWN) render(disp, true);   // other nodes or edges shown: draw them afresh
   if (mode==='fr'||mode==='kk'||mode==='drl'){ if(_layBusy) return; _layBusy=true; setStatus('Computing '+mode.toUpperCase()+' layout…'); try{ pos=await wasmLayout(disp.nodes, disp.edges, mode, +$('layiter').value||500); }catch(e){ setStatus('Layout error: '+(e.message||e)); _layBusy=false; return; } _layBusy=false; setStatus(''); }
   else pos=computeLayout(mode, disp);
-  NODES.update(disp.nodes.map(n=>({ id:n, x:pos[n].x, y:pos[n].y, fixed:{x:true,y:true} })));
+  NODES.update(disp.nodes.map(n=>({ id:vid(n), x:pos[n].x, y:pos[n].y, fixed:{x:true,y:true} })));
   setPhysics(false); NETWORK.fit({ animation:{duration:500} });
 }
 
@@ -905,17 +977,19 @@ function buildSVG(mode){   // mode='view' = the region currently visible (respec
     const hw=(net.offsetWidth/2)/scale, hh=(net.offsetHeight/2)/scale;
     minX=c.x-hw; minY=c.y-hh; W=hw*2; H=hh*2;
   } else {                                              // full network: bounding box of all nodes
-    const ids=nodes.filter(s=>pos[s]); if(!ids.length) return ''; const xs=ids.map(s=>pos[s].x), ys=ids.map(s=>pos[s].y), pad=70;
+    const ids=nodes.filter(s=>pos[vid(s)]); if(!ids.length) return ''; const xs=ids.map(s=>pos[vid(s)].x), ys=ids.map(s=>pos[vid(s)].y), pad=70;
     minX=Math.min(...xs)-pad; minY=Math.min(...ys)-pad; W=Math.max(...xs)-minX+pad; H=Math.max(...ys)-minY+pad;
   }
+  const sBcolor = safeHex(bcolor, '#000000'), sLblColor = safeHex(lblcolor, '#000000'), sLblStroke = safeHex(lblstroke, '#ffffff');
+  const nLblSize = Number.isFinite(lblsize) ? lblsize : 12;
   let s=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="${minX.toFixed(1)} ${minY.toFixed(1)} ${W.toFixed(1)} ${H.toFixed(1)}" font-family="-apple-system,sans-serif"><rect x="${minX}" y="${minY}" width="${W}" height="${H}" fill="#ffffff"/>`;
-  for (const e of edges){ const a=pos[e.a], b=pos[e.b]; if(!a||!b) continue; const intra=cIdx.get(e.a)===cIdx.get(e.b);
-    s+=`<line x1="${a.x.toFixed(1)}" y1="${a.y.toFixed(1)}" x2="${b.x.toFixed(1)}" y2="${b.y.toFixed(1)}" stroke="${intra?commHex(cIdx.get(e.a)):'#c7ced6'}" stroke-width="${edgeWidth(e.iLIS,imin,imax,emin).toFixed(2)}" stroke-opacity="${intra?0.7:0.3}"/>`; }
-  for (const n of nodes){ const p=pos[n]; if(!p) continue; const r=nodeRadius(degMap.get(n),dmax,nsize);
-    s+=`<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${r.toFixed(1)}" fill="${fillMap.get(n)}"${border?` stroke="${bcolor}" stroke-width="1.5"`:''}/>`; }
+  for (const e of edges){ const a=pos[vid(e.a)], b=pos[vid(e.b)]; if(!a||!b) continue; const intra=cIdx.get(e.a)===cIdx.get(e.b);
+    s+=`<line x1="${a.x.toFixed(1)}" y1="${a.y.toFixed(1)}" x2="${b.x.toFixed(1)}" y2="${b.y.toFixed(1)}" stroke="${intra?esc(commHex(cIdx.get(e.a))):'#c7ced6'}" stroke-width="${edgeWidth(e.iLIS,imin,imax,emin).toFixed(2)}" stroke-opacity="${intra?0.7:0.3}"/>`; }
+  for (const n of nodes){ const p=pos[vid(n)]; if(!p) continue; const r=nodeRadius(degMap.get(n),dmax,nsize);
+    s+=`<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${r.toFixed(1)}" fill="${esc(safeHex(fillMap.get(n)))}"${border?` stroke="${esc(sBcolor)}" stroke-width="1.5"`:''}/>`; }
   const lab=labelSet(nodes, degree);
-  for (const n of nodes){ const p=pos[n]; if(!p||!lab.has(n)) continue; const r=nodeRadius(degMap.get(n),dmax,nsize);
-    s+=`<text x="${p.x.toFixed(1)}" y="${(p.y-r-3).toFixed(1)}" font-size="${lblsize}" ${outline?`stroke="${lblstroke}" stroke-width="2.8" paint-order="stroke" `:''}text-anchor="middle" fill="${lblcolor}">${esc(nodeLabel(n))}</text>`; }
+  for (const n of nodes){ const p=pos[vid(n)]; if(!p||!lab.has(n)) continue; const r=nodeRadius(degMap.get(n),dmax,nsize);
+    s+=`<text x="${p.x.toFixed(1)}" y="${(p.y-r-3).toFixed(1)}" font-size="${nLblSize}" ${outline?`stroke="${esc(sLblStroke)}" stroke-width="2.8" paint-order="stroke" `:''}text-anchor="middle" fill="${esc(sLblColor)}">${esc(nodeLabel(n))}</text>`; }
   s+='</svg>';
   return s;
 }
@@ -957,7 +1031,7 @@ function buildGraphML(){   // Cytoscape-importable GraphML: node name/community/
     +'<key id="label" for="node" attr.name="name" attr.type="string"/><key id="comm" for="node" attr.name="community" attr.type="int"/><key id="commname" for="node" attr.name="community_name" attr.type="string"/><key id="deg" for="node" attr.name="degree" attr.type="int"/><key id="x" for="node" attr.name="x" attr.type="double"/><key id="y" for="node" attr.name="y" attr.type="double"/>\n'
     +'<key id="ilis" for="edge" attr.name="iLIS" attr.type="double"/><key id="iptm" for="edge" attr.name="ipTM" attr.type="double"/><key id="intra" for="edge" attr.name="intra_community" attr.type="int"/>\n'
     +'<graph edgedefault="undirected">\n';
-  nodes.forEach((s,i)=>{ const p=pos[s]||{x:0,y:0}; g+=`<node id="n${i}"><data key="label">${xe(nodeLabel(s))}</data><data key="comm">${membership[i]}</data><data key="commname">${xe(commLabel(membership[i]))}</data><data key="deg">${degree[i]}</data><data key="x">${p.x.toFixed(1)}</data><data key="y">${p.y.toFixed(1)}</data></node>\n`; });
+  nodes.forEach((s,i)=>{ const p=pos[vid(s)]||{x:0,y:0}; g+=`<node id="n${i}"><data key="label">${xe(nodeLabel(s))}</data><data key="comm">${membership[i]}</data><data key="commname">${xe(commLabel(membership[i]))}</data><data key="deg">${degree[i]}</data><data key="x">${p.x.toFixed(1)}</data><data key="y">${p.y.toFixed(1)}</data></node>\n`; });
   edges.forEach(e=>{ const intra=cIdx.get(e.a)===cIdx.get(e.b); g+=`<edge source="${rid.get(e.a)}" target="${rid.get(e.b)}"><data key="ilis">${e.iLIS.toFixed(4)}</data><data key="iptm">${e.ipTM.toFixed(3)}</data><data key="intra">${intra?cIdx.get(e.a):-1}</data></edge>\n`; });
   return g+'</graph>\n</graphml>\n';
 }
@@ -979,8 +1053,14 @@ async function importSettings(file){
   if (s.nborder!=null) $('nborder').checked=s.nborder;
   if (s.lbloutline!=null) $('lbloutline').checked=s.lbloutline;
   if (s.intraonly!=null) $('intraonly').checked=s.intraonly;
-  if (s.commColors) COMMCOLORS={...s.commColors};
-  if (s.nodeColors) NODECOLORS={...s.nodeColors};
+  if (s.commColors && typeof s.commColors === 'object'){
+    COMMCOLORS = Object.create(null);
+    for (const [k, v] of Object.entries(s.commColors)){ if (k !== '__proto__' && k !== 'constructor' && k !== 'prototype' && /^#[0-9a-f]{6}$/i.test(String(v))) COMMCOLORS[k] = String(v).trim(); }
+  }
+  if (s.nodeColors && typeof s.nodeColors === 'object'){
+    NODECOLORS = Object.create(null);
+    for (const [k, v] of Object.entries(s.nodeColors)){ if (k !== '__proto__' && k !== 'constructor' && k !== 'prototype' && /^#[0-9a-f]{6}$/i.test(String(v))) NODECOLORS[k] = String(v).trim(); }
+  }
   SUBSET = (s.subset&&s.subset.length) ? new Set(s.subset) : null; $('subclear').classList.toggle('hidden', !SUBSET);
   USERCLUST = (s.clusters&&s.clusters.length) ? new Map(s.clusters) : null;
   $('clustmode-wrap').classList.toggle('hidden', !USERCLUST); $('clustclear').classList.toggle('hidden', !USERCLUST);
@@ -1101,11 +1181,60 @@ function applyUrlOpts(P){
   const lay = P.get('layout'); if (lay && [...$('layout').options].some(o=>o.value===lay)) $('layout').value = lay;
   if (P.has('intra')) $('intraonly').checked = /^(1|true|yes|on)?$/i.test(P.get('intra'));
 }
+// Trusted hosts for ?data= / &clusters= auto-fetch; external https: hosts require explicit click confirmation.
+const TRUSTED_DATA_HOSTS = new Set([location.hostname, 'flyark.github.io', 'www.flyrnai.org', 'flyrnai.org', 'zenodo.org', 'osf.io', 'files.osf.io', 'raw.githubusercontent.com']);
+function validateExternalUrl(raw){
+  let u;
+  try { u = new URL(raw, location.href); } catch (_e) { return null; }
+  const isLocal = (u.protocol === 'http:' && (u.hostname === location.hostname || u.hostname === 'localhost' || u.hostname === '127.0.0.1' || u.hostname === '[::1]'));
+  if (u.protocol !== 'https:' && !isLocal) return null;
+  return { url: u.href, host: u.hostname, trusted: isLocal || TRUSTED_DATA_HOSTS.has(u.hostname) };
+}
+function isTrustedPostOrigin(origin){
+  if (!origin || origin === 'null') return false;
+  if (origin === location.origin) return true;
+  try {
+    const u = new URL(origin);
+    if (u.protocol === 'https:' && (u.hostname === 'flyark.github.io' || u.hostname === 'www.flyrnai.org' || u.hostname === 'flyrnai.org')) return true;
+    if (u.protocol === 'http:' && (u.hostname === 'localhost' || u.hostname === '127.0.0.1' || u.hostname === '[::1]')) return true;
+  } catch (_e) {}
+  return false;
+}
+function promptExternalConfirm(title, detail, onConfirm){
+  let n = document.getElementById('ext-confirm');
+  if (!n){
+    n = document.createElement('div'); n.id = 'ext-confirm'; n.setAttribute('role', 'region');
+    n.style.cssText = 'max-width:1100px; margin:0.6rem auto 0.8rem; padding:0.75rem 1rem; border:1px solid #d4b97a; border-radius:8px; background:#fef9e7; color:#4a3a08; font-size:0.88rem; display:flex; align-items:center; gap:0.8rem; flex-wrap:wrap;';
+    const main = document.querySelector('[role="main"]'); main ? main.prepend(n) : document.body.prepend(n);
+  }
+  n.innerHTML = '';
+  const msg = document.createElement('span');
+  msg.style.flex = '1';
+  msg.textContent = title + ' ' + detail;
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.textContent = 'Load external data';
+  btn.style.cssText = 'background:#2471A3; color:#fff; border:0; border-radius:6px; padding:6px 12px; font-weight:600; cursor:pointer;';
+  btn.onclick = () => { n.remove(); onConfirm(); };
+  const cancel = document.createElement('button');
+  cancel.type = 'button';
+  cancel.textContent = 'Cancel';
+  cancel.style.cssText = 'background:#fff; color:#555; border:1px solid #ccc; border-radius:6px; padding:6px 10px; cursor:pointer;';
+  cancel.onclick = () => { n.remove(); setStatus('External load cancelled.'); };
+  n.append(msg, btn, cancel);
+}
+
 async function urlClusters(P){   // &clusters=<URL>: communities from a node,cluster CSV (Leiden and its Python download skipped)
   const u = P.get('clusters'); if (!u) return;
-  try { const r = await fetch(u); if (!r.ok) throw new Error('HTTP ' + r.status); USERCLUST = parseClusterMap(await r.text()); }
-  catch(e){ USERCLUST = null; setStatus('Could not load the cluster map: ' + (e.message || e)); }
-  const on = !!(USERCLUST && USERCLUST.size); $('clustmode-wrap').classList.toggle('hidden', !on); $('clustclear').classList.toggle('hidden', !on); if (on) $('clustmode').value = 'user';
+  const v = validateExternalUrl(u);
+  if (!v){ setStatus('Blocked invalid cluster map URL (only https: URLs are allowed).'); return; }
+  const doFetch = async () => {
+    try { const r = await fetch(v.url); if (!r.ok) throw new Error('HTTP ' + r.status); USERCLUST = parseClusterMap(await r.text()); }
+    catch(e){ USERCLUST = null; setStatus('Could not load the cluster map: ' + (e.message || e)); }
+    const on = !!(USERCLUST && USERCLUST.size); $('clustmode-wrap').classList.toggle('hidden', !on); $('clustclear').classList.toggle('hidden', !on); if (on) $('clustmode').value = 'user';
+  };
+  if (v.trusted) await doFetch();
+  else promptExternalConfirm('External cluster map requested from ' + v.host + ':', v.url, async () => { await doFetch(); if (RAWPAIRS.size){ await build(); await afterBuild(P); } });
 }
 async function afterBuild(P){   // &layout and &focus act on the built network, once the force layout has settled
   if (!LAST || !NETWORK) return;
@@ -1133,17 +1262,23 @@ function applyNetOpts(ilis, species){
 (async function dataParam(){
   const params = new URLSearchParams(location.search);
   const url = params.get('data'); if (!url) return;
-  try {
-    setStatus('loading data…');
-    const resp = await fetch(url); if (!resp.ok) throw new Error('HTTP ' + resp.status);
-    const blob = await resp.blob();
-    RAWPAIRS.clear(); ATLAS_SRC = null; FILES_RAW.length=0; FASTA_RAW=''; FILECOUNT=0; META=null; META_COL=null;
-    applyNetOpts(params.get('ilis'), params.get('species'));
-    await routeFiles([new File([blob], (url.split('/').pop() || 'data.zip'), { type: blob.type })]);
-    applyNetOpts(params.get('ilis'), params.get('species'));   // routeFiles may reset the species hint
-    applyUrlOpts(params); await urlClusters(params);
-    if (RAWPAIRS.size){ await build(); await afterBuild(params); } else setStatus('no interactions found in the data');
-  } catch(e){ setStatus('Could not load data: ' + (e.message || e)); console.warn('dataParam', e); }
+  const v = validateExternalUrl(url);
+  if (!v){ setStatus('Blocked invalid ?data= URL (only https: URLs are allowed).'); return; }
+  const loadUrl = async () => {
+    try {
+      setStatus('loading data…');
+      const resp = await fetch(v.url); if (!resp.ok) throw new Error('HTTP ' + resp.status);
+      const blob = await resp.blob();
+      RAWPAIRS.clear(); ATLAS_SRC = null; FILES_RAW.length=0; FASTA_RAW=''; FILECOUNT=0; META=null; META_COL=null; LAST=null;
+      applyNetOpts(params.get('ilis'), params.get('species'));
+      await routeFiles([new File([blob], (v.url.split('/').pop() || 'data.zip'), { type: blob.type })]);
+      applyNetOpts(params.get('ilis'), params.get('species'));   // routeFiles may reset the species hint
+      applyUrlOpts(params); await urlClusters(params);
+      if (RAWPAIRS.size){ await build(); await afterBuild(params); } else setStatus('no interactions found in the data');
+    } catch(e){ setStatus('Could not load data: ' + (e.message || e)); console.warn('dataParam', e); }
+  };
+  if (v.trusted) await loadUrl();
+  else promptExternalConfirm('External dataset link from ' + v.host + ':', v.url, loadUrl);
 })();
 
 // ── Pushed data via postMessage: network.html?post=1 — an opener (e.g. an offline network index served
@@ -1154,7 +1289,7 @@ function applyNetOpts(ilis, species){
 // reset + routeFiles + build() as loadExample.
 (function(){
   if (!new URLSearchParams(location.search).has('post')) return;
-  const ready = (src) => { try { src && src.postMessage({ source: 'livia', type: 'livia-ready' }, '*'); } catch (e) {} };
+  const ready = (src, origin) => { try { const tgt = (origin && origin !== 'null') ? origin : '*'; src && src.postMessage({ source: 'livia', type: 'livia-ready' }, tgt); } catch (e) {} };
   // Data another page sent are marked as such: a page opened by a third party cannot pass for the user's own files.
   const showOrigin = (ev) => {
     let from = ev.origin || 'another page'; try { if (ev.source && ev.source.location) from = ev.source.location.href.split('#')[0]; } catch (e) {}   // the page itself when same-origin
@@ -1176,13 +1311,7 @@ function applyNetOpts(ilis, species){
       + (err ? 'border:1px solid #e3b4ad; background:#fbefed; color:#8a2c1f;' : 'border:1px solid #c9dbe9; background:#eef5fb; color:#1f4e79;');
     n.textContent = text;
   };
-  if (window.opener) banner('Waiting for the data from the page that opened this tab…');   // opened by hand (no opener): nothing is coming, so no waiting line
-  window.addEventListener('message', async (ev) => {
-    const m = ev.data;
-    if (!m || typeof m !== 'object') return;
-    if (m.type === 'livia-ping') { ready(ev.source); return; }
-    if (m.type === 'livia-status') { if (ev.source && ev.source === window.opener && m.text) banner(String(m.text).slice(0, 400), m.error ? 'error' : ''); return; }
-    if (m.type !== 'livia-load' || m.data == null) return;
+  const acceptLoad = async (ev, m) => {
     banner('');
     showOrigin(ev);
     try {
@@ -1190,12 +1319,23 @@ function applyNetOpts(ilis, species){
       const nm = (m.name ? String(m.name) : 'network').replace(/[^\w.\-]+/g, '_');
       const fname = /\.(zip|gz|csv)$/i.test(nm) ? nm : nm + '.zip';
       setStatus('Loading ' + (m.name || 'network') + '…');
-      RAWPAIRS.clear(); FILES_RAW.length=0; FASTA_RAW=''; FILECOUNT=0; META=null; META_COL=null;
+      RAWPAIRS.clear(); FILES_RAW.length=0; FASTA_RAW=''; FILECOUNT=0; META=null; META_COL=null; LAST=null;
       const a = m.atlas; ATLAS_SRC = a && typeof a.url === 'string' && ATLAS_OK.test(a.url) && /^[a-z]+$/.test(String(a.sp || '')) && a.keys && typeof a.keys === 'object' ? { url: a.url, sp: a.sp, keys: a.keys } : null;
       await routeFiles([new File([blob], fname, { type: 'application/zip' })]);
       applyNetOpts(m.ilis, m.species);
       if (RAWPAIRS.size){ await build(); await afterBuild(URLP); }
     } catch (e) { setStatus('Could not load pushed data: ' + (e.message || e)); }
+  };
+  if (window.opener) banner('Waiting for the data from the page that opened this tab…');   // opened by hand (no opener): nothing is coming, so no waiting line
+  window.addEventListener('message', async (ev) => {
+    if (!window.opener || ev.source !== window.opener) return;
+    const m = ev.data;
+    if (!m || typeof m !== 'object') return;
+    if (m.type === 'livia-ping') { if (isTrustedPostOrigin(ev.origin)) ready(ev.source, ev.origin); return; }
+    if (m.type === 'livia-status') { if (isTrustedPostOrigin(ev.origin) && m.text) banner(String(m.text).slice(0, 400), m.error ? 'error' : ''); return; }
+    if (m.type !== 'livia-load' || m.data == null) return;
+    if (isTrustedPostOrigin(ev.origin)) await acceptLoad(ev, m);
+    else { banner(''); promptExternalConfirm('Untrusted page (' + (ev.origin || 'unknown origin') + ') sent network data:', String(m.name || 'network'), () => acceptLoad(ev, m)); }
   });
   if (window.opener) ready(window.opener);   // announce readiness in case the opener is already waiting
 })();
@@ -1203,7 +1343,7 @@ function applyNetOpts(ilis, species){
 <script>window.goatcounter = { path: function () { return location.pathname.replace(/index\.html$/, ''); }, title: 'LIVIA ' + (location.pathname.split('/').pop() || 'index.html') };   /* the page only: never the file, pair or query */</script>
 <script data-goatcounter="https://livia.goatcounter.com/count"
         async src="https://gc.zgo.at/count.js"></script>
-<script src="js/livia-count.js?v=20261105a"></script>
-<script src="js/livia-version.js?v=20261117b"></script>
+<script src="js/livia-count.js?v=20261203"></script>
+<script src="js/livia-version.js?v=20261203"></script>
 </body>
 </html>

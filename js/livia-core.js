@@ -27,8 +27,12 @@
 // window.LIVIA_CONFIG = { proxy: '...' } before this script loads.
 const LIVIA_PROXY = (window.LIVIA_CONFIG && window.LIVIA_CONFIG.proxy) || 'https://livia-proxy.flyark.workers.dev';
 
-// ── HTML escaping ──
-function esc(s) { return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+// ── HTML escaping (full 5-char: safe for both text nodes and single/double-quoted attributes) ──
+function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, c => (
+        { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]
+    ));
+}
 
 // ── iLIS FPR coloring (purple/green/amber/gray thresholds) ──
 function ilisColor(val, isAvg) {
@@ -39,22 +43,28 @@ function ilisColor(val, isAvg) {
     return '<span style="color:' + color + '; font-weight:700;">' + val.toFixed(3) + '</span>';
 }
 
-// ── Parse residue ranges: '["107-114","117","120-121"]' → Set of ints ──
+// ── Parse residue ranges: '["107-114","117","120-121"]' → Set of ints (bounded against DoS) ──
 function parseResidueRanges(raw) {
     if (!raw || raw === '[]') return new Set();
     let items;
     try { items = JSON.parse(raw); } catch {
-        items = raw.match(/[\d]+-[\d]+|\d+/g) || [];
+        items = String(raw).match(/[\d]+-[\d]+|\d+/g) || [];
     }
+    if (!Array.isArray(items)) return new Set();
+    const MAX_SPAN = 50000;
+    const MAX_TOTAL = 100000;
+    const MAX_POS = 200000;
     const positions = new Set();
     for (const item of items) {
+        if (positions.size >= MAX_TOTAL) break;
         const s = String(item).trim();
         if (s.includes('-')) {
             const [a, b] = s.split('-').map(Number);
-            for (let i = a; i <= b; i++) positions.add(i);
+            if (!Number.isFinite(a) || !Number.isFinite(b) || a < 1 || b < a || b > MAX_POS || (b - a) > MAX_SPAN) continue;
+            for (let i = a; i <= b && positions.size < MAX_TOTAL; i++) positions.add(i);
         } else {
-            const n = parseInt(s);
-            if (!isNaN(n)) positions.add(n);
+            const n = parseInt(s, 10);
+            if (Number.isFinite(n) && n >= 1 && n <= MAX_POS) positions.add(n);
         }
     }
     return positions;
@@ -198,16 +208,42 @@ async function fetchTextViaProxy(url) {
     return null;
 }
 
+// ── Bounded ReadableStream reader (protects against gzip/deflate decompression bombs) ──
+async function readBoundedStream(stream, maxBytes) {
+    const cap = maxBytes || (128 * 1024 * 1024);
+    const reader = stream.getReader();
+    const chunks = [];
+    let total = 0;
+    try {
+        while (true) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            if (!value) continue;
+            total += value.byteLength;
+            if (total > cap) {
+                try { await reader.cancel(); } catch {}
+                throw new Error(`Decompressed stream exceeded limit (${Math.round(cap / (1024 * 1024))} MB)`);
+            }
+            chunks.push(value);
+        }
+    } finally {
+        try { reader.releaseLock(); } catch {}
+    }
+    const out = new Uint8Array(total);
+    let off = 0;
+    for (const c of chunks) { out.set(c, off); off += c.byteLength; }
+    return out.buffer;
+}
+
 // ── Fetch + gunzip a resource through the same proxy chain as fetchTextViaProxy ──
 // For sources that serve gzip-compressed bytes at a URL, decoded with the browser's built-in
-// DecompressionStream — no external library needed (same technique universal.html uses for
-// dropped .gz files).
-async function fetchGzipTextViaProxy(url) {
+// DecompressionStream — bounded to prevent decompression-bomb OOM.
+async function fetchGzipTextViaProxy(url, maxBytes) {
     async function tryDecode(resp) {
         if (!resp || !resp.ok || !resp.body) return null;
         try {
             const ds = new DecompressionStream('gzip');
-            const buf = await new Response(resp.body.pipeThrough(ds)).arrayBuffer();
+            const buf = await readBoundedStream(resp.body.pipeThrough(ds), maxBytes || (128 * 1024 * 1024));
             const text = new TextDecoder().decode(buf);
             return text.length > 100 ? text : null;
         } catch { return null; }
@@ -227,12 +263,17 @@ async function fetchGzipTextViaProxy(url) {
     return null;
 }
 
-// ── Fetch a structure file (PDB/CIF) that may live at <url> or, if the plain path fails, at
-// <url>.gz (gzip-compressed, same content) — tries plain first, falls back to the gz sibling and
-// gunzips client-side. FlyPredictome moved colabfold-output storage to gzip-on-disk in 2026-09
-// without updating the URLs it advertises in its own HTML, so the plain filename now 500s while
-// the .gz sibling still serves the real file — this is the recovery path for that.
+// ── Fetch a structure file (PDB/CIF) that may live at <url> or <url>.gz ──
+// FlyPredictome (flyrnai.org) moved colabfold-output storage to gzip-on-disk in 2026-09, so for
+// flyrnai.org try the .gz sibling FIRST to avoid wasting a guaranteed 500 round-trip on the plain path.
 async function fetchStructureTextViaProxy(url) {
+    if (skipDirectFetch(url) && !/\.gz$/i.test(url)) {
+        const gz = await fetchGzipTextViaProxy(url + '.gz');
+        if (gz && gz.includes('ATOM')) return gz;
+        const direct = await fetchTextViaProxy(url);
+        if (direct && direct.includes('ATOM')) return direct;
+        return null;
+    }
     const direct = await fetchTextViaProxy(url);
     if (direct && direct.includes('ATOM')) return direct;
     const gz = await fetchGzipTextViaProxy(url + '.gz');

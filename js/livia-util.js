@@ -92,39 +92,44 @@ function contrastText(hex) { return LiviaMaps.chipFill(hex).ink; }
 // ============================================================================
 // TED DOMAIN ANNOTATIONS (from AlphaFold DB)
 // ============================================================================
-// The page keeps the results in its own tedCache.
-async function fetchTedDomains(uniprotId) {
-    if (!uniprotId) return [];
-    if (tedCache.has(uniprotId)) return tedCache.get(uniprotId);
-    let domains = [];
-    try {
-        const resp = await fetch(`https://alphafold.ebi.ac.uk/api/domains/${uniprotId}`);
-        if (resp.ok) {
-            const data = await resp.json();
-            for (const ann of (data.annotations || [])) {
-                const segments = (ann.segments || []).map(s => ({ start: s.af_start, end: s.af_end }));
-                if (segments.length === 0) continue;
-                const start = Math.min(...segments.map(s => s.start));
-                const end = Math.max(...segments.map(s => s.end));
-                const cath = ann.cath_label || '';
-                const cathLevel = ann.cath_assignment_level || '';
-                const name = cath ? `TED ${ann.ted_domain_no} (${cath})` : `TED ${ann.ted_domain_no}`;
-                domains.push({
-                    name, start, end, segments,
-                    cath, cathLevel,
-                    plddt: ann.plddt || 0,
-                    qscore: ann.qscore || 0,
-                    nres: ann.nres_domain || 0,
-                    tedNo: ann.ted_domain_no
-                });
+// The page keeps the results in its own tedCache (stores in-flight Promises so concurrent
+// homodimer / multi-chain callers share a single network request).
+function fetchTedDomains(uniprotId) {
+    if (!uniprotId) return Promise.resolve([]);
+    if (tedCache.has(uniprotId)) return Promise.resolve(tedCache.get(uniprotId));
+    const p = (async () => {
+        const domains = [];
+        try {
+            const resp = await fetch(`https://alphafold.ebi.ac.uk/api/domains/${encodeURIComponent(uniprotId)}`);
+            if (resp.ok) {
+                const data = await resp.json();
+                for (const ann of (data.annotations || [])) {
+                    const segments = (ann.segments || []).map(s => ({ start: s.af_start, end: s.af_end }));
+                    if (segments.length === 0) continue;
+                    const start = Math.min(...segments.map(s => s.start));
+                    const end = Math.max(...segments.map(s => s.end));
+                    const cath = ann.cath_label || '';
+                    const cathLevel = ann.cath_assignment_level || '';
+                    const name = cath ? `TED ${ann.ted_domain_no} (${cath})` : `TED ${ann.ted_domain_no}`;
+                    domains.push({
+                        name, start, end, segments,
+                        cath, cathLevel,
+                        plddt: ann.plddt || 0,
+                        qscore: ann.qscore || 0,
+                        nres: ann.nres_domain || 0,
+                        tedNo: ann.ted_domain_no
+                    });
+                }
+                domains.sort((a, b) => a.start - b.start);
             }
-            domains.sort((a, b) => a.start - b.start);
+        } catch (e) {
+            console.warn(`Failed to fetch TED domains for ${uniprotId}:`, e);
         }
-    } catch (e) {
-        console.warn(`Failed to fetch TED domains for ${uniprotId}:`, e);
-    }
-    tedCache.set(uniprotId, domains);
-    return domains;
+        tedCache.set(uniprotId, domains);
+        return domains;
+    })();
+    tedCache.set(uniprotId, p);
+    return p;
 }
 
 // ── Confident-region structure trimming (PDB) for ChimeraX / PyMOL post-processing ──
@@ -149,9 +154,11 @@ function makeSortable(table) {
     };
     headers.forEach((th, colIdx) => {
         th.classList.add('sortable');
+        if (!th.hasAttribute('tabindex')) th.setAttribute('tabindex', '0');
+        if (!th.hasAttribute('aria-sort')) th.setAttribute('aria-sort', 'none');
         if (th.dataset.sortBound) return;
         th.dataset.sortBound = '1';
-        th.addEventListener('click', () => {
+        const doSort = () => {
             const tbody = table.querySelector('tbody');
             if (!tbody) return;
             const rows = Array.from(tbody.querySelectorAll('tr'));
@@ -159,8 +166,12 @@ function makeSortable(table) {
             const pinnedRows = rows.filter(r => r.dataset.pinned);
 
             const isAsc = th.classList.contains('sort-asc');
-            headers.forEach(h => { h.classList.remove('sort-asc', 'sort-desc'); });
+            headers.forEach(h => {
+                h.classList.remove('sort-asc', 'sort-desc');
+                h.setAttribute('aria-sort', 'none');
+            });
             th.classList.add(isAsc ? 'sort-desc' : 'sort-asc');
+            th.setAttribute('aria-sort', isAsc ? 'descending' : 'ascending');
 
             const cmp = (a, b) => {
                 const aVal = a.cells[colIdx]?.textContent.trim() || '';
@@ -179,6 +190,13 @@ function makeSortable(table) {
 
             sortableRows.forEach(r => { r.style.borderTop = ''; tbody.appendChild(r); });
             pinnedRows.forEach(r => { r.style.borderTop = ''; tbody.appendChild(r); });
+        };
+        th.addEventListener('click', doSort);
+        th.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                doSort();
+            }
         });
     });
 }

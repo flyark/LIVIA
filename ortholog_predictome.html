@@ -3,11 +3,16 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' blob: https://cdn.jsdelivr.net https://unpkg.com https://gc.zgo.at; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://unpkg.com; img-src 'self' data: blob: https:; font-src 'self' data: https:; connect-src 'self' blob: data: https:; frame-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
     <link rel="icon" type="image/svg+xml" href="favicon.svg">
     <title>LIVIA — Ortholog Interactome</title>
-    <link rel="stylesheet" href="css/livia.css?v=20261123a">
+    <link rel="stylesheet" href="css/livia.css?v=20261203">
     <style>
         /* ── Page-specific styles for Ortholog Predictome ── */
+        .skip-link { position: absolute; left: -9999px; top: 0; z-index: 9999; background: #1a5276; color: #fff; padding: 0.5rem 0.9rem; border-radius: 0 0 8px 0; font-size: 0.85rem; font-weight: 600; text-decoration: none; }
+        .skip-link:focus { left: 0; }
+        .data-table th.num, .data-table td.num { text-align: right !important; font-variant-numeric: tabular-nums; }
+        .data-table th.ctr, .data-table td.ctr { text-align: center !important; font-variant-numeric: tabular-nums; }
         .step-link { color: #2471A3; text-decoration: none; }
         .step-link:hover { text-decoration: underline; }
         textarea {
@@ -78,14 +83,15 @@
     </style>
 </head>
 <body>
+<a class="skip-link" href="#main-content">Skip to main content</a>
 
 <div class="header">
-    <div class="container" role="main">
+    <div class="container">
         <div class="header-brand">
             <a class="brand-home" href="index.html" aria-label="LIVIA Home"><svg class="brand-mark" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="12" fill="#1A5276"/><path d="M20 14V47H47" stroke="#fff" stroke-width="9" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg></a>
             <div>
                 <h1><span style="color:#2471A3;">LIVIA</span> &mdash; Ortholog Interactome</h1>
-            <p>Analyze protein interactions in other species from <a href="https://www.flyrnai.org/tools/fly_predictome" target="_blank" style="color:#2471A3;">FlyPredictome</a>'s ortholog predictions (human, mouse, zebrafish, worm and yeast screens, including the human kinase&ndash;TF screen of <a href="https://www.biorxiv.org/content/10.1101/2025.10.10.681672" target="_blank" style="color:#2471A3;">Kim et al., 2025</a>)</p>
+            <p>Analyze protein interactions in other species from <a href="https://www.flyrnai.org/tools/fly_predictome" target="_blank" rel="noopener" style="color:#2471A3;">FlyPredictome</a>'s ortholog predictions (human, mouse, zebrafish, worm and yeast screens, including the human kinase&ndash;TF screen of <a href="https://www.biorxiv.org/content/10.1101/2025.10.10.681672" target="_blank" rel="noopener" style="color:#2471A3;">Kim et al., 2025</a>)</p>
             </div>
         </div>
         <div class="header-links">
@@ -100,12 +106,12 @@
             <a href="https://flyark.github.io/livia-atlas/" target="_blank" rel="noopener">LIVIA Atlas<span class="new-tag">new</span></a>
             <a href="tutorials.html">Tutorials</a>
             <a href="about.html">About</a>
-            <a href="https://github.com/flyark/LIVIA" target="_blank">GitHub</a>
+            <a href="https://github.com/flyark/LIVIA" target="_blank" rel="noopener">GitHub</a>
         </div>
     </div>
 </div>
 
-<div class="container">
+<div class="container" id="main-content" role="main">
 
     <!-- Bookmarklet tip -->
     <a href="tutorials.html#bm-install" style="display:flex; align-items:center; gap:0.6rem; background:#eaf2f8; border:1px solid #d4e3f0; border-radius:8px; padding:0.5rem 0.9rem; margin-bottom:1rem; text-decoration:none; color:#1a5276; font-size:0.85rem;">
@@ -137,6 +143,7 @@
                 </select>
                 <div style="position:relative; flex:1;">
                     <input type="text" id="gene-search-input"
+                           aria-label="Search ortholog gene symbol"
                            placeholder="e.g., TP53, CDK2, AKT1, BRAF..."
                            autocomplete="off"
                            oninput="geneAcIdx=-1;searchUniprotAc(this.value)"
@@ -154,7 +161,7 @@
                 <button class="example-btn" onclick="document.getElementById('gene-search-input').value='DYRK1A';searchGene()">DYRK1A</button>
                 <button class="example-btn" onclick="document.getElementById('gene-search-input').value='CDK7';searchGene()">CDK7</button>
             </div>
-            <div id="search-status" style="font-size:0.85rem; color:#666; min-height:1.2rem; margin-top:0.5rem; margin-bottom:0.5rem;"></div>
+            <div id="search-status" role="status" aria-live="polite" style="font-size:0.85rem; color:#666; min-height:1.2rem; margin-top:0.5rem; margin-bottom:0.5rem;"></div>
         </div>
 
         <!-- Gene Pair panel -->
@@ -169,6 +176,7 @@
                 </select>
                 <div style="position:relative; flex:1;">
                     <input type="text" id="pair-gene-a"
+                           aria-label="Gene A symbol"
                            placeholder="Gene A (e.g., TP53)"
                            autocomplete="off"
                            oninput="pairAcIdx=-1;searchPairAc(this,'pair-ac-a')"
@@ -177,6 +185,7 @@
                 </div>
                 <div style="position:relative; flex:1;">
                     <input type="text" id="pair-gene-b"
+                           aria-label="Gene B symbol"
                            placeholder="Gene B (e.g., MDM2)"
                            autocomplete="off"
                            oninput="pairAcIdx=-1;searchPairAc(this,'pair-ac-b')"
@@ -192,13 +201,14 @@
                 <button class="example-btn" onclick="setPairAndSearch('MAPK14','MKNK1')">MAPK14 &amp; MKNK1</button>
                 <button class="example-btn" onclick="setPairAndSearch('ABL1','CRK')">ABL1 &amp; CRK</button>
             </div>
-            <div id="pair-status" style="font-size:0.85rem; color:#666; min-height:1.2rem; margin-top:0.5rem; margin-bottom:0.5rem;"></div>
+            <div id="pair-status" role="status" aria-live="polite" style="font-size:0.85rem; color:#666; min-height:1.2rem; margin-top:0.5rem; margin-bottom:0.5rem;"></div>
         </div>
 
         <!-- Paste URL panel -->
         <div id="url-panel">
             <div class="url-row">
                 <input type="text" id="url-input"
+                       aria-label="FlyPredictome ortholog prediction page URL"
                        placeholder="https://www.flyrnai.org/tools/fly_predictome/web/famdb_details_all/.../9606/9606/"
                        value="">
                 <button class="btn btn-primary" id="btn-generate" onclick="generate()">Generate</button>
@@ -212,7 +222,7 @@
                 <button class="example-btn" onclick="document.getElementById('url-input').value='https://www.flyrnai.org/tools/fly_predictome/web/famdb_details_all/P01106_HUMAN/DYR1A_HUMAN/SET_213/9606/9606/';generate()">DYRK1A&ndash;MYC</button>
                 <button class="example-btn" onclick="document.getElementById('url-input').value='https://www.flyrnai.org/tools/fly_predictome/web/famdb_details_all/AURKA_HUMAN/ATF5_HUMAN/SET_3011/9606/9606/';generate()">AURKA&ndash;ATF5</button>
             </div>
-            <div id="fetch-status" class="fetch-status"></div>
+            <div id="fetch-status" class="fetch-status" role="status" aria-live="polite"></div>
             <textarea id="html-input" style="display:none"></textarea>
         </div>
     </div>
@@ -227,35 +237,35 @@
         <div class="card result-card">
             <div style="display:flex; align-items:center; gap:1rem; flex-wrap:wrap;">
                 <h2 data-nav="Summary" id="result-title" style="margin-bottom:0;">Interaction Analysis Summary</h2>
-                <a style="font-size:0.8rem; color:#2471A3; cursor:pointer; text-decoration:none; border-bottom:1px dashed #2471A3;" onclick="downloadCSV()">&#8595; Download CSV</a>
+                <button type="button" style="background:none; border:0; border-bottom:1px dashed #2471A3; padding:0; font-family:inherit; font-size:0.8rem; color:#2471A3; cursor:pointer;" onclick="downloadCSV()">&#8595; Download CSV</button>
             </div>
             <div class="info-box">Ranks are FlyPredictome's own order of the five models, which is ipTM-based, not iLIS-based. Click a row to switch ranks; this updates all visualizations and the script below.</div>
             <div id="ranks-hint" hidden style="font-size:0.75rem; color:#707070; margin:0.3rem 0 0.15rem;">scroll sideways for more columns &rarr;</div>
             <div id="ranks-wrap" style="overflow-x:auto;">
                 <table class="data-table" id="ranks-table">
                     <thead>
-                        <tr id="ranks-head"><th>Rank</th><th>Symbol 1</th><th>Symbol 2</th><th>iLIS</th><th>iLIA</th><th>iLISA</th><th>ipTM</th><th title="Bryant et al. 2022, pure geometric interface, no PAE; computed from the fetched structure">pDockQ</th><th title="pDockQ formula on this file's own cLIR interface (approx.: contacts among cLIR residues, not only confident contacting pairs as in lis.py)">LIpDockQ</th><th>LIR (A/B)</th><th>cLIR (A/B)</th><th>Len (A/B)</th></tr>
+                        <tr id="ranks-head"><th class="ctr">Rank</th><th>Symbol 1</th><th>Symbol 2</th><th class="num">iLIS</th><th class="num">iLIA</th><th class="num">iLISA</th><th class="num">ipTM</th><th class="num" title="Bryant et al. 2022, pure geometric interface, no PAE; computed from the fetched structure">pDockQ</th><th class="num" title="pDockQ formula on LIVIA's PAE- and contact-gated cLIR interface (approx.: contacts among cLIR residues, not only confident contacting pairs as in lis.py)">LIpDockQ</th><th class="ctr">LIR (A/B)</th><th class="ctr">cLIR (A/B)</th><th class="ctr">Len (A/B)</th></tr>
                     </thead>
                     <tbody id="ranks-tbody"></tbody>
                 </table>
-                <p id="atlas-scores-note" hidden style="font-size:0.78rem; color:#6B6B6B; margin:0.4rem 0 0; line-height:1.45;">Scores from the <a href="https://flyark.github.io/livia-atlas/" target="_blank" style="color:#2471A3;">LIVIA Atlas</a>: lis.py on the original prediction files, numeric PAE included, so pDockQ2 and LIpDockQ2 are shown and nothing is recomputed here. actifpTM* is approximate (<a href="about.html" target="_blank" style="color:#2471A3;">About</a>).</p>
             </div>
+            <p id="atlas-scores-note" hidden style="font-size:0.78rem; color:#6B6B6B; margin:0.4rem 0 0; line-height:1.45;">Scores from the <a href="https://flyark.github.io/livia-atlas/" target="_blank" rel="noopener" style="color:#2471A3;">LIVIA Atlas</a>: lis.py on the original prediction files, numeric PAE included, so pDockQ2 and LIpDockQ2 are shown and nothing is recomputed here. actifpTM* is approximate (<a href="about.html" target="_blank" rel="noopener" style="color:#2471A3;">About</a>).</p>
             <div style="margin-top:0.6rem; font-size:0.75rem; color:#707070; line-height:1.8;">
                 <div style="display:flex; gap:0.8rem; flex-wrap:wrap; align-items:center;">
                     <strong style="min-width:110px;">iLIS (confidence):</strong>
-                    <span><span style="color:#6B21A8; font-weight:700;">&ge;0.551</span> (Very high)</span>
-                    <span><span style="color:#0B7A61; font-weight:700;">&ge;0.339</span> (High)</span>
-                    <span><span style="color:#8F6400; font-weight:700;">&ge;0.223</span> (Moderate)</span>
-                    <span><span style="color:#667080; font-weight:700;">&lt;0.223</span> (Below cutoff)</span>
+                    <span><span style="color:#7B2D8E; font-weight:700;">&ge;0.551</span> (Very high)</span>
+                    <span><span style="color:#00897B; font-weight:700;">&ge;0.339</span> (High)</span>
+                    <span><span style="color:#E6A817; font-weight:700;">&ge;0.223</span> (Moderate)</span>
+                    <span><span style="color:#888; font-weight:700;">&lt;0.223</span> (Below cutoff)</span>
                 </div>
                 <div style="display:flex; gap:0.8rem; flex-wrap:wrap; align-items:center;">
                     <strong style="min-width:110px;">iLIS (5-model avg.):</strong>
-                    <span><span style="color:#6B21A8; font-weight:700;">&ge;0.268</span> (Very high)</span>
-                    <span><span style="color:#0B7A61; font-weight:700;">&ge;0.120</span> (High)</span>
-                    <span><span style="color:#8F6400; font-weight:700;">&ge;0.072</span> (Moderate)</span>
-                    <span><span style="color:#667080; font-weight:700;">&lt;0.072</span> (Below cutoff)</span>
+                    <span><span style="color:#7B2D8E; font-weight:700;">&ge;0.268</span> (Very high)</span>
+                    <span><span style="color:#00897B; font-weight:700;">&ge;0.120</span> (High)</span>
+                    <span><span style="color:#E6A817; font-weight:700;">&ge;0.072</span> (Moderate)</span>
+                    <span><span style="color:#888; font-weight:700;">&lt;0.072</span> (Below cutoff)</span>
                 </div>
-                <div>Thresholds based on large-scale Y2H reference sets in yeast, fly, and human predicted using ColabFold. See <a href="https://doi.org/10.64898/2026.04.14.718529" target="_blank" style="color:#2471A3;">Kim et al., 2026</a>, for iLIS benchmark details. Rank 1 (determined by ipTM) may not have the highest iLIS.</div>
+                <div>Thresholds benchmarked on AFM-v2.3 (single-model and 5-model avg.); see <a href="https://doi.org/10.64898/2026.04.14.718529" target="_blank" rel="noopener" style="color:#2471A3;">Kim et al., 2026</a>, for iLIS benchmark details. Rank 1 (determined by ipTM) may not have the highest iLIS.</div>
             </div>
         </div>
 
@@ -355,7 +365,7 @@
                 <div id="chain-toggle-buttons" style="display:flex; gap:0.25rem; flex-wrap:wrap;"></div>
                 <button id="chain-toggle-reset" onclick="resetChainVisibility()" style="padding:0.2rem 0.55rem; border:1px solid #ddd; border-radius:4px; background:#f8f9fa; cursor:pointer; font-size:0.75rem; color:#555;">Reset</button>
             </div>
-            <iframe id="viewer3d-frame" style="width:100%; height:660px; border:1px solid #e0e0e0; border-radius:8px; background:#fff;" sandbox="allow-scripts allow-same-origin allow-downloads" allowfullscreen></iframe>
+            <iframe id="viewer3d-frame" title="3D structure viewer" style="width:100%; height:660px; border:1px solid #e0e0e0; border-radius:8px; background:#fff;" sandbox="allow-scripts allow-downloads" allowfullscreen></iframe>
             <div style="text-align:right; margin-top:0.3rem;">
                 <button onclick="document.getElementById('viewer3d-frame').requestFullscreen()" style="padding:0.25rem 0.6rem; border:1px solid #ddd; border-radius:4px; background:#f8f9fa; cursor:pointer; font-size:0.78rem; color:#555;">Fullscreen</button>
             </div>
@@ -530,6 +540,8 @@
                 <h4 style="margin-top:0.8rem;">Confidence Metric (from ColabFold)</h4>
                 <table class="help-table">
                     <tr><td><strong>ipTM</strong></td><td>interface predicted TM-score &mdash; global interface confidence from the prediction model</td></tr>
+                    <tr class="pdq2-row" hidden><td><strong>ipSAE</strong></td><td>interface predicted Substructure Aligned Error &mdash; PAE-based interface score over residue pairs with PAE &le; 10&nbsp;&Aring; (<a href="https://doi.org/10.1016/j.jmb.2025.169135" target="_blank" rel="noopener" style="color:#2471A3;">Dunbrack, 2025</a>; from LIVIA Atlas)</td></tr>
+                    <tr class="pdq2-row" hidden><td><strong>actifpTM*</strong></td><td>approximate active-interface pTM estimated by lis.py from the PAE over contacting residue pairs (from LIVIA Atlas; see <a href="about.html" style="color:#2471A3;">About</a>)</td></tr>
                 </table>
                 <h4 style="margin-top:0.8rem;">pDockQ family</h4>
                 <table class="help-table">
@@ -545,24 +557,24 @@
     </div>
 
     <div class="footer">
-    <a href="https://github.com/flyark/LIVIA" target="_blank">LIVIA GitHub</a> &middot; <a href="https://github.com/flyark/AFM-LIS" target="_blank">AFM-LIS GitHub</a>
+    <a href="https://github.com/flyark/LIVIA" target="_blank" rel="noopener">LIVIA GitHub</a> &middot; <a href="https://github.com/flyark/AFM-LIS" target="_blank" rel="noopener">AFM-LIS GitHub</a> &middot; <a href="https://flyark.github.io/livia-atlas/" target="_blank" rel="noopener">LIVIA Atlas</a>
     <br>
-    <a href="https://doi.org/10.64898/2026.05.01.721633" target="_blank">Kim &amp; Perrimon (2026)</a>
+    <a href="https://doi.org/10.64898/2026.05.01.721633" target="_blank" rel="noopener">Kim &amp; Perrimon (2026)</a>
     <br>
     Ah-Ram Kim &middot; Harvard Medical School
 </div>
 </div>
 
-<script src="js/livia-core.js?v=20261008b"></script>
-<script src="js/livia-reported.js?v=20261106a"></script>
-<script src="js/livia-scripts.js?v=20260627"></script>
-<script src="js/livia-viewer.js?v=20261119a"></script>
-<script src="js/livia-predictome.js?v=20261116b"></script>
-<script src="js/livia-util.js?v=20261118a"></script>
-<script src="js/livia-colors.js?v=20261010a"></script>
+<script src="js/livia-core.js?v=20261203"></script>
+<script src="js/livia-reported.js?v=20261203"></script>
+<script src="js/livia-scripts.js?v=20261203"></script>
+<script src="js/livia-viewer.js?v=20261203"></script>
+<script src="js/livia-predictome.js?v=20261203"></script>
+<script src="js/livia-util.js?v=20261203"></script>
+<script src="js/livia-colors.js?v=20261203"></script>
 <script src="js/canvas2svg.js?v=20260720"></script>
-<script src="js/livia-maps.js?v=20261117b"></script>
-<script src="js/livia-subnav.js?v=20261007a"></script>
+<script src="js/livia-maps.js?v=20261203"></script>
+<script src="js/livia-subnav.js?v=20261203"></script>
 <script>
 
 // ── Callbacks for shared modules ──
@@ -698,8 +710,9 @@ const ATLAS_HOME = 'https://flyark.github.io/livia-atlas/';
 const ATLAS_SPECIES = { 9606: 'human', 10090: 'mus-musculus', 7955: 'zebrafish', 6239: 'worm', 4932: 'yeast' };
 function openInAtlas(route, label, statusId, open) {   // open is false for a search made from the address, which a browser would block as a popup
     const url = ATLAS_HOME + '#/' + route;
-    document.getElementById(statusId).innerHTML = (open ? 'Opened ' : 'Open ') + esc(label) + ' in the <a href="' + url + '" target="_blank" rel="noopener" style="color:#2471A3; font-weight:600;">LIVIA Atlas</a>' + (open ? '.' : ' &rarr;');
-    if (open) window.open(url, '_blank', 'noopener');
+    const safeUrl = /^https:\/\//.test(url) ? url : ATLAS_HOME;
+    document.getElementById(statusId).innerHTML = (open ? 'Opened ' : 'Open ') + esc(label) + ' in the <a href="' + esc(safeUrl) + '" target="_blank" rel="noopener" style="color:#2471A3; font-weight:600;">LIVIA Atlas</a>' + (open ? '.' : ' &rarr;');
+    if (open) window.open(safeUrl, '_blank', 'noopener');
 }
 
 function searchGene(fromAddress) {
@@ -1068,6 +1081,8 @@ async function generate() {
     readAtlasScores(); atlasHead();
     document.getElementById('ranks-tbody').innerHTML = flyParsed.rows.map(r => {
         const rk = r['Rank'] || '?';
+        const rkInt = parseInt(rk, 10);
+        const rkSafe = Number.isFinite(rkInt) ? rkInt : 0;
         const liaVal = parseFloat(r['LIA'] || 0) || (parseFloat(r['LIA (AB)'] || 0) + parseFloat(r['LIA (BA)'] || 0));
         const cliaVal = parseFloat(r['cLIA'] || 0) || (parseFloat(r['cLIA (AB)'] || 0) + parseFloat(r['cLIA (BA)'] || 0));
         const iliaVal = Math.sqrt(liaVal * cliaVal);
@@ -1075,17 +1090,17 @@ async function generate() {
         const ilisaVal = ilisVal * iliaVal;
         const ilia = iliaVal.toFixed(1);
         const ilisa = ilisaVal.toFixed(1);
-        const rankPdb = flyPdbPerRank[parseInt(rk)];
+        const rankPdb = flyPdbPerRank[rkInt];
         const pdqVal = rankPdb && !flyAtlas ? pDockqForRank(rankPdb) : null;
         const cpdqVal = rankPdb && !flyAtlas ? LIpDockqForRank(r, rankPdb) : null;
-        return `<tr class="clickable ${parseInt(rk) === rank ? 'selected' : ''}" onclick="loadRank(${parseInt(rk)})">
-            <td>${rk}</td><td>${r['Symbol 1']||''}</td><td>${r['Symbol 2']||''}</td>
-            <td>${ilisColor(parseFloat(r['iLIS']||0))}</td><td>${ilia}</td><td>${ilisa}</td><td>${r['ipTM']||''}</td>
-            ${flyAtlas ? atlasCells(rk) : `<td id="pdq-rank-${rk}">${pdqVal != null ? pdqFmt(pdqVal) : '…'}</td>
-            <td id="cpdq-rank-${rk}">${cpdqVal != null ? pdqFmt(cpdqVal) : '…'}</td>`}
-            <td>${r._LIR_A.size} / ${r._LIR_B.size}</td>
-            <td>${r._cLIR_A.size} / ${r._cLIR_B.size}</td>
-            <td>${r['Len A']||'?'} / ${r['Len B']||'?'}</td>
+        return `<tr class="clickable ${rkInt === rank ? 'selected' : ''}" onclick="loadRank(${rkSafe})">
+            <td class="ctr">${esc(rk)}</td><td>${esc(r['Symbol 1']||'')}</td><td>${esc(r['Symbol 2']||'')}</td>
+            <td class="num">${ilisColor(parseFloat(r['iLIS']||0))}</td><td class="num">${ilia}</td><td class="num">${ilisa}</td><td class="num">${esc(r['ipTM']||'')}</td>
+            ${flyAtlas ? atlasCells(rk) : `<td class="num" id="pdq-rank-${rkSafe}">${pdqVal != null ? pdqFmt(pdqVal) : '…'}</td>
+            <td class="num" id="cpdq-rank-${rkSafe}">${cpdqVal != null ? pdqFmt(cpdqVal) : '…'}</td>`}
+            <td class="ctr">${r._LIR_A.size} / ${r._LIR_B.size}</td>
+            <td class="ctr">${r._cLIR_A.size} / ${r._cLIR_B.size}</td>
+            <td class="ctr">${esc(r['Len A']||'?')} / ${esc(r['Len B']||'?')}</td>
         </tr>`;
     }).join('');
 
@@ -1138,13 +1153,13 @@ async function generate() {
         avgTr.style.fontWeight = '600';
         avgTr.style.borderTop = '2px solid #999';
         avgTr.onclick = () => loadRank('avg');
-        avgTr.innerHTML = `<td>Avg</td><td>${rows[0]['Symbol 1']||''}</td><td>${rows[0]['Symbol 2']||''}</td>` +
-            `<td>${ilisColor(parseFloat(avgILIS), true)}</td><td>${iliaStr}</td><td>${ilisaStr}</td><td>${avgIpTM}</td>` +
-            (flyAtlas ? atlasCells('avg') : `<td id="pdq-rank-avg" title="the mean over ranks, filled in once every rank's structure has loaded">…</td>` +
-            `<td id="cpdq-rank-avg" title="the mean over ranks with a value, filled in once every rank's structure has loaded; a rank with no cLIR counts as 0">…</td>`) +
-            `<td>${avgLirA} / ${avgLirB}</td>` +
-            `<td>${avgClirA} / ${avgClirB}</td>` +
-            `<td>${rows[0]['Len A']||'?'} / ${rows[0]['Len B']||'?'}</td>`;
+        avgTr.innerHTML = `<td class="ctr">Avg</td><td>${esc(rows[0]['Symbol 1']||'')}</td><td>${esc(rows[0]['Symbol 2']||'')}</td>` +
+            `<td class="num">${ilisColor(parseFloat(avgILIS), true)}</td><td class="num">${iliaStr}</td><td class="num">${ilisaStr}</td><td class="num">${avgIpTM}</td>` +
+            (flyAtlas ? atlasCells('avg') : `<td class="num" id="pdq-rank-avg" title="the mean over ranks, filled in once every rank's structure has loaded">…</td>` +
+            `<td class="num" id="cpdq-rank-avg" title="the mean over ranks with a value, filled in once every rank's structure has loaded; a rank with no cLIR counts as 0">…</td>`) +
+            `<td class="ctr">${avgLirA} / ${avgLirB}</td>` +
+            `<td class="ctr">${avgClirA} / ${avgClirB}</td>` +
+            `<td class="ctr">${esc(rows[0]['Len A']||'?')} / ${esc(rows[0]['Len B']||'?')}</td>`;
         tbody.appendChild(avgTr);
     }
 
@@ -1481,12 +1496,13 @@ function buildSeqViewer(row, sym1, sym2, colors, chainSeqs) {
         label.className = 'seq-chain-label';
         const chainKey = cc === chainConfigs[0] ? 'A' : 'B';
         const dInfo = flyDomainInfo ? flyDomainInfo[chainKey] : null;
-        let labelHtml = `${cc.name} (${cc.len} residues)`;
+        let labelHtml = `${esc(cc.name)} (${Number(cc.len) || 0} residues)`;
         if (dInfo && dInfo.isPartial) {
-            labelHtml += ` <span style="font-weight:400; font-size:0.78rem; color:#c0392b; font-style:italic;">\u2014 partial (aa ${dInfo.startInFull}\u2013${dInfo.endInFull} of ${dInfo.fullLength})</span>`;
+            labelHtml += ` <span style="font-weight:400; font-size:0.78rem; color:#c0392b; font-style:italic;">\u2014 partial (aa ${Number(dInfo.startInFull) || 0}\u2013${Number(dInfo.endInFull) || 0} of ${Number(dInfo.fullLength) || 0})</span>`;
         }
-        if (dInfo && dInfo.accession) {
-            labelHtml += ` <a href="https://www.uniprot.org/uniprot/${dInfo.accession}" target="_blank" style="font-weight:400; font-size:0.78rem; color:#2471A3;">UniProt: ${dInfo.accession}</a>`;
+        if (dInfo && dInfo.accession && /^[A-Za-z0-9_-]{4,20}$/.test(dInfo.accession)) {
+            const safeAcc = esc(dInfo.accession);
+            labelHtml += ` <a href="https://www.uniprot.org/uniprot/${encodeURIComponent(dInfo.accession)}" target="_blank" rel="noopener" style="font-weight:400; font-size:0.78rem; color:#2471A3;">UniProt: ${safeAcc}</a>`;
         }
         label.innerHTML = labelHtml;
         container.appendChild(label);
@@ -1541,7 +1557,7 @@ if (document.readyState === 'loading') {
 <script>window.goatcounter = { path: function () { return location.pathname.replace(/index\.html$/, ''); }, title: 'LIVIA ' + (location.pathname.split('/').pop() || 'index.html') };   /* the page only: never the file, pair or query */</script>
 <script data-goatcounter="https://livia.goatcounter.com/count"
         async src="https://gc.zgo.at/count.js"></script>
-<script src="js/livia-count.js?v=20261105a"></script>
-<script src="js/livia-version.js?v=20261117b"></script>
+<script src="js/livia-count.js?v=20261203"></script>
+<script src="js/livia-version.js?v=20261203"></script>
 </body>
 </html>

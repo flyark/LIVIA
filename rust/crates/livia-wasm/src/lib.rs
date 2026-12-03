@@ -43,10 +43,18 @@ fn scratch_mut() -> &'static mut ScratchBuffers {
 }
 
 /// Allocate `byte_len` bytes aligned to 8 bytes (`u64`).
+/// Returns null on overflow or allocation failure instead of aborting.
 #[no_mangle]
 pub extern "C" fn wasm_alloc(byte_len: usize) -> *mut u8 {
+    if byte_len > (isize::MAX as usize) / 2 {
+        return core::ptr::null_mut();
+    }
     let words = byte_len.div_ceil(8).max(1);
-    let mut buf = vec![0u64; words];
+    let mut buf = Vec::<u64>::new();
+    if buf.try_reserve_exact(words).is_err() {
+        return core::ptr::null_mut();
+    }
+    buf.resize(words, 0u64);
     let ptr = buf.as_mut_ptr() as *mut u8;
     core::mem::forget(buf);
     ptr
@@ -55,7 +63,7 @@ pub extern "C" fn wasm_alloc(byte_len: usize) -> *mut u8 {
 /// Free a buffer previously allocated by `wasm_alloc(byte_len)`.
 #[no_mangle]
 pub extern "C" fn wasm_free(ptr: *mut u8, byte_len: usize) {
-    if ptr.is_null() {
+    if ptr.is_null() || byte_len > (isize::MAX as usize) / 2 {
         return;
     }
     let words = byte_len.div_ceil(8).max(1);
@@ -115,8 +123,20 @@ pub extern "C" fn wasm_out_u32_len() -> usize {
 }
 
 #[inline]
+fn checked_elem_len<T>(count: usize, stride: usize) -> Option<usize> {
+    let total = count.checked_mul(stride)?;
+    let byte_len = total.checked_mul(core::mem::size_of::<T>())?;
+    if byte_len > (isize::MAX as usize) {
+        return None;
+    }
+    Some(total)
+}
+
+#[inline]
 unsafe fn slice_or_empty<'a, T>(ptr: *const T, len: usize) -> &'a [T] {
     if len == 0 || ptr.is_null() {
+        &[]
+    } else if len.checked_mul(core::mem::size_of::<T>()).map_or(true, |b| b > (isize::MAX as usize)) {
         &[]
     } else {
         core::slice::from_raw_parts(ptr, len)
@@ -147,7 +167,10 @@ pub extern "C" fn wasm_leiden_network(
     n_iterations: u32,
     seed: u32,
 ) -> u32 {
-    let flat = unsafe { slice_or_empty(edges_ptr, (n_edges as usize) * 3) };
+    let Some(flat_len) = checked_elem_len::<f64>(n_edges as usize, 3) else {
+        return 0;
+    };
+    let flat = unsafe { slice_or_empty(edges_ptr, flat_len) };
     let edges = decode_edges(flat);
     let (membership, degree) = leiden_network(
         n as usize,
@@ -176,7 +199,10 @@ pub extern "C" fn wasm_leiden_atlas(
     gamma: f64,
     seed: u32,
 ) -> u32 {
-    let flat = unsafe { slice_or_empty(edges_ptr, (n_edges as usize) * 3) };
+    let Some(flat_len) = checked_elem_len::<f64>(n_edges as usize, 3) else {
+        return 0;
+    };
+    let flat = unsafe { slice_or_empty(edges_ptr, flat_len) };
     let edges = decode_edges(flat);
     let membership = leiden_atlas(n as usize, &edges, gamma, seed);
     let s = scratch_mut();
@@ -199,7 +225,10 @@ pub extern "C" fn wasm_steiner_add(
     cap: u32,
     directed: u32,
 ) -> u32 {
-    let flat_edges = unsafe { slice_or_empty(edges_ptr, (n_edges as usize) * 3) };
+    let Some(flat_len) = checked_elem_len::<f64>(n_edges as usize, 3) else {
+        return 0;
+    };
+    let flat_edges = unsafe { slice_or_empty(edges_ptr, flat_len) };
     let terms_u32 = unsafe { slice_or_empty(terms_ptr, n_terms as usize) };
     let prizes = unsafe { slice_or_empty(prizes_ptr, n_prizes as usize) };
     let edges = decode_edges(flat_edges);
@@ -233,7 +262,10 @@ pub extern "C" fn wasm_graph_layout(
     niter: u32,
     seed: u32,
 ) -> u32 {
-    let flat = unsafe { slice_or_empty(edges_ptr, (n_edges as usize) * 3) };
+    let Some(flat_len) = checked_elem_len::<f64>(n_edges as usize, 3) else {
+        return 0;
+    };
+    let flat = unsafe { slice_or_empty(edges_ptr, flat_len) };
     let edges = decode_edges(flat);
     let coords = match method {
         1 => layout_kk(n as usize, &edges, niter as usize, seed),
@@ -314,10 +346,16 @@ pub extern "C" fn wasm_clip_from_dist(
     drop_threshold: f64,
 ) -> u32 {
     let n_usize = n as usize;
+    let Some(expected_upper) = n_usize.checked_mul(n_usize.saturating_sub(1)).map(|v| v / 2) else {
+        return 0;
+    };
     let slice = unsafe { slice_or_empty(upper_ptr, upper_len as usize) };
+    if slice.len() < expected_upper {
+        return 0;
+    }
     let dmat = UpperDistMatrix {
         n: n_usize,
-        data: slice.to_vec(),
+        data: slice[..expected_upper].to_vec(),
     };
     let linkage = average_linkage_upgma(&dmat);
     let optimal_k = find_optimal_k(&linkage, &dmat, max_k as usize, drop_threshold);
@@ -527,17 +565,24 @@ pub extern "C" fn wasm_pae_chain_pair_iptm(
     nc: u32,
 ) -> u32 {
     let dim = pae_dim as usize;
-    let pae_f64 = unsafe { slice_or_empty(pae_ptr, dim * dim) };
+    let nc_usize = nc as usize;
+    let Some(pae_len) = checked_elem_len::<f64>(dim, dim) else {
+        return 0;
+    };
+    let Some(out_nc2) = checked_elem_len::<f64>(nc_usize, nc_usize) else {
+        return 0;
+    };
+    let pae_f64 = unsafe { slice_or_empty(pae_ptr, pae_len) };
     let pae_f32: Vec<f32> = pae_f64.iter().map(|&v| v as f32).collect();
-    let st_u32 = unsafe { slice_or_empty(starts_ptr, nc as usize) };
-    let en_u32 = unsafe { slice_or_empty(ends_ptr, nc as usize) };
+    let st_u32 = unsafe { slice_or_empty(starts_ptr, nc_usize) };
+    let en_u32 = unsafe { slice_or_empty(ends_ptr, nc_usize) };
     let starts: Vec<usize> = st_u32.iter().map(|&x| x as usize).collect();
     let ends: Vec<usize> = en_u32.iter().map(|&x| x as usize).collect();
 
     let mat = calc_pae_chain_pair_iptm(&pae_f32, dim, &starts, &ends);
     let s = scratch_mut();
     s.out_f64.clear();
-    s.out_f64.reserve((nc as usize) * (nc as usize));
+    s.out_f64.reserve(out_nc2);
     for row in mat {
         s.out_f64.extend_from_slice(&row);
     }
@@ -554,16 +599,23 @@ pub extern "C" fn wasm_pae_chain_pair_iptm_f32(
     nc: u32,
 ) -> u32 {
     let dim = pae_dim as usize;
-    let pae = unsafe { slice_or_empty(pae_ptr, dim * dim) };
-    let st_u32 = unsafe { slice_or_empty(starts_ptr, nc as usize) };
-    let en_u32 = unsafe { slice_or_empty(ends_ptr, nc as usize) };
+    let nc_usize = nc as usize;
+    let Some(pae_len) = checked_elem_len::<f32>(dim, dim) else {
+        return 0;
+    };
+    let Some(out_nc2) = checked_elem_len::<f64>(nc_usize, nc_usize) else {
+        return 0;
+    };
+    let pae = unsafe { slice_or_empty(pae_ptr, pae_len) };
+    let st_u32 = unsafe { slice_or_empty(starts_ptr, nc_usize) };
+    let en_u32 = unsafe { slice_or_empty(ends_ptr, nc_usize) };
     let starts: Vec<usize> = st_u32.iter().map(|&x| x as usize).collect();
     let ends: Vec<usize> = en_u32.iter().map(|&x| x as usize).collect();
 
     let mat = calc_pae_chain_pair_iptm(pae, dim, &starts, &ends);
     let s = scratch_mut();
     s.out_f64.clear();
-    s.out_f64.reserve((nc as usize) * (nc as usize));
+    s.out_f64.reserve(out_nc2);
     for row in mat {
         s.out_f64.extend_from_slice(&row);
     }
@@ -607,12 +659,22 @@ fn compute_model_pairs_impl<P: PaeScalar>(
     let nt = n_total as usize;
     let nc_usize = nc as usize;
 
-    let cb_flat = unsafe { slice_or_empty(cb_ptr, (n_cb as usize) * 4) };
-    let ca_flat = unsafe { slice_or_empty(ca_ptr, (n_ca as usize) * 4) };
+    let Some(cb_len) = checked_elem_len::<f64>(n_cb as usize, 4) else {
+        return 0;
+    };
+    let Some(ca_len) = checked_elem_len::<f64>(n_ca as usize, 4) else {
+        return 0;
+    };
+    let Some(iptm_len) = checked_elem_len::<f64>(nc_usize, nc_usize) else {
+        return 0;
+    };
+
+    let cb_flat = unsafe { slice_or_empty(cb_ptr, cb_len) };
+    let ca_flat = unsafe { slice_or_empty(ca_ptr, ca_len) };
     let plddt_flat = unsafe { slice_or_empty(plddt_ptr, n_plddt as usize) };
     let starts_u32 = unsafe { slice_or_empty(starts_ptr, nc_usize) };
     let sizes_u32 = unsafe { slice_or_empty(sizes_ptr, nc_usize) };
-    let pair_iptm = unsafe { slice_or_empty(pair_iptm_ptr, nc_usize * nc_usize) };
+    let pair_iptm = unsafe { slice_or_empty(pair_iptm_ptr, iptm_len) };
 
     let cb_coords = unpack_coords(cb_flat);
     let ca_coords = unpack_coords(ca_flat);
@@ -622,8 +684,11 @@ fn compute_model_pairs_impl<P: PaeScalar>(
     let mut chain_plddts: Vec<Vec<f64>> = Vec::with_capacity(nc_usize);
     let mut cur = 0usize;
     for &sz in &sizes {
-        let end = (cur + sz).min(plddt_flat.len());
-        let mut v = Vec::with_capacity(sz);
+        let end = cur.saturating_add(sz).min(plddt_flat.len());
+        let mut v = Vec::new();
+        if v.try_reserve_exact(sz).is_err() {
+            return 0;
+        }
         if cur < end {
             v.extend_from_slice(&plddt_flat[cur..end]);
         }
@@ -631,7 +696,7 @@ fn compute_model_pairs_impl<P: PaeScalar>(
             v.push(f64::NAN);
         }
         chain_plddts.push(v);
-        cur += sz;
+        cur = cur.saturating_add(sz);
     }
 
     let iptm_lookup = |i: usize, j: usize| -> f64 {
@@ -743,7 +808,10 @@ pub extern "C" fn wasm_compute_model_pairs(
     cb_cutoff: f64,
 ) -> u32 {
     let dim = pae_dim as usize;
-    let pae_f64 = unsafe { slice_or_empty(pae_ptr, dim * dim) };
+    let Some(pae_len) = checked_elem_len::<f64>(dim, dim) else {
+        return 0;
+    };
+    let pae_f64 = unsafe { slice_or_empty(pae_ptr, pae_len) };
     let pae_f32: Vec<f32> = pae_f64.iter().map(|&v| v as f32).collect();
     compute_model_pairs_impl(
         &pae_f32, pae_dim, n_total, cb_ptr, n_cb, ca_ptr, n_ca, plddt_ptr, n_plddt, starts_ptr,
@@ -771,7 +839,10 @@ pub extern "C" fn wasm_compute_model_pairs_f32(
     cb_cutoff: f64,
 ) -> u32 {
     let dim = pae_dim as usize;
-    let pae = unsafe { slice_or_empty(pae_ptr, dim * dim) };
+    let Some(pae_len) = checked_elem_len::<f32>(dim, dim) else {
+        return 0;
+    };
+    let pae = unsafe { slice_or_empty(pae_ptr, pae_len) };
     compute_model_pairs_impl(
         pae, pae_dim, n_total, cb_ptr, n_cb, ca_ptr, n_ca, plddt_ptr, n_plddt, starts_ptr,
         sizes_ptr, nc, pair_iptm_ptr, pae_cutoff, cb_cutoff,

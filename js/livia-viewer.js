@@ -9,17 +9,34 @@
  * Dependencies: none (self-contained)
  */
 
+// ── Fast sampled content hash so multi-MB CIF/PDB strings are not pinned as Map keys (P-L5) ──
+function _v3dTextKey(text, fmt) {
+    const len = text ? text.length : 0;
+    let h1 = 2166136261 >>> 0, h2 = (2166136261 ^ 0x5bd1e995) >>> 0;
+    const step = len > 2048 ? Math.floor(len / 512) : 1;
+    for (let i = 0; i < len; i += step) {
+        const c = text.charCodeAt(i);
+        h1 = Math.imul(h1 ^ c, 16777619) >>> 0;
+        h2 = Math.imul(h2 ^ (c + (i & 255)), 16777619) >>> 0;
+    }
+    const tailStart = Math.max(0, len - 64);
+    for (let i = tailStart; i < len; i++) {
+        const c = text.charCodeAt(i);
+        h1 = Math.imul(h1 ^ c, 16777619) >>> 0;
+    }
+    return (fmt || '') + ':' + len + ':' + h1.toString(36) + ':' + h2.toString(36);
+}
+
 // ── Parse B-factors per residue (PDB or CIF, including HETATM for ions) ──
-// Memoized by text and format: a page re-reads the same structure on every redraw (per chain, per model), so the parse runs
-// once per structure and later calls get the same Map back. No caller writes to it. The cache holds the last few structures.
-const _BF_CACHE = new Map(), _BF_CACHE_MAX = 24;   // text -> { format -> Map }; keyed by the text itself, whose hash the engine keeps
+// Memoized by short content hash + format: avoids pinning multi-MB CIF strings in memory.
+const _BF_CACHE = new Map(), _BF_CACHE_MAX = 16;
 function parseBfactorsPerResidue(text, format) {
     if (!format) format = text.includes('_atom_site.') ? 'cif' : 'pdb';
-    let by = _BF_CACHE.get(text);
-    if (by && by[format]) return by[format];
+    const key = _v3dTextKey(text, format);
+    if (_BF_CACHE.has(key)) return _BF_CACHE.get(key);
     const m = _parseBfactorsPerResidue(text, format);
-    if (!by) { if (_BF_CACHE.size >= _BF_CACHE_MAX) _BF_CACHE.delete(_BF_CACHE.keys().next().value); by = {}; _BF_CACHE.set(text, by); }
-    by[format] = m;
+    if (_BF_CACHE.size >= _BF_CACHE_MAX) _BF_CACHE.delete(_BF_CACHE.keys().next().value);
+    _BF_CACHE.set(key, m);
     return m;
 }
 const _V3D_NUCLEIC_COMP = new Set(['DA', 'DT', 'DG', 'DC', 'DU', 'A', 'U', 'G', 'C', 'ADE', 'THY', 'GUA', 'CYT', 'URA']);
@@ -133,15 +150,19 @@ const _V3D_AA3_TO_1 = {
     M3L:'K', ALY:'K', SEC:'U', PYL:'O', ASX:'B', GLX:'Z',
     DA:'A', DT:'T', DG:'G', DC:'C', A:'A', U:'U', G:'G', C:'C'
 };
-const _V3D_SEQ_CACHE = new Map(), _V3D_SEQ_CACHE_MAX = 24;
+const _V3D_SEQ_CACHE = new Map(), _V3D_SEQ_CACHE_MAX = 16;
+function clearViewerCaches() {
+    _BF_CACHE.clear();
+    _V3D_SEQ_CACHE.clear();
+}
 function parseChainSequences(text, fmt) {
     if (!text || text === _MOLSTAR_WARMUP_CIF) return { chains: [], byChain: new Map() };
     const f = fmt === 'mmcif' || fmt === 'cif' || (!fmt && text.includes('_atom_site.')) ? 'cif' : 'pdb';
-    let by = _V3D_SEQ_CACHE.get(text);
-    if (by && by[f]) return by[f];
+    const key = _v3dTextKey(text, f);
+    if (_V3D_SEQ_CACHE.has(key)) return _V3D_SEQ_CACHE.get(key);
     const res = _parseChainSequences(text, f);
-    if (!by) { if (_V3D_SEQ_CACHE.size >= _V3D_SEQ_CACHE_MAX) _V3D_SEQ_CACHE.delete(_V3D_SEQ_CACHE.keys().next().value); by = {}; _V3D_SEQ_CACHE.set(text, by); }
-    by[f] = res;
+    if (_V3D_SEQ_CACHE.size >= _V3D_SEQ_CACHE_MAX) _V3D_SEQ_CACHE.delete(_V3D_SEQ_CACHE.keys().next().value);
+    _V3D_SEQ_CACHE.set(key, res);
     return res;
 }
 function _parseChainSequences(text, format) {
@@ -568,6 +589,39 @@ function buildMvsJson(colorComponents, fmt) {
     };
 }
 
+function _v3dEsc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, (c) => (
+        { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]
+    ));
+}
+function _safeJsonForScript(v) {
+    return JSON.stringify(v)
+        .replace(/</g, '\\u003c')
+        .replace(/>/g, '\\u003e')
+        .replace(/&/g, '\\u0026')
+        .replace(/\u2028/g, '\\u2028')
+        .replace(/\u2029/g, '\\u2029');
+}
+function _frameTargetOrigin(frame) {
+    try {
+        const sb = frame && frame.getAttribute && frame.getAttribute('sandbox');
+        // Opaque-origin sandboxed iframes (without allow-same-origin) require '*' as targetOrigin;
+        // authentication is enforced inside the iframe via `ev.source === window.parent`.
+        if (sb != null && !/\ballow-same-origin\b/.test(sb)) return '*';
+        if (typeof location !== 'undefined' && /^https?:$/i.test(location.protocol)) return location.origin;
+    } catch (_e) {}
+    return '*';
+}
+function _postToFrame(frame, payload) {
+    if (!frame || !frame.contentWindow) return false;
+    try {
+        frame.contentWindow.postMessage(payload, _frameTargetOrigin(frame));
+        return true;
+    } catch (_e) {
+        return false;
+    }
+}
+
 // ── Send new colors to a Mol* iframe: loadMvsData with the same cell names, so Mol* keeps the downloaded, parsed structure and
 // updates only the representations whose colors or selections changed (measured: 14 of 15 cells reused on a recolor) ──
 // Iframe must have been built with buildMolstarPage (which embeds the listener).
@@ -584,12 +638,11 @@ function applyColorsToMolstarFrame(frameId, colorComponents, fmt, focusSpans) {
     if (!frame || !frame.contentWindow) return false;
     const merged = _mergeHighlightComponents(st.baseComponents, st.highlightSpans, { showAtoms: !!st.showHighlightAtoms, isolate: !!st.isolateHighlight });
     const mvsJson = buildMvsJson(merged, st.fmt);
-    frame.contentWindow.postMessage({
+    return _postToFrame(frame, {
         type: 'updateColors',
         mvsStr: JSON.stringify(mvsJson),
         focusSpans: focusTarget || null,
-    }, '*');
-    return true;
+    });
 }
 
 // ── Swap the structure inside an already-booted Mol* iframe (warm-up pattern) ──
@@ -623,15 +676,14 @@ function swapMolstarStructure(frameId, structData, colorComponents, fmt, label) 
     const mvsJson = buildMvsJson(merged, st.fmt);
     const swapFocus = st.pendingFocus || (st.highlightSpans.length ? st.highlightSpans : null);
     st.pendingFocus = null;
-    frame.contentWindow.postMessage({
+    return _postToFrame(frame, {
         type: 'loadStructure',
         structData: structData,
         mvsStr: JSON.stringify(mvsJson),
         fmt: st.fmt,
         label: label || '',
         focusSpans: swapFocus,
-    }, '*');
-    return true;
+    });
 }
 
 // ── Warm-up Mol* in an iframe at page entry with a 1-atom placeholder structure.
@@ -735,9 +787,7 @@ function _scheduleHoverHighlight(frameId, payload, key) {
         const rect = frame.getBoundingClientRect();
         if (rect.width === 0 || rect.height === 0) return;
         _hlLast = h.key;
-        try {
-            frame.contentWindow.postMessage(h.payload, '*');
-        } catch (_e) {}
+        _postToFrame(frame, h.payload);
     });
 }
 function highlightMolstarResidue(frameId, chain, seqId, endSeqId) {
@@ -861,7 +911,7 @@ function highlightSpansInMolstar(frameId, spans, focusTarget, opts) {
     if (st.baseComponents && st.baseComponents.length) {
         applyColorsToMolstarFrame(id, st.baseComponents, st.fmt, foc.length ? foc : null);
     } else if (foc.length) {
-        try { frame.contentWindow.postMessage({ type: 'focusSpans', spans: foc }, '*'); } catch (_e) {}
+        _postToFrame(frame, { type: 'focusSpans', spans: foc });
     }
     if (!opts || !opts.keepFindUi) {
         if (typeof _syncViewer3dFindUi === 'function') _syncViewer3dFindUi(id);
@@ -891,7 +941,7 @@ function clearMolstarHighlight(frameId) {
 function resetMolstarCamera(frameId) {
     const frame = document.getElementById(frameId || 'viewer3d-frame');
     if (!frame || !frame.contentWindow) return;
-    try { frame.contentWindow.postMessage({ type: 'resetCamera' }, '*'); } catch (_e) {}
+    _postToFrame(frame, { type: 'resetCamera' });
 }
 function setMolstarHighlightAtoms(frameId, on) {
     const id = frameId || 'viewer3d-frame';
@@ -1035,9 +1085,7 @@ function focusMolstarResidue(frameId, chain, seqId, endSeqId) {
 function downloadMolstarPng(frameId, filename) {
     const frame = document.getElementById(frameId || 'viewer3d-frame');
     if (!frame || !frame.contentWindow) return;
-    try {
-        frame.contentWindow.postMessage({ type: 'downloadPng', filename: filename || 'livia_3d_structure.png' }, '*');
-    } catch (_e) {}
+    _postToFrame(frame, { type: 'downloadPng', filename: filename || 'livia_3d_structure.png' });
 }
 
 // ── Build complete Mol* viewer HTML page with MVS coloring ──
@@ -1063,8 +1111,15 @@ function buildMolstarPage(structData, fmt, colorComponents, parentBaseUrl) {
         comps = _mergeHighlightComponents(st.baseComponents, st.highlightSpans, { showAtoms: !!st.showHighlightAtoms, isolate: !!st.isolateHighlight });
         if (typeof _syncViewer3dFindUi === 'function') _syncViewer3dFindUi('viewer3d-frame');
     }
-    const mvsJson = buildMvsJson(comps, fmt);
+    const safeFmt = (fmt === 'pdb' || fmt === 'bcif') ? fmt : 'mmcif';
+    const mvsJson = buildMvsJson(comps, safeFmt);
     const selfHostBase = parentBaseUrl || '';
+    let parentOrigin = '*';
+    try {
+        const u = new URL(selfHostBase || (typeof location !== 'undefined' ? location.href : ''));
+        if (u.protocol === 'http:' || u.protocol === 'https:') parentOrigin = u.origin;
+    } catch (_eo) {}
+    const initParentW = (typeof window !== 'undefined' && window.innerWidth) ? window.innerWidth : 1024;
 
     return `<!DOCTYPE html>
 <html><head>
@@ -1114,14 +1169,25 @@ body:not(.livia-ctl) .msp-plugin .msp-layout-standard .msp-layout-main { inset: 
 </div>
 <div id="error-overlay">
   <div class="error-text">Could not load 3D viewer.</div>
-  <button onclick="parent.postMessage({type:'molstarRetry'},'*');">Retry</button>
+  <button type="button" id="molstar-retry-btn">Retry</button>
 </div>
 <script>
-var structData = ${JSON.stringify(structData)};
-var fmt = "${fmt}";
-var mvsTemplate = ${JSON.stringify(JSON.stringify(mvsJson))};
-var SELF_HOST_BASE = ${JSON.stringify(selfHostBase)};
-var MOLSTAR_VERSION = ${JSON.stringify(MOLSTAR_VERSION)};
+var structData = ${_safeJsonForScript(structData)};
+var fmt = ${_safeJsonForScript(safeFmt)};
+var mvsTemplate = ${_safeJsonForScript(JSON.stringify(mvsJson))};
+var SELF_HOST_BASE = ${_safeJsonForScript(selfHostBase)};
+var PARENT_ORIGIN = ${_safeJsonForScript(parentOrigin)};
+var INITIAL_PARENT_W = ${Number(initParentW) || 1024};
+var MOLSTAR_VERSION = ${_safeJsonForScript(MOLSTAR_VERSION)};
+function _postToParent(msg) {
+    try { parent.postMessage(msg, PARENT_ORIGIN); } catch (_) {
+        try { parent.postMessage(msg, '*'); } catch (_2) {}
+    }
+}
+(function() {
+    var rb = document.getElementById('molstar-retry-btn');
+    if (rb) rb.addEventListener('click', function() { _postToParent({ type: 'molstarRetry' }); });
+})();
 var MOLSTAR_SOURCES = [
     {label:'jsdelivr', js:'https://cdn.jsdelivr.net/npm/molstar@'+MOLSTAR_VERSION+'/build/viewer/molstar.js', css:'https://cdn.jsdelivr.net/npm/molstar@'+MOLSTAR_VERSION+'/build/viewer/molstar.css'},
     {label:'unpkg',    js:'https://unpkg.com/molstar@'+MOLSTAR_VERSION+'/build/viewer/molstar.js',           css:'https://unpkg.com/molstar@'+MOLSTAR_VERSION+'/build/viewer/molstar.css'},
@@ -1190,7 +1256,7 @@ function _showError() {
     _hideLoading();
     var e = document.getElementById('error-overlay');
     if (e) e.style.display = 'flex';
-    try { parent.postMessage({ type: 'molstarFailed' }, '*'); } catch(_) {}
+    _postToParent({ type: 'molstarFailed' });
 }
 
 function _loadMolstarLib(idx) {
@@ -1289,23 +1355,20 @@ function _pinNoClipping() {
         }
     } catch (_ec) {}
 }
-function _computeFocusSphere(text, format, spans) {
-    if (!text || !spans || !spans.length) return null;
-    var byCh = {};
-    for (var i = 0; i < spans.length; i++) {
-        var sp = spans[i];
-        if (!sp || !sp.chain || !(sp.start > 0)) continue;
-        var ch = String(sp.chain);
-        if (!byCh[ch]) byCh[ch] = [];
-        byCh[ch].push([+sp.start, +(sp.end || sp.start)]);
+var _focusCoordCache = { text: null, fmt: null, map: null };
+function _getFocusAtomIndex(text, format) {
+    if (_focusCoordCache.text === text && _focusCoordCache.fmt === format && _focusCoordCache.map) {
+        return _focusCoordCache.map;
     }
-    var inSpan = function(ch, rn) {
-        var list = byCh[ch];
-        if (!list) return false;
-        for (var j = 0; j < list.length; j++) if (rn >= list[j][0] && rn <= list[j][1]) return true;
-        return false;
+    var byCh = Object.create(null);
+    var addPt = function(ch, rn, x, y, z) {
+        if (!ch || !isFinite(rn)) return;
+        var m = byCh[ch];
+        if (!m) { m = Object.create(null); byCh[ch] = m; }
+        var arr = m[rn];
+        if (!arr) { arr = []; m[rn] = arr; }
+        arr.push(x, y, z);
     };
-    var pts = [];
     var isCif = format === 'mmcif' || format === 'cif' || text.indexOf('_atom_site.') >= 0;
     var lines = text.split('\\n');
     if (!isCif) {
@@ -1315,9 +1378,8 @@ function _computeFocusSphere(text, format, spans) {
             if (ln.indexOf('ATOM') !== 0 && ln.indexOf('HETATM') !== 0) continue;
             var ch = ln.substring(21, 22).trim() || 'A';
             var rn = parseInt(ln.substring(22, 26).trim(), 10);
-            if (!inSpan(ch, rn)) continue;
             var x = parseFloat(ln.substring(30, 38)), y = parseFloat(ln.substring(38, 46)), z = parseFloat(ln.substring(46, 54));
-            if (isFinite(x) && isFinite(y) && isFinite(z)) pts.push([x, y, z]);
+            if (isFinite(x) && isFinite(y) && isFinite(z)) addPt(ch, rn, x, y, z);
         }
     } else {
         var inA = false, cols = [], ix = null;
@@ -1333,14 +1395,33 @@ function _computeFocusSphere(text, format, spans) {
             };
             var p = ln2.trim().split(/\\s+/);
             if (p.length < cols.length) continue;
+            var x2 = parseFloat(p[ix.x]), y2 = parseFloat(p[ix.y]), z2 = parseFloat(p[ix.z]);
+            if (!isFinite(x2) || !isFinite(y2) || !isFinite(z2)) continue;
             var ch2 = ix.ch >= 0 ? p[ix.ch] : (ix.ach >= 0 ? p[ix.ach] : 'A');
             var rn2 = parseInt(ix.rn >= 0 ? p[ix.rn] : (ix.arn >= 0 ? p[ix.arn] : ''), 10);
-            if (!inSpan(ch2, rn2)) {
-                var ach2 = ix.ach >= 0 ? p[ix.ach] : '', arn2 = parseInt(ix.arn >= 0 ? p[ix.arn] : '', 10);
-                if (!ach2 || !inSpan(ach2, arn2)) continue;
-            }
-            var x2 = parseFloat(p[ix.x]), y2 = parseFloat(p[ix.y]), z2 = parseFloat(p[ix.z]);
-            if (isFinite(x2) && isFinite(y2) && isFinite(z2)) pts.push([x2, y2, z2]);
+            addPt(ch2, rn2, x2, y2, z2);
+            var ach2 = ix.ach >= 0 ? p[ix.ach] : '', arn2 = parseInt(ix.arn >= 0 ? p[ix.arn] : '', 10);
+            if (ach2 && (ach2 !== ch2 || arn2 !== rn2)) addPt(ach2, arn2, x2, y2, z2);
+        }
+    }
+    _focusCoordCache = { text: text, fmt: format, map: byCh };
+    return byCh;
+}
+function _computeFocusSphere(text, format, spans) {
+    if (!text || !spans || !spans.length) return null;
+    var atomIdx = _getFocusAtomIndex(text, format);
+    var pts = [];
+    for (var i = 0; i < spans.length; i++) {
+        var sp = spans[i];
+        if (!sp || !sp.chain || !(sp.start > 0)) continue;
+        var chMap = atomIdx[String(sp.chain)];
+        if (!chMap) continue;
+        var a = +sp.start, b = +(sp.end || sp.start);
+        if (a > b) { var t = a; a = b; b = t; }
+        for (var rn = a; rn <= b; rn++) {
+            var arr = chMap[rn];
+            if (!arr) continue;
+            for (var j = 0; j < arr.length; j += 3) pts.push([arr[j], arr[j + 1], arr[j + 2]]);
         }
     }
     if (!pts.length) return null;
@@ -1385,7 +1466,37 @@ function _resetCameraNow() {
 
 // Listen for parent postMessage: structure swap (warm-up pattern) + color update
 window.addEventListener('message', function(ev) {
-    if (!ev.data) return;
+    if (ev.source !== window.parent) return;
+    if (PARENT_ORIGIN !== '*' && ev.origin && ev.origin !== 'null' && ev.origin !== PARENT_ORIGIN) return;
+    if (!ev.data || typeof ev.data !== 'object') return;
+    if (ev.data.type === 'setMonoControls') {
+        if (!_ready || !_viewer || !_viewer.plugin) return;
+        try {
+            var plM = _viewer.plugin;
+            var syncMono = function() {
+                try { document.body.classList.toggle('mono-ctl', !!(plM.layout && plM.layout.state && plM.layout.state.showControls)); } catch (_em) {}
+            };
+            plM.layout.setProps({ showControls: !!ev.data.show });
+            if (!window.__liviaMonoCtlSub) {
+                window.__liviaMonoCtlSub = true;
+                plM.layout.events.updated.subscribe(syncMono);
+            }
+            syncMono();
+        } catch (_em2) {}
+        return;
+    }
+    if (ev.data.type === 'resizeAndResetCamera' || ev.data.type === 'fitCamera') {
+        if (!_ready || !_viewer || !_viewer.plugin) return;
+        try {
+            var plF = _viewer.plugin;
+            if (plF.canvas3d && typeof plF.canvas3d.handleResize === 'function') plF.canvas3d.handleResize();
+            _pinNoClipping();
+            if (ev.data.resetCamera !== false && plF.managers && plF.managers.camera && typeof plF.managers.camera.reset === 'function') {
+                plF.managers.camera.reset();
+            }
+        } catch (_ef2) {}
+        return;
+    }
     if (ev.data.type === 'highlightResidue') {
         if (!_ready || !_viewer || typeof _viewer.structureInteractivity !== 'function') return;
         try {
@@ -1456,15 +1567,15 @@ window.addEventListener('message', function(ev) {
         })();
         return;
     }
-    if (ev.data.type === 'loadStructure' && ev.data.structData && ev.data.mvsStr) {
+    if (ev.data.type === 'loadStructure' && typeof ev.data.structData === 'string' && typeof ev.data.mvsStr === 'string' && ev.data.mvsStr.indexOf('__STRUCT_BLOB_URL__') >= 0) {
         if (!_ready || !_viewer) { _pendingStructure = ev.data; return; }
         _structLabel = ev.data.label || '';
         structData = ev.data.structData;
-        if (ev.data.fmt) fmt = ev.data.fmt;
+        if (ev.data.fmt === 'pdb' || ev.data.fmt === 'bcif' || ev.data.fmt === 'mmcif') fmt = ev.data.fmt;
         var loadFocus = ev.data.focusSpans || null;
         var myGen = ++_camGen;
         try {
-            if (_structUrl) { try { URL.revokeObjectURL(_structUrl); } catch(_) {} }
+            if (_structUrl) { var _prevUrl = _structUrl; setTimeout(function() { try { URL.revokeObjectURL(_prevUrl); } catch(_) {} }, 5000); }
             var newBlob = new Blob([ev.data.structData], { type: 'text/plain' });
             _structUrl = URL.createObjectURL(newBlob);
             var newMvs = ev.data.mvsStr.replace('__STRUCT_BLOB_URL__', _structUrl);
@@ -1496,7 +1607,7 @@ window.addEventListener('message', function(ev) {
         } catch (e) { console.warn('Structure swap failed:', e); }
         return;
     }
-    if (ev.data.type !== 'updateColors' || !ev.data.mvsStr) return;
+    if (ev.data.type !== 'updateColors' || typeof ev.data.mvsStr !== 'string' || ev.data.mvsStr.indexOf('__STRUCT_BLOB_URL__') < 0) return;
     if (!_ready || !_viewer || !_structUrl) {
         _pendingColorMvs = ev.data;
         return;
@@ -1548,7 +1659,7 @@ window.addEventListener('message', function(ev) {
 
 function _notifyReady() {
     _ready = true;
-    try { parent.postMessage({ type: 'molstarReady' }, '*'); } catch(e) {}
+    _postToParent({ type: 'molstarReady' });
     if (_pendingStructure && _viewer) {
         _structLabel = _pendingStructure.label || '';
         structData = _pendingStructure.structData;
@@ -1556,7 +1667,7 @@ function _notifyReady() {
         var psFocus = _pendingStructure.focusSpans || null;
         var psGen = ++_camGen;
         try {
-            if (_structUrl) { try { URL.revokeObjectURL(_structUrl); } catch(_) {} }
+            if (_structUrl) { var _prevUrl = _structUrl; setTimeout(function() { try { URL.revokeObjectURL(_prevUrl); } catch(_) {} }, 5000); }
             var psBlob = new Blob([_pendingStructure.structData], { type: 'text/plain' });
             _structUrl = URL.createObjectURL(psBlob);
             var psMvs = _pendingStructure.mvsStr.replace('__STRUCT_BLOB_URL__', _structUrl);
@@ -1611,8 +1722,8 @@ async function init() {
     // minus page/card padding (~96 px). Below 820 px the right-hand controls panel starts
     // closed so the 3D structure fills the frame, while .msp-viewport-controls stays visible
     // in the top-right corner so the user can open Controls or Viewport Settings at any time.
-    var pw = 0;
-    try { pw = (parent && parent !== window && parent.innerWidth) || 0; } catch(_e) {}
+    var pw = INITIAL_PARENT_W || 0;
+    try { pw = (parent && parent !== window && parent.innerWidth) || pw; } catch(_e) {}
     var iw = window.innerWidth;
     var effW = iw > 0 ? iw : (pw > 0 ? Math.max(0, pw - 96) : 1024);
     var startOpen = effW > 820;
@@ -1698,7 +1809,7 @@ if (typeof window !== 'undefined' && !window.__livia_molstar_retry_listener) {
     window.addEventListener('message', function(e) {
         if (!e.data || e.data.type !== 'molstarRetry') return;
         const frame = document.getElementById('viewer3d-frame');
-        if (!frame || !frame.src) return;
+        if (!frame || !frame.src || e.source !== frame.contentWindow) return;
         const parent = frame.parentNode;
         const newFrame = frame.cloneNode(false);
         newFrame.src = frame.src;
@@ -1755,9 +1866,8 @@ function mountViewer3dColorBar() {
 @media (max-width:680px) {
   .v3d-lab { min-width:0; width:100%; }
   .v3d-pipe, .v3d-sep { display:none; }
-  .v3d-seg { flex-wrap:nowrap; overflow-x:auto; max-width:100%; -webkit-overflow-scrolling:touch; scrollbar-width:none; }
-  .v3d-seg::-webkit-scrollbar { display:none; }
-  .v3d-seg button { white-space:nowrap; min-height:34px; padding:0.35rem 0.65rem; flex:0 0 auto; }
+  .v3d-seg { flex-wrap:wrap; max-width:100%; border-radius:7px; overflow:hidden; }
+  .v3d-seg button { white-space:nowrap; min-height:34px; padding:0.35rem 0.62rem; flex:1 1 auto; border-bottom:1px solid #DCE3EB; }
   .v3d-pal-toggle { display:inline-flex; }
   .v3d-bar:not(.v3d-pals-open) .v3d-pal-chips { display:none; }
   .v3d-bar.v3d-pals-open .v3d-pal-chips { display:flex; flex-wrap:wrap; gap:0.35rem; width:100%; margin-top:0.2rem; }
@@ -1773,7 +1883,7 @@ function mountViewer3dColorBar() {
     const key = document.createElement('div'); key.id = 'viewer3d-domkey'; key.className = 'v3d-key'; key.hidden = true;
     frame.insertAdjacentElement('afterend', key);
     const redraw = () => { if (typeof onColorChange === 'function') onColorChange(); };
-    const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    const esc = _v3dEsc;
     // the palette row the page shows now (universal swaps in its multi-chain row for 3+ chains) and the mode chips by name
     const visPal = () => { const mc = document.getElementById('multichain-presets'); return mc && mc.style.display !== 'none' && mc.querySelector('.preset-chip') ? mc : palRow; };
     const modeChip = (m) => modeRow && modeRow.querySelector(`[onclick*="'${m}'"]`);
@@ -1826,7 +1936,7 @@ function mountViewer3dColorBar() {
             for (const [id, text, sh] of [['presets-pale', 'Presets \u2014 pale LIR (contacts stand out)', 'pale'], ['presets-contacts', 'Presets \u2014 contacts only (LIR white)', 'clir']]) {
                 const lab = solidLab.cloneNode(false), row = document.createElement('div'); lab.textContent = text; row.className = solidRow.className; row.id = id;
                 row.innerHTML = grads.map(({ c, t }) => { const [la, ca, lb, cb] = shadeCols(sh, c[1], c[2]);
-                    return `<div class="preset-chip" onclick="applyPreset('${la}','${ca}','${lb}','${cb}',this)"><div class="preset-strip">${span(la)}${span(ca)}${span(cb)}${span(lb)}</div>${esc(t)}</div>`; }).join('');
+                    return `<button type="button" class="preset-chip" onclick="applyPreset('${la}','${ca}','${lb}','${cb}',this)"><span class="preset-strip">${span(la)}${span(ca)}${span(cb)}${span(lb)}</span>${esc(t)}</button>`; }).join('');
                 after.insertAdjacentElement('afterend', lab); lab.insertAdjacentElement('afterend', row); after = row;
             }
         }
@@ -1916,7 +2026,7 @@ function applyViewer3dDomains(base, structText, fmt, chains) {
     }
     if (key) {
         key.hidden = false;
-        key.innerHTML = `<b>${DOM3D_NAMES[viewer3dDomainMode]}</b>` + (items.length ? items.map(d => `<span><i style="background:${d.col}"></i>${d.chain} · ${d.name} (${d.start}–${d.end})</span>`).join('')
+        key.innerHTML = `<b>${_v3dEsc(DOM3D_NAMES[viewer3dDomainMode] || '')}</b>` + (items.length ? items.map(d => `<span><i style="background:${_v3dEsc(d.col)}"></i>${_v3dEsc(d.chain)} · ${_v3dEsc(d.name)} (${+d.start}–${+d.end})</span>`).join('')
             : `<span class="muted">none for the chains shown</span>`) + `<span><i style="background:#fff"></i>not in a domain</span><span class="muted">3D view only; the scripts keep their colors</span>`;
     }
     return out;
@@ -2038,7 +2148,7 @@ function _syncViewer3dFindUi(frameId, lastRes) {
     if (isoCb) isoCb.checked = !!st.isolateHighlight;
     if (isoWrap) isoWrap.hidden = !hasHl;
     if (clrBtn) clrBtn.hidden = !hasHl && !st.query;
-    const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    const esc = _v3dEsc;
     if (!st.hits.length) {
         if (st.query) {
             const seqs = parseChainSequences(st.structData, st.fmt);

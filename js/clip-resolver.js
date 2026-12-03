@@ -338,6 +338,7 @@
   // needCif: false for a caller that never uses the AFDB model URL (universal); an index candidate
   // already known to have a model is then taken without asking AFDB.
   async function resolveStructure({ gene, length, seq, species, blast, needCif }) {
+    if (typeof window !== 'undefined' && window.__LIVIA_OFFLINE__) return null;
     if (!_fetch) throw new Error('fetch unavailable');
     const orgId = SPECIES[species] || species || '';
     const frag = parseFragmentRange(gene, length);      // partial protein? resolve the BASE, offset coords

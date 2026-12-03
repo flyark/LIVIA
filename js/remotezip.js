@@ -17,6 +17,34 @@
 const EOCD_SIG = 0x06054b50;
 const CD_SIG = 0x02014b50;
 const LFH_SIG = 0x04034b50;
+const RZ_MAX_CD_SIZE = 32 * 1024 * 1024;
+const RZ_MAX_ENTRIES = 50000;
+const RZ_MAX_ENTRY_UNCOMP = 256 * 1024 * 1024;
+
+async function rzReadBounded(stream, maxBytes) {
+  const reader = stream.getReader();
+  const chunks = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value) continue;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        try { await reader.cancel(); } catch (_) {}
+        throw new Error(`remote zip entry exceeded decompressed limit (${Math.round(maxBytes / (1024 * 1024))} MB)`);
+      }
+      chunks.push(value);
+    }
+  } finally {
+    try { reader.releaseLock(); } catch (_) {}
+  }
+  const out = new Uint8Array(total);
+  let off = 0;
+  for (const c of chunks) { out.set(c, off); off += c.byteLength; }
+  return out.buffer;
+}
 
 async function rzRangeFetch(url, start, end) {
   // end is inclusive, matching HTTP Range semantics
@@ -49,8 +77,11 @@ async function rzFetchCentralDirectory(url, totalSize) {
         const entryCount = dv.getUint16(i + 10, true);
         const cdSize = dv.getUint32(i + 12, true);
         const cdOffset = dv.getUint32(i + 16, true);
+        if (entryCount > RZ_MAX_ENTRIES) throw new Error(`remote zip has too many entries (${entryCount})`);
+        if (cdSize > RZ_MAX_CD_SIZE) throw new Error(`remote zip central directory too large (${cdSize} bytes)`);
         const cdStart = cdOffset;
         const cdEnd = cdOffset + cdSize;
+        if (cdStart > totalSize || cdEnd > totalSize || cdEnd < cdStart) throw new Error('invalid central directory bounds');
         let cdBuf;
         if (cdStart >= start) {
           cdBuf = buf.slice(cdStart - start, cdEnd - start);   // central directory already inside this window
@@ -66,10 +97,12 @@ async function rzFetchCentralDirectory(url, totalSize) {
 }
 
 function rzParseCentralDirectory(buf, entryCount) {
+  if (entryCount > RZ_MAX_ENTRIES) throw new Error(`remote zip has too many entries (${entryCount})`);
   const dv = new DataView(buf);
   const entries = [];
   let p = 0;
   for (let i = 0; i < entryCount; i++) {
+    if (p + 46 > buf.byteLength) throw new Error(`truncated central directory at entry ${i}`);
     if (dv.getUint32(p, true) !== CD_SIG) throw new Error(`bad central directory record signature at entry ${i}`);
     const method = dv.getUint16(p + 10, true);
     const compSize = dv.getUint32(p + 20, true);
@@ -78,32 +111,42 @@ function rzParseCentralDirectory(buf, entryCount) {
     const extraLen = dv.getUint16(p + 30, true);
     const commentLen = dv.getUint16(p + 32, true);
     const localHeaderOffset = dv.getUint32(p + 42, true);
+    const recEnd = p + 46 + nameLen + extraLen + commentLen;
+    if (recEnd > buf.byteLength) throw new Error(`truncated central directory entry ${i}`);
     const nameBytes = new Uint8Array(buf, p + 46, nameLen);
     const name = new TextDecoder().decode(nameBytes);
     entries.push({ name, method, compSize, uncompSize, localHeaderOffset });
-    p += 46 + nameLen + extraLen + commentLen;
+    p = recEnd;
   }
   return entries;
 }
 
-async function rzExtractEntry(url, entry) {
+async function rzExtractEntry(url, entry, maxBytes) {
+  const cap = maxBytes || RZ_MAX_ENTRY_UNCOMP;
+  if (entry.uncompSize > cap || entry.compSize > cap) {
+    throw new Error(`remote zip entry "${entry.name}" exceeds size limit`);
+  }
   // Local file header repeats name/extra fields (sometimes with different extra-field content than
   // the central directory copy), so its total size must be read from the local header itself before
   // we know where the actual entry data starts. Fetch the fixed 30-byte header first.
   const lfhBuf = await rzRangeFetch(url, entry.localHeaderOffset, entry.localHeaderOffset + 29);
+  if (lfhBuf.byteLength < 30) throw new Error('truncated local file header');
   const dv = new DataView(lfhBuf);
   if (dv.getUint32(0, true) !== LFH_SIG) throw new Error('bad local file header signature');
   const nameLen = dv.getUint16(26, true);
   const extraLen = dv.getUint16(28, true);
   const dataStart = entry.localHeaderOffset + 30 + nameLen + extraLen;
   const dataEnd = dataStart + entry.compSize - 1;
-  const raw = await rzRangeFetch(url, dataStart, dataEnd);
-  if (entry.method === 0) return raw; // STORED — already the original bytes, no inflate needed
+  const raw = entry.compSize === 0 ? new ArrayBuffer(0) : await rzRangeFetch(url, dataStart, dataEnd);
+  if (entry.method === 0) {
+    if (raw.byteLength > cap) throw new Error('remote zip entry exceeds size limit');
+    return raw; // STORED — already the original bytes, no inflate needed
+  }
   if (entry.method === 8) {
-    // DEFLATE — browsers can inflate raw deflate streams natively via DecompressionStream.
+    // DEFLATE — inflate with a strict streaming byte cap against zip bombs.
     const ds = new DecompressionStream('deflate-raw');
     const stream = new Blob([raw]).stream().pipeThrough(ds);
-    return await new Response(stream).arrayBuffer();
+    return await rzReadBounded(stream, cap);
   }
   throw new Error(`unsupported compression method ${entry.method}`);
 }

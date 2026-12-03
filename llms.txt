@@ -5,22 +5,22 @@
 ## Web Applications
 
 - **Prediction Analysis (`universal.html`)**: `https://flyark.github.io/LIVIA/universal.html`
-  - Client-side evaluator for local or remote structure predictions (`.pdb`/`.cif` + PAE `.json`/`.npz`/`.pkl`, or `.zip`/`.tar.gz` archives).
-  - Computes `LIS`, `cLIS`, `iLIS`, `LIA`, `cLIA`, `iLIA`, `iLISA`, `ipSAE`, `actifpTM`, `pDockQ`, `LIpDockQ`, `pDockQ2`, `LIpDockQ2`, `ipTM`, `pTM`, per-chain `LIR` and `cLIR` residue indices, interactive PAE/LIS/cLIS heatmaps (hover readout + click-to-highlight in 3D), linear/circular interaction maps, 3D Mol* views (`Isolate selected pair`, PNG snapshot), and refold exports (`FASTA`, `AlphaFold 3 JSON`, `Boltz-2 YAML`).
-  - Supports URL loading via `?url=<encoded_zip_or_json_url>`, built-in examples via `?ex=<key>` (`alphafold3`, `colabfold`, `prc2`, `cct`, `eif3`, `complex_i`, etc.), or postMessage handshakes (`?post=1`, `livia-load` and zero-copy `livia-load-files`), plus keyboard shortcuts (`↑`/`↓` switch pair, `1`–`5` switch model, `i` isolate pair).
-  - **Lightweight bundles**: Shrinks large predictions (tens to hundreds of MB of numeric PAE) to ~1–5 MB shareable ZIPs (`lis.csv` + structures + static PAE images) via the in-browser **↓ Lightweight bundle** button or `python/make_lightweight_bundle.py`; loads identically via drag-and-drop or `?url=<encoded_bundle_url>` (4 built-in 6–14-subunit examples on `universal.html`).
+  - Client-side evaluator for local or remote structure predictions (`.pdb`/`.cif` + PAE `.json`/`.npz`/`.npy`, or `.zip`/`.gz`/`.xz` archives; AlphaFold2 `.pkl` files must be pre-converted to PAE JSON).
+  - Computes `LIS`, `cLIS`, `iLIS`, `LIA`, `cLIA`, `iLIA`, `iLISA`, `ipSAE`, `actifpTM*`, `pDockQ`, `LIpDockQ`, `pDockQ2`, `LIpDockQ2`, `ipTM`, `pTM`, per-chain `LIR` and `cLIR` residue indices, interactive PAE/LIS/cLIS heatmaps (hover readout + click-to-highlight in 3D), linear/circular interaction maps, 3D Mol* views (`Isolate selected pair`, PNG snapshot), and refold exports (`FASTA`, `AlphaFold 3 JSON`, `Boltz-2 YAML`).
+  - Supports URL loading via `?data=<encoded_zip_url>` (plus optional `&entry=<bundle_name>` for packed archives), built-in examples via `?ex=<key>` (`alphafold3`, `colabfold`, `prc2`, `cct`, `eif3`, `complex_i`, etc.), or postMessage handshakes (`?post=1`, `livia-load` and zero-copy `livia-load-files`), plus keyboard shortcuts (`↑`/`↓` switch pair, `1`–`5` switch model, `i` isolate pair).
+  - **Lightweight bundles**: Shrinks large predictions (tens to hundreds of MB of numeric PAE) to ~1–5 MB shareable ZIPs (`lis.csv` + structures + static PAE images) via the in-browser **↓ Lightweight bundle** button or `python/make_lightweight_bundle.py`; loads identically via drag-and-drop or `?data=<encoded_bundle_url>` (4 built-in 6–14-subunit examples on `universal.html`).
 - **cLIP (`clip.html`)**: `https://flyark.github.io/LIVIA/clip.html`
   - Clustered Local Interaction Profiler for `lis.py` CSV outputs (`?data=<csv_or_zip_url>&gene=<query_name>`).
   - Clusters passing models by cosine distance over query `cLIR` contact fingerprints to map binding sites along a query protein, overlaid with Pfam/UniProt domains, AlphaFold DB `pLDDT`, and AlphaMissense scores, with `by cluster`, `all models` (combined total curve), and `classic` frequency modes.
 - **PPI Network (`network.html`)**: `https://flyark.github.io/LIVIA/network.html`
-  - Interactive network builder and community detector (Leiden, Louvain, MCL) for `lis.py` screen tables.
+  - Interactive network builder and in-browser WebAssembly Leiden community detector (modularity or CPM objective) for `lis.py` screen tables.
 - **FlyPredictome Viewer (`flypredictome.html`)**: `https://flyark.github.io/LIVIA/flypredictome.html`
   - Inspects *Drosophila* PPI runs from FlyPredictome (`?url=https://www.flyrnai.org/tools/fly_predictome/web/famdb_details/<geneA>/<geneB>/<SET>/`).
 - **Ortholog Interactome Viewer (`ortholog_predictome.html`)**: `https://flyark.github.io/LIVIA/ortholog_predictome.html`
   - Inspects kinase-TF and kinase-kinase runs hosted on FlyPredictome across species.
 - **AlphaFold DB Dimer & Monomer Viewers (`dimer.html`, `monomer.html`)**:
   - `https://flyark.github.io/LIVIA/dimer.html?id=<entry_id>`
-  - `https://flyark.github.io/LIVIA/monomer.html?id=<uniprot_accession>` (subdomains via PAE Leiden clustering).
+  - `https://flyark.github.io/LIVIA/monomer.html?id=<uniprot_accession>` (subdomains detected from smoothed per-residue pLDDT and adjacent-segment LIS merging).
 - **LIVIA Atlas**: `https://flyark.github.io/livia-atlas/` (see `https://flyark.github.io/livia-atlas/llms.txt` for URL deep-links, `window.LIVIA_ATLAS`, and `scripts/atlas_query.py`).
 
 ## One-Click Markdown Export & Read-Only JavaScript API (`window.LIVIA`)
@@ -29,7 +29,7 @@ Every interactive LIVIA page (`universal.html`, `clip.html`, `flypredictome.html
 
 - `window.LIVIA.status()` — `{ page, ready, title, build }`.
 - `await window.LIVIA.waitReady(timeoutMs = 15000)` — Waits until predictions/clustering finish, then returns `window.LIVIA.inspect()`.
-- `window.LIVIA.inspect()` — Returns a JSON-serializable snapshot of chains, per-rank and average scores (`iLIS`, `iLISA`, `ipSAE`, `actifpTM`, `ipTM`, `pTM`, `LIS`, `cLIS`, `pDockQ2`), exact `cLIR` (`PAE ≤ 12 Å, Cβ ≤ 8 Å`) and `LIR` (`PAE ≤ 12 Å`) residue ranges, `cLIR` amino-acid sequence stretches, cLIP clusters/footprints, or network communities.
+- `window.LIVIA.inspect()` — Returns a JSON-serializable snapshot of chains, per-rank and average scores (`iLIS`, `iLISA`, `ipSAE`, `actifpTM*`, `ipTM`, `pTM`, `LIS`, `cLIS`, `pDockQ2`), exact `cLIR` (`PAE ≤ 12 Å, Cβ ≤ 8 Å`) and `LIR` (`PAE ≤ 12 Å`) residue ranges, `cLIR` amino-acid sequence stretches, cLIP clusters/footprints, or network communities.
 - `window.LIVIA.toMarkdown()` — Formats `inspect()` as a concise Markdown report with tables and exact residue stretches for pasting into an LLM chat.
 
 ## Metric & Cutoff Reference

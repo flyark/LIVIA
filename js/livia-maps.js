@@ -123,6 +123,11 @@
         const mk = (id, vals) => { const dl = document.createElement('datalist'); dl.id = id; dl.innerHTML = vals.map((v) => '<option value="' + v + '"></option>').join(''); document.body.appendChild(dl); };
         mk('lm-exp-dim', ['auto', '600', '900', '1200', '1600']);
         mk('lm-exp-font', ['1', '1.25', '1.5', '2', '0.8']);
+        if (!document.getElementById('lm-exp-css')) {
+            const st = document.createElement('style'); st.id = 'lm-exp-css';
+            st.textContent = '@media (max-width:768px){ .lm-exp-in{ width:76px !important; min-width:76px; box-sizing:border-box; padding:2px 5px !important; } }';
+            document.head.appendChild(st);
+        }
     }
 
     // Idempotent "↓ SVG · ↓ PNG" bar (plus custom W / H / font× entry) directly under a canvas.
@@ -154,9 +159,9 @@
         if (opts.png) mk('↓ PNG', () => { const o = showDims ? readOpts() : {}; downloadCanvasPNGScaled(canvasId, opts.name, o.width || 0, o.height || 0); });
         if (showDims && bar.children.length) {
             ensureExportDatalists();
-            const mkIn = (val, ph, list, w) => { const i = document.createElement('input'); i.type = 'text'; i.setAttribute('list', list); if (val) i.value = val; if (ph) i.placeholder = ph; i.style.cssText = 'width:' + w + 'px; font-size:0.7rem; padding:1px 3px; color:#555;'; return i; };
+            const mkIn = (val, ph, list, w) => { const i = document.createElement('input'); i.type = 'text'; i.className = 'lm-exp-in'; i.setAttribute('list', list); if (val) i.value = val; if (ph) i.placeholder = ph; i.style.cssText = 'width:' + w + 'px; font-size:0.7rem; padding:1px 3px; color:#555;'; return i; };
             const lbl = (t) => { const s = document.createElement('span'); s.textContent = t; return s; };
-            wIn = mkIn('', 'auto', 'lm-exp-dim', 58); hIn = mkIn('', 'auto', 'lm-exp-dim', 58); fIn = mkIn('1', '', 'lm-exp-font', 52);
+            wIn = mkIn('', 'auto', 'lm-exp-dim', 64); hIn = mkIn('', 'auto', 'lm-exp-dim', 64); fIn = mkIn('1', '', 'lm-exp-font', 56);
             wIn.setAttribute('aria-label', 'Export width in pixels'); hIn.setAttribute('aria-label', 'Export height in pixels'); fIn.setAttribute('aria-label', 'Export font scale');
             bar.append(lbl('W'), wIn, lbl('H'), hIn, lbl('font ×'), fIn);
         }
@@ -270,7 +275,7 @@
     // `canvas._domHits` (each {rIn,rOut,a0,a1,name,start,end,chain,src}) and geometry on `canvas._domGeom`
     // ({cx,cy,size}). Attaching is idempotent per canvas; call it whenever the chord is (re)built.
     let _cdTip = null;
-    const _cdEsc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    const _cdEsc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     function _cdAt(cv, ev) {
         const hits = cv._domHits, geom = cv._domGeom;
         if (!hits || !hits.length || !geom) return null;
@@ -506,12 +511,14 @@
     // compact. A follow-up
     // pass can consolidate the per-line defs into a few shared ones if size matters.
     function strokeFadeQuad(ctx, ax, ay, cx, cy, bx, by, strokeA, strokeB, lw) {
+        if (!Number.isFinite(ax) || !Number.isFinite(ay) || !Number.isFinite(cx) || !Number.isFinite(cy) || !Number.isFinite(bx) || !Number.isFinite(by)) return;
         const g = ctx.createLinearGradient(ax, ay, bx, by);
         g.addColorStop(0, strokeA); g.addColorStop(1, strokeB);
         ctx.strokeStyle = g; ctx.lineWidth = lw;
         ctx.beginPath(); ctx.moveTo(ax, ay); ctx.quadraticCurveTo(cx, cy, bx, by); ctx.stroke();
     }
     function strokeFadeCubic(ctx, ax, ay, c1x, c1y, c2x, c2y, bx, by, strokeA, strokeB, lw) {
+        if (!Number.isFinite(ax) || !Number.isFinite(ay) || !Number.isFinite(c1x) || !Number.isFinite(c1y) || !Number.isFinite(c2x) || !Number.isFinite(c2y) || !Number.isFinite(bx) || !Number.isFinite(by)) return;
         const g = ctx.createLinearGradient(ax, ay, bx, by);
         g.addColorStop(0, strokeA); g.addColorStop(1, strokeB);
         ctx.strokeStyle = g; ctx.lineWidth = lw;

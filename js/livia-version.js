@@ -114,7 +114,7 @@
     if (v >= CUTOFFS.fpr1) return 'Very high';
     if (v >= CUTOFFS.fpr5) return 'High';
     if (v >= CUTOFFS.fpr10) return 'Moderate';
-    return 'below cutoff';
+    return 'Below cutoff';
   }
 
   function detectPage() {
@@ -561,7 +561,7 @@
 
     if (d.page === 'dimer') {
       lines.push('# LIVIA AFDB Dimer: ' + d.proteinA + ' × ' + d.proteinB + (d.modelEntityId ? ' (' + d.modelEntityId + ')' : ''));
-      lines.push('- **iLIS**: ' + fNum(d.iLIS, 3) + ' (' + d.band + ') · **iLISA**: ' + fNum(d.iLISA, 1) + ' · **ipSAE**: ' + fNum(d.ipSAE, 3) + ' · **actifpTM***: ' + fNum(d.actifpTM, 3) + ' · **ipTM**: ' + fNum(d.ipTM, 3) + ' · **pDockQ2**: ' + fNum(d.pDockQ2, 3));
+      lines.push('- **iLIS**: ' + fNum(d.iLIS, 3) + ' (' + d.band + ') · **iLISA**: ' + fNum(d.iLISA, 1) + ' · **ipSAE**: ' + fNum(d.ipSAE, 3) + ' · **actifpTM**\\*: ' + fNum(d.actifpTM, 3) + ' · **ipTM**: ' + fNum(d.ipTM, 3) + ' · **pDockQ2**: ' + fNum(d.pDockQ2, 3));
       lines.push('- **' + d.proteinA + '** (' + (d.accessionA || 'Chain A') + ', ' + d.lengthA + ' aa): cLIR `' + (d.clirRangesA || 'none') + '`' + (d.clirStretchSeqA ? ' (`' + d.clirStretchSeqA + '`)' : '') + ' · LIR `' + (d.lirRangesA || 'none') + '`');
       lines.push('- **' + d.proteinB + '** (' + (d.accessionB || 'Chain B') + ', ' + d.lengthB + ' aa): cLIR `' + (d.clirRangesB || 'none') + '`' + (d.clirStretchSeqB ? ' (`' + d.clirStretchSeqB + '`)' : '') + ' · LIR `' + (d.lirRangesB || 'none') + '`');
       return lines.join('\n');

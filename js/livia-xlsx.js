@@ -21,9 +21,19 @@
     // cutoff). It is an upstream QC number, not something LIVIA reasons about — drop it.
     const DROP_COLS = ['Score'];
 
-    function colIndex(ref) {                         // "BA12" → 52
+    const MAX_XLSX_COLS = 16384; // Excel XFD hard column limit
+    const MAX_XLSX_ENTRIES = 1000;
+    const MAX_XLSX_ENTRY_BYTES = 64 * 1024 * 1024;
+    const MAX_XLSX_TOTAL_BYTES = 128 * 1024 * 1024;
+
+    function colIndex(ref) {                         // "BA12" → 52; returns -1 if out of bounds
+        const letters = String(ref || '').toUpperCase().replace(/[^A-Z]/g, '');
+        if (!letters || letters.length > 4) return -1;
         let n = 0;
-        for (const ch of String(ref).replace(/\d+/g, '')) n = n * 26 + (ch.charCodeAt(0) - 64);
+        for (let k = 0; k < letters.length; k++) {
+            n = n * 26 + (letters.charCodeAt(k) - 64);
+            if (n > MAX_XLSX_COLS) return -1;
+        }
         return n - 1;
     }
 
@@ -33,6 +43,7 @@
             const cells = [];
             for (const c of row.getElementsByTagName('c')) {
                 const i = colIndex(c.getAttribute('r') || 'A1');
+                if (i < 0 || i >= MAX_XLSX_COLS) continue;
                 const t = c.getAttribute('t');
                 let v = '';
                 if (t === 'inlineStr') {
@@ -71,7 +82,23 @@
     // → { sheetName: {header, rows} } in workbook order
     function parseXlsx(bytes) {
         if (typeof global.fflate === 'undefined') throw new Error('xlsx support needs fflate (no internet connection?)');
-        const files = global.fflate.unzipSync(bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes));
+        let entryCount = 0, totalUncomp = 0;
+        const files = global.fflate.unzipSync(bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes), {
+            filter(file) {
+                entryCount++;
+                if (entryCount > MAX_XLSX_ENTRIES) throw new Error('XLSX archive has too many entries');
+                const sz = file.originalSize || 0;
+                if (sz > MAX_XLSX_ENTRY_BYTES) throw new Error('XLSX entry exceeds size limit');
+                totalUncomp += sz;
+                if (totalUncomp > MAX_XLSX_TOTAL_BYTES) throw new Error('XLSX archive exceeds decompressed size limit');
+                return /\.xml$|\.rels$/i.test(file.name);
+            }
+        });
+        let actualTotal = 0;
+        for (const k of Object.keys(files)) {
+            actualTotal += files[k].byteLength;
+            if (actualTotal > MAX_XLSX_TOTAL_BYTES) throw new Error('XLSX archive exceeds decompressed size limit');
+        }
         const dec = new TextDecoder();
         const dom = (s) => new DOMParser().parseFromString(s, 'application/xml');
 

@@ -19,8 +19,44 @@
 
 const TYPES = [['ppi', 'PPI'], ['interolog', 'Interolog PPI'], ['genetic', 'Genetic (GI)'], ['interolog-genetic', 'Interolog GI']];
 const BIOGRID_PROXY = LIVIA_PROXY + '/?biogrid=1';   // LIVIA_PROXY: js/livia-core.js
-const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const validPmid = (p) => /^\d{1,12}$/.test(String(p || '').trim()) ? String(p).trim() : null;
 const pairKey = (a, b) => [a.key, b.key].sort().join('|');
+
+let actionsBound = false;
+function bindActions(){
+    if (actionsBound || typeof document === 'undefined') return;
+    actionsBound = true;
+    document.addEventListener('click', (ev) => {
+        const copyEl = ev.target && ev.target.closest ? ev.target.closest('[data-livia-copy-pmids]') : null;
+        if (copyEl){
+            ev.preventDefault();
+            const text = copyEl.getAttribute('data-livia-copy-pmids') || '';
+            if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).catch(() => {});
+            copyEl.textContent = 'copied';
+            setTimeout(() => { copyEl.textContent = 'copy'; }, 1200);
+            return;
+        }
+        const moreEl = ev.target && ev.target.closest ? ev.target.closest('[data-livia-more-id]') : null;
+        if (moreEl){
+            ev.preventDefault();
+            const target = document.getElementById(moreEl.getAttribute('data-livia-more-id') || '');
+            const n = moreEl.getAttribute('data-livia-more-n') || '';
+            if (target){
+                const open = target.style.display === 'none';
+                target.style.display = open ? '' : 'none';
+                moreEl.textContent = open ? ' less' : (' +' + n + ' more');
+            }
+            return;
+        }
+        const jumpEl = ev.target && ev.target.closest ? ev.target.closest('[data-livia-jump-mist]') : null;
+        if (jumpEl){
+            ev.preventDefault();
+            const c = document.getElementById('mist-card');
+            if (c){ c.style.display = ''; c.scrollIntoView({ behavior: 'auto', block: 'center' }); }
+        }
+    });
+}
 
 // MIST answers JSON, sometimes behind an HTML preamble ending in <br>.
 function fpJson(text){ if (!text) return null; const m = text.match(/<br>\s*([\[{])/); const i = m ? text.indexOf(m[1], m.index) : text.search(/[\[{]/); if (i < 0) return null; try { return JSON.parse(text.slice(i)); } catch (e) { return null; } }
@@ -56,17 +92,20 @@ let uid = 0;
 // opts: { types, source, intro, introExtra, cellNote } — defaults render MIST alone; query() passes the
 // merged MIST + BioGRID map with its source name, an intro sentence, and a per-source cell tooltip.
 function render(withId, subs, pairMap, opts){
-    const types = (opts && opts.types) || TYPES, source = (opts && opts.source) || 'MIST', intro = !(opts && opts.intro === false);
+    bindActions();
+    const types = (opts && opts.types) || TYPES, source = esc((opts && opts.source) || 'MIST'), intro = !(opts && opts.intro === false);
     const introExtra = (opts && opts.introExtra) || '', cellNote = (opts && opts.cellNote) || null;
-    const pmidLink = (p) => '<a href="https://pubmed.ncbi.nlm.nih.gov/' + p + '/" target="_blank" style="color:#2471A3;">' + p + '</a>';
-    const pubmedSet = (ids) => 'https://pubmed.ncbi.nlm.nih.gov/?term=' + ids.join(',');   // comma-joined PMIDs → PubMed shows exactly that set
-    const pmidRefs = (list) => {                                        // inline list; ">5" collapses behind a "+N more" toggle so every PMID is viewable
+    const cleanIds = (arr) => (arr || []).map(validPmid).filter(Boolean);
+    const pmidLink = (p) => { const v = validPmid(p); return v ? '<a href="https://pubmed.ncbi.nlm.nih.gov/' + v + '/" target="_blank" rel="noopener" style="color:#2471A3;">' + v + '</a>' : ''; };
+    const pubmedSet = (ids) => 'https://pubmed.ncbi.nlm.nih.gov/?term=' + cleanIds(ids).join(',');   // comma-joined PMIDs → PubMed shows exactly that set
+    const pmidRefs = (rawList) => {                                        // inline list; ">5" collapses behind a "+N more" toggle so every PMID is viewable
+        const list = cleanIds(rawList);
         if (list.length <= 5) return list.map(pmidLink).join(', ');
         const id = 'mpm' + (uid++);
         const n = list.length - 5;
         return list.slice(0, 5).map(pmidLink).join(', ')
             + '<span id="' + id + '" style="display:none;">, ' + list.slice(5).map(pmidLink).join(', ') + '</span>'
-            + ' <a href="javascript:void(0)" onclick="var e=document.getElementById(\'' + id + '\'),o=e.style.display===\'none\';e.style.display=o?\'\':\'none\';this.textContent=o?\' less\':\' +' + n + ' more\'" style="color:#6B6B6B; font-size:0.72rem;">+' + n + ' more</a>';
+            + ' <a href="#" data-livia-more-id="' + id + '" data-livia-more-n="' + n + '" style="color:#6B6B6B; font-size:0.72rem;">+' + n + ' more</a>';
     };
     const warn = (msg) => '<div style="background:#fff3cd; border-left:4px solid #ffc107; padding:0.6rem 0.8rem; border-radius:0 6px 6px 0; font-size:0.85rem; color:#856404;">' + msg + '</div>';
     const selfOk = (s) => (s.copies || 1) >= 2;                         // a homomeric subunit's self-pair is a real contact
@@ -117,7 +156,7 @@ function render(withId, subs, pairMap, opts){
                 if (i === j && !selfOk(a)){ h += '<td style="width:var(--cs); height:var(--cs); background:#eceff2; border:1px solid #fff;"></td>'; continue; }
                 const c = cnt(a, b, t);
                 const who = i === j ? esc(a.sym) + ' (self)' : esc(a.sym) + ' – ' + esc(b.sym);
-                if (c) h += '<td style="padding:0; border:1px solid #fff;"><a href="' + pubmedSet(idsOf(a, b, t)) + '" target="_blank" title="' + who + ': ' + c + ' paper' + (c > 1 ? 's' : '') + (cellNote ? cellNote(a, b, t) : '') + ' — open in PubMed" style="display:flex; align-items:center; justify-content:center; width:var(--cs); height:var(--cs); font-size:min(0.72rem, calc(var(--cs) * 0.5)); text-decoration:none; font-weight:700; ' + heat(c, max) + '">' + c + '</a></td>';
+                if (c) h += '<td style="padding:0; border:1px solid #fff;"><a href="' + pubmedSet(idsOf(a, b, t)) + '" target="_blank" rel="noopener" title="' + who + ': ' + c + ' paper' + (c > 1 ? 's' : '') + (cellNote ? esc(cellNote(a, b, t)) : '') + ' — open in PubMed" style="display:flex; align-items:center; justify-content:center; width:var(--cs); height:var(--cs); font-size:min(0.72rem, calc(var(--cs) * 0.5)); text-decoration:none; font-weight:700; ' + heat(c, max) + '">' + c + '</a></td>';
                 else h += '<td style="width:var(--cs); height:var(--cs); border:1px solid #fff; text-align:center; ' + heat(0, max) + '">·</td>';
             }
             h += '</tr>';
@@ -135,11 +174,11 @@ function render(withId, subs, pairMap, opts){
     // PMIDs — collapsed by default so the card stays compact; click a count above to open all papers in
     // PubMed, or expand here to read/copy the raw PMIDs (each links to its paper; Copy grabs them all).
     html += '<details style="margin-top:0.5rem;"><summary style="cursor:pointer; color:#2471A3; font-size:0.8rem;">Show PMIDs</summary><div style="margin-top:0.3rem; font-size:0.78rem; color:#555;">';
-    const copyLink = (ids) => '<a href="javascript:void(0)" onclick="navigator.clipboard&&navigator.clipboard.writeText(\'' + ids.join(', ') + '\');this.textContent=\'copied\';setTimeout(()=>this.textContent=\'copy\',1200)" style="color:#6B6B6B; font-size:0.72rem;">copy</a>';
+    const copyLink = (ids) => '<a href="#" data-livia-copy-pmids="' + esc(cleanIds(ids).join(', ')) + '" style="color:#6B6B6B; font-size:0.72rem;">copy</a>';
     for (const p of reported){
         html += '<div style="margin:0.4rem 0;"><b>' + (p.a === p.b ? esc(p.a.sym) + ' (self)' : esc(p.a.sym) + ' — ' + esc(p.b.sym)) + '</b>';
-        for (const [t, label] of types){ const set = p.byType[t]; if (!set || !set.size) continue; const list = [...set];   // one line per evidence category: "copy — Label: pmids", each separately copyable
-            html += '<div style="margin:0.12rem 0 0.12rem 1rem;">' + copyLink(list) + ' — <a href="' + pubmedSet(list) + '" target="_blank" style="color:#2471A3;">' + label + '</a>: ' + pmidRefs(list) + '</div>';
+        for (const [t, label] of types){ const set = p.byType[t]; if (!set || !set.size) continue; const list = cleanIds([...set]); if (!list.length) continue;   // one line per evidence category: "copy — Label: pmids", each separately copyable
+            html += '<div style="margin:0.12rem 0 0.12rem 1rem;">' + copyLink(list) + ' — <a href="' + pubmedSet(list) + '" target="_blank" rel="noopener" style="color:#2471A3;">' + esc(label) + '</a>: ' + pmidRefs(list) + '</div>';
         }
         html += '</div>';
     }
@@ -176,17 +215,19 @@ function bindResize(){
 // Compact one-liner for a pair shown elsewhere on the page (universal's Linear Contact Map): per-type
 // counts, each linking to PubMed, and a jump up to the card, which holds the full copyable PMID lists.
 function pairHtml(byType, sources){
+    bindActions();
     if (!byType || !Object.keys(byType).length) return '';
-    const pubmedSet = (ids) => 'https://pubmed.ncbi.nlm.nih.gov/?term=' + ids.join(',');
+    const pubmedSet = (ids) => 'https://pubmed.ncbi.nlm.nih.gov/?term=' + ids.map(validPmid).filter(Boolean).join(',');
     const parts = [];
-    for (const [t, label] of TYPES){ const set = byType[t]; if (set && set.size){ const list = [...set];
-        parts.push(esc(label) + ' <a href="' + pubmedSet(list) + '" target="_blank" title="Open all ' + list.length + ' papers in PubMed" style="color:#2471A3; font-weight:700; text-decoration:none;">' + list.length + '</a>'); } }
+    for (const [t, label] of TYPES){ const set = byType[t]; if (set && set.size){ const list = [...set].map(validPmid).filter(Boolean); if (!list.length) continue;
+        parts.push(esc(label) + ' <a href="' + pubmedSet(list) + '" target="_blank" rel="noopener" title="Open all ' + list.length + ' papers in PubMed" style="color:#2471A3; font-weight:700; text-decoration:none;">' + list.length + '</a>'); } }
+    if (!parts.length) return '';
     return '<div style="margin-top:6px; font-size:0.78rem; color:#555; background:#f6f9fc; border-left:3px solid #2471A3; padding:6px 10px; border-radius:0 5px 5px 0;">'
         + '<b style="color:#1a5276;">Reported in ' + (sources || 'MIST').split(' + ').map(s => s === 'BioGRID'
-            ? '<a href="https://thebiogrid.org/" target="_blank" style="color:#1a5276;">BioGRID</a>'
-            : '<a href="https://www.flyrnai.org/MIST/" target="_blank" style="color:#1a5276;">MIST</a>').join(' + ') + '</b>: '
+            ? '<a href="https://thebiogrid.org/" target="_blank" rel="noopener" style="color:#1a5276;">BioGRID</a>'
+            : '<a href="https://www.flyrnai.org/MIST/" target="_blank" rel="noopener" style="color:#1a5276;">MIST</a>').join(' + ') + '</b>: '
         + parts.join(' &middot; ')
-        + ' &nbsp;<a href="javascript:void(0)" onclick="var c=document.getElementById(\'mist-card\'); if(c){ c.style.display=\'\'; c.scrollIntoView({behavior:\'auto\', block:\'center\'}); }" style="color:#2471A3; font-size:0.74rem; white-space:nowrap;">full PMIDs &uarr;</a></div>';
+        + ' &nbsp;<a href="#" data-livia-jump-mist="1" style="color:#2471A3; font-size:0.74rem; white-space:nowrap;">full PMIDs &uarr;</a></div>';
 }
 
 // Fill the card for these subunits: MIST (one call per subunit) and BioGRID (one call for all pairs)
@@ -235,9 +276,9 @@ async function query(o){
         // count) or when the Gene-ID pair check below finds it in BioGRID.
         const bgLine = (found) => {
             const shown = subs.filter(s => s.bioGridId || (s.geneId && found[s.geneId]));
-            return shown.length ? 'Also on <a href="https://thebiogrid.org/" target="_blank" style="color:#2471A3;">BioGRID</a>: '
-                + shown.map(s => '<a href="https://thebiogrid.org/' + encodeURIComponent(s.bioGridId || found[s.geneId]) + '" target="_blank" style="color:#2471A3;">' + esc(s.sym) + '</a>'
-                    + (s.bioGridN != null ? ' (' + s.bioGridN + ' interactor' + (s.bioGridN == 1 ? '' : 's') + ')' : '')).join(', ') : '';
+            return shown.length ? 'Also on <a href="https://thebiogrid.org/" target="_blank" rel="noopener" style="color:#2471A3;">BioGRID</a>: '
+                + shown.map(s => '<a href="https://thebiogrid.org/' + encodeURIComponent(s.bioGridId || found[s.geneId]) + '" target="_blank" rel="noopener" style="color:#2471A3;">' + esc(s.sym) + '</a>'
+                    + (s.bioGridN != null ? ' (' + esc(s.bioGridN) + ' interactor' + (s.bioGridN == 1 ? '' : 's') + ')' : '')).join(', ') : '';
         };
         linkEl.innerHTML = '<div id="bg-also" style="color:#6B6B6B;">' + bgLine({}) + '</div>';
         if (new Set(withId.map(s => String(s.geneId))).size >= 2){
@@ -252,7 +293,10 @@ async function query(o){
                     const a = withId[i], b = withId[j];
                     const p = res.pairs.get([String(a.geneId), String(b.geneId)].sort((x, y) => x - y).join('|'));
                     if (!p) continue;
-                    const byType = { ppi: new Set(p.pmidsPhysical || []), genetic: new Set(p.pmidsGenetic || []) };
+                    const byType = {
+                        ppi: new Set((p.pmidsPhysical || []).map(validPmid).filter(Boolean)),
+                        genetic: new Set((p.pmidsGenetic || []).map(validPmid).filter(Boolean)),
+                    };
                     for (const t of Object.keys(byType)) if (!byType[t].size) delete byType[t];
                     if (Object.keys(byType).length) bgMap.set(pairKey(a, b), byType);
                 }
@@ -277,7 +321,7 @@ async function query(o){
                 const key = pairKey(s, partner);
                 if (!pairMap.has(key)) pairMap.set(key, {});
                 const bt = pairMap.get(key); const t = r.Interaction_type; if (!bt[t]) bt[t] = new Set();
-                if (r.Reference) String(r.Reference).split(';').map(p => p.trim()).filter(Boolean).forEach(p => bt[t].add(p));
+                if (r.Reference) String(r.Reference).split(';').map(validPmid).filter(Boolean).forEach(p => bt[t].add(p));
             }
         }
         rep.mist = pairMap;

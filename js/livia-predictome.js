@@ -511,9 +511,9 @@ function readAtlasScores() {
 function atlasHead() {
     const tr = document.getElementById('ranks-head'); if (!tr) return;
     if (flyRanksHead0 == null) flyRanksHead0 = tr.innerHTML;
-    const r0 = (flyParsed && flyParsed.rows && flyParsed.rows[0]) || {}, e = (x) => String(x || '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+    const r0 = (flyParsed && flyParsed.rows && flyParsed.rows[0]) || {}, e = (x) => String(x || '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
     const ab = r0['Symbol 1'] && r0['Symbol 2'] ? `(${e(r0['Symbol 1'])} / ${e(r0['Symbol 2'])})` : '(A/B)';   // the two proteins, chain A first, in place of "A/B"
-    tr.innerHTML = (flyAtlas ? '<th>Rank</th><th>Symbol 1</th><th>Symbol 2</th><th>iLIS</th><th>iLIA</th><th>iLISA</th><th>ipTM</th><th>ipSAE</th><th title="lis.py\'s approximation of actifpTM (Varga et al. 2025)">actifpTM*</th><th>pDockQ</th><th>LIpDockQ</th><th>pDockQ2</th><th>LIpDockQ2</th><th>LIR (A/B)</th><th>cLIR (A/B)</th><th>Len (A/B)</th>' : flyRanksHead0).replace(/\(A\/B\)/g, ab);
+    tr.innerHTML = (flyAtlas ? '<th class="ctr">Rank</th><th>Symbol 1</th><th>Symbol 2</th><th class="num">iLIS</th><th class="num">iLIA</th><th class="num">iLISA</th><th class="num">ipTM</th><th class="num">ipSAE</th><th class="num" title="lis.py\'s approximation of actifpTM (Varga et al. 2025)">actifpTM*</th><th class="num">pDockQ</th><th class="num">LIpDockQ</th><th class="num">pDockQ2</th><th class="num">LIpDockQ2</th><th class="num">LIR (A/B)</th><th class="num">cLIR (A/B)</th><th class="num">Len (A/B)</th>' : flyRanksHead0).replace(/\(A\/B\)/g, ab);
     const nt = document.getElementById('atlas-scores-note'); if (nt) nt.hidden = !flyAtlas;
     const pn = document.getElementById('pdq2-note');   // with the Atlas scores, pDockQ2 and LIpDockQ2 are shown: their rows appear and the note keeps only its caveat
     if (pn) { pn.dataset.base = pn.dataset.base || pn.innerHTML; pn.innerHTML = flyAtlas ? 'pDockQ2 and LIpDockQ2 come with the LIVIA Atlas scores (lis.py on the numeric PAE). Because their constants were fitted to DockQ on the original interfaces, LIpDockQ and LIpDockQ2 rank predictions; they are not DockQ estimates.' : pn.dataset.base; }
@@ -524,7 +524,7 @@ function atlasCells(rk) {   // the Atlas's six scores for one rank, or their mea
     let a = {};
     if (rk === 'avg') { for (const k of ATLAS_COLS) { const xs = [...flyAtlas.values()].map((o) => o[k]).filter(Number.isFinite); if (xs.length) a[k] = xs.reduce((x, y) => x + y, 0) / xs.length; } }
     else a = flyAtlas.get(parseInt(rk)) || {};
-    return ATLAS_COLS.map((k) => `<td>${Number.isFinite(a[k]) ? a[k].toFixed(3) : '—'}</td>`).join('');
+    return ATLAS_COLS.map((k) => `<td class="num">${Number.isFinite(a[k]) ? a[k].toFixed(3) : '—'}</td>`).join('');
 }
 
 async function fetchAllRankPdbs() {
@@ -1421,7 +1421,7 @@ function buildConnectionDiagram(row, sym1, sym2, colors, pdbText) {
                     const fullEnd = d.end + cl.info.offset;
                     posText += ` [${fullStart}\u2013${fullEnd} in full]`;
                 }
-                item.innerHTML = `<span style="display:inline-block; width:10px; height:10px; background:${domPalette[di % domPalette.length]}; border:1px solid ${domBorderPalette[di % domBorderPalette.length]}; vertical-align:middle; margin-right:3px; border-radius:2px;"></span>${d.name} (${posText})`;
+                item.innerHTML = `<span style="display:inline-block; width:10px; height:10px; background:${domPalette[di % domPalette.length]}; border:1px solid ${domBorderPalette[di % domBorderPalette.length]}; vertical-align:middle; margin-right:3px; border-radius:2px;"></span>${esc(d.name)} (${esc(posText)})`;
                 row.appendChild(item);
             }
             // TED domain legend items
@@ -1433,14 +1433,15 @@ function buildConnectionDiagram(row, sym1, sym2, colors, pdbText) {
                 if (cl.info && cl.info.offset > 0) {
                     posText += ` [${d.start + cl.info.offset}\u2013${d.end + cl.info.offset} in full]`;
                 }
-                item.innerHTML = `<span style="display:inline-block; width:10px; height:10px; background:${color}99; border:1px solid ${color}; vertical-align:middle; margin-right:3px; border-radius:2px;"></span>${d.name} (${posText})`;
+                item.innerHTML = `<span style="display:inline-block; width:10px; height:10px; background:${color}99; border:1px solid ${color}; vertical-align:middle; margin-right:3px; border-radius:2px;"></span>${esc(d.name)} (${esc(posText)})`;
                 row.appendChild(item);
             }
             // UniProt link
-            if (cl.info && cl.info.accession) {
+            if (cl.info && cl.info.accession && /^[A-Za-z0-9_-]{4,20}$/.test(cl.info.accession)) {
                 const link = document.createElement('a');
-                link.href = `https://www.uniprot.org/uniprot/${cl.info.accession}`;
+                link.href = `https://www.uniprot.org/uniprot/${encodeURIComponent(cl.info.accession)}`;
                 link.target = '_blank';
+                link.rel = 'noopener';
                 link.style.cssText = 'font-size:0.68rem; color:#2471A3;';
                 link.textContent = `UniProt: ${cl.info.accession}`;
                 row.appendChild(link);
@@ -1875,11 +1876,11 @@ function displayPairResults(matches) {
             '<tr>' +
                 '<th>Protein A</th>' +
                 '<th>Protein B</th>' +
-                '<th>iLIS (best)</th>' +
-                '<th>ipTM (best)</th>' +
-                '<th>Len A</th>' +
-                '<th>Len B</th>' +
-                '<th>MIST</th>' +
+                '<th class="num">iLIS (best)</th>' +
+                '<th class="num">ipTM (best)</th>' +
+                '<th class="num">Len A</th>' +
+                '<th class="num">Len B</th>' +
+                '<th class="ctr">MIST</th>' +
             '</tr>' +
         '</thead>' +
         '<tbody></tbody>';
@@ -1895,11 +1896,11 @@ function displayPairResults(matches) {
         tr.innerHTML =
             '<td><strong>' + esc(p.sym1) + '</strong> <span style="color:#707070; font-size:0.72rem;">' + esc(p.fbgn1 || p.prot1) + '</span>' + partial1 + '</td>' +
             '<td><strong>' + esc(p.sym2) + '</strong> <span style="color:#707070; font-size:0.72rem;">' + esc(p.fbgn2 || p.prot2) + '</span>' + partial2 + '</td>' +
-            '<td>' + ilisColor(p.ilisBest) + '</td>' +
-            '<td>' + p.iptmBest.toFixed(2) + '</td>' +
-            '<td>' + p.lenA + '</td>' +
-            '<td>' + p.lenB + '</td>' +
-            '<td>' + mistStr + '</td>';
+            '<td class="num">' + ilisColor(p.ilisBest) + '</td>' +
+            '<td class="num">' + p.iptmBest.toFixed(2) + '</td>' +
+            '<td class="num">' + p.lenA + '</td>' +
+            '<td class="num">' + p.lenB + '</td>' +
+            '<td class="ctr">' + esc(mistStr) + '</td>';
         if (p.detailUrl) {
             tr.addEventListener('click', ((url) => (e) => {
                 if (e.ctrlKey || e.metaKey) {

@@ -310,9 +310,20 @@ fn parse_pae_array(bytes: &[u8], start: usize) -> Option<(Vec<f32>, usize, usize
             b']' => {
                 if depth == 2 && first_row_len == 0 && cur_row_len > 0 {
                     first_row_len = cur_row_len;
-                    let need = first_row_len.saturating_mul(first_row_len);
+                    // Every JSON number occupies >= 2 bytes (digit + delimiter), so a valid matrix
+                    // cannot contain more than bytes.len() / 2 elements. Cap pre-allocation to
+                    // prevent small crafted JSONs from triggering multi-GB OOM aborts.
+                    const MAX_PAE_ELEMENTS: usize = 400_000_000;
+                    let max_possible = bytes.len() / 2;
+                    let need = first_row_len
+                        .checked_mul(first_row_len)
+                        .unwrap_or(usize::MAX)
+                        .min(max_possible)
+                        .min(MAX_PAE_ELEMENTS);
                     if need > vals.capacity() {
-                        vals.reserve_exact(need - vals.len());
+                        if vals.try_reserve_exact(need - vals.len()).is_err() {
+                            return None;
+                        }
                     }
                 }
                 depth -= 1;
@@ -355,14 +366,14 @@ fn parse_pae_array(bytes: &[u8], start: usize) -> Option<(Vec<f32>, usize, usize
         return Some((vals, 0, i));
     }
     let dim = if first_row_len > 0 {
-        if vals.len() == first_row_len * first_row_len {
+        if first_row_len.checked_mul(first_row_len) == Some(vals.len()) {
             first_row_len
         } else {
             return Some((Vec::new(), 0, i));
         }
     } else {
         let r = (vals.len() as f64).sqrt().round() as usize;
-        if r > 0 && r * r == vals.len() {
+        if r > 0 && r.checked_mul(r) == Some(vals.len()) {
             r
         } else {
             return Some((Vec::new(), 0, i));
@@ -679,5 +690,21 @@ mod tests {
         assert_eq!(rf.dim, 2);
         assert!((rf.pae[0] - 0.1).abs() < 1e-6);
         assert!(rf.slim_json.contains("\"ptm\":0.5"));
+    }
+
+    #[test]
+    fn test_malformed_wide_single_row_does_not_oom() {
+        // 50,000-element single row (~100 KB): naive first_row_len^2 prealloc would request 10 GB.
+        let mut payload = Vec::with_capacity(110_000);
+        payload.extend_from_slice(br#"{"pae":[["#);
+        for i in 0..50_000 {
+            if i > 0 {
+                payload.push(b',');
+            }
+            payload.push(b'0');
+        }
+        payload.extend_from_slice(br#"]]}"#);
+        let parsed = parse_pae_json_bytes(&payload);
+        assert!(parsed.is_none());
     }
 }

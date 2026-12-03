@@ -3,12 +3,16 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://gc.zgo.at; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https://livia.goatcounter.com; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'">
     <link rel="icon" type="image/svg+xml" href="favicon.svg">
     <title>LIVIA — About</title>
     <style>
         html { scrollbar-gutter: stable; } * { margin: 0; padding: 0; box-sizing: border-box; }
         body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #f5f7fa; color: #333; }
-        .header { background: white; color: #1a5276; padding: 0.8rem 2rem 0.8rem; border-bottom: 1px solid #e8e8e8; }
+        .skip-link { position: absolute; left: -9999px; top: 0; z-index: 9999; background: #1a5276; color: #fff; padding: 0.5rem 0.9rem; border-radius: 0 0 8px 0; font-size: 0.85rem; font-weight: 600; text-decoration: none; }
+        .skip-link:focus { left: 0; }
+        .header { background: white; color: #1a5276; padding: 0.8rem 0; border-bottom: 1px solid #e8e8e8; }
+        .header > .container { padding-top: 0; padding-bottom: 0; }
         .header h1 { font-size: 1.8rem; font-weight: 700; margin-bottom: 0.15rem; color: #1a5276; letter-spacing: -0.02em; }
         .header p { font-size: 0.92rem; color: #6B6B6B; margin-bottom: 0.8rem; font-weight: 400; }
         .header-brand { display: flex; align-items: center; gap: 0.7rem; margin-bottom: 0.65rem; }
@@ -67,13 +71,17 @@
         .prereq h4 { color: #1a5276; margin-bottom: 0.5rem; }
         .prereq ul { padding-left: 1.2rem; font-size: 0.9rem; color: #555; line-height: 1.8; }
         .prereq a { color: #2471A3; }
+        .about-tbl-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+        .about-tbl { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+        .about-tbl th { text-align: left; padding: 0.5rem 0.8rem; color: #1a5276; background: #f8f9fa; vertical-align: top; }
+        .about-tbl td { padding: 0.5rem 0.8rem; border-top: 1px solid #eee; vertical-align: top; }
         @media (max-width: 600px) {   /* "What leaves your browser": one stacked card per row on a phone */
-            .data-table tr:first-child { display: none; }
-            .data-table tr { display: block; border-top: 1px solid #eee; padding: 0.45rem 0; }
-            .data-table td { display: block; border: none !important; padding: 0.12rem 0.2rem !important; }
-            .data-table td:first-child { font-weight: 600; color: #333; }
-            .data-table td:nth-child(2)::before { content: 'To: '; font-weight: 600; color: #1a5276; }
-            .data-table td:nth-child(3)::before { content: 'When: '; font-weight: 600; color: #1a5276; }
+            .data-table thead { display: none; }
+            .data-table tbody tr { display: block; border-top: 1px solid #eee; padding: 0.45rem 0; }
+            .data-table tbody td { display: block; border: none !important; padding: 0.12rem 0.2rem !important; }
+            .data-table tbody td:first-child { font-weight: 600; color: #333; }
+            .data-table tbody td:nth-child(2)::before { content: 'To: '; font-weight: 600; color: #1a5276; }
+            .data-table tbody td:nth-child(3)::before { content: 'When: '; font-weight: 600; color: #1a5276; }
         }
 
         .subsection { background: white; border-radius: 12px; padding: 1.2rem 1.5rem; box-shadow: 0 1px 3px rgba(0,0,0,0.08); margin-bottom: 1.5rem; }
@@ -91,13 +99,17 @@
         .features-list ul { padding-left: 1.2rem; margin-top: 0.2rem; margin-bottom: 0.2rem; }
 
         @media (max-width: 768px) {
-            .header { padding: 0.55rem 0.8rem 0.5rem; }
+            .header { padding: 0.55rem 0 0.5rem; }
             .header-brand { align-items: flex-start; gap: 0.55rem; margin-bottom: 0.45rem; }
             .header-brand .brand-mark { width: 30px; height: 30px; margin-top: 2px; }
             .header h1 { font-size: 1.18rem; line-height: 1.22; }
+            .header p { font-size: 0.8rem; line-height: 1.35; }
             .header-links { flex-wrap: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none; gap: 0.35rem; padding: 9px 2px 3px; margin: -6px -2px 0; }
             .header-links::-webkit-scrollbar { display: none; }
-            .header-links a { flex: 0 0 auto; white-space: nowrap; font-size: 0.78rem; padding: 0.42rem 0.65rem; min-height: 34px; display: inline-flex; align-items: center; }
+            .header-links a { flex: 0 0 auto; white-space: nowrap; font-size: 0.78rem; padding: 0.45rem 0.68rem; min-height: 36px; display: inline-flex; align-items: center; }
+            .container { padding: 0.85rem; }
+            .header > .container { padding-top: 0; padding-bottom: 0; }
+            .subsection { padding: 0.95rem 1.05rem; }
         }
         .footer { text-align: center; padding: 1.5rem 2rem; font-size: 0.8rem; color: #707070; }
         .footer a { color: #2471A3; text-decoration: none; }
@@ -105,9 +117,9 @@
     </style>
 </head>
 <body>
-
+<a class="skip-link" href="#main-content">Skip to main content</a>
 <div class="header">
-    <div class="container" role="main">
+    <div class="container">
         <div class="header-brand">
             <a class="brand-home" href="index.html" aria-label="LIVIA Home"><svg class="brand-mark" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="12" fill="#1A5276"/><path d="M20 14V47H47" stroke="#fff" stroke-width="9" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg></a>
             <div>
@@ -127,12 +139,12 @@
             <a href="https://flyark.github.io/livia-atlas/" target="_blank" rel="noopener">LIVIA Atlas<span class="new-tag">new</span></a>
             <a href="tutorials.html">Tutorials</a>
             <a href="about.html" class="active">About</a>
-            <a href="https://github.com/flyark/LIVIA" target="_blank">GitHub</a>
+            <a href="https://github.com/flyark/LIVIA" target="_blank" rel="noopener">GitHub</a>
         </div>
     </div>
 </div>
 
-<div class="container">
+<div class="container" id="main-content" role="main">
 
     <div class="prereq">
         <ul>
@@ -148,16 +160,20 @@
     <div class="tool-section" id="data">
         <h2 class="tool-title">What leaves your browser</h2>
         <p style="font-size:0.9rem; color:#555; line-height:1.7;">LIVIA has no server for your data. Every file you load (structures, PAE and confidence files, lis.py CSVs, bundles) is read and analyzed in your browser and is never uploaded. To add names, domains and reported interactions, some pages look things up at public services. This is everything they send:</p>
-        <table class="data-table" style="width:100%; border-collapse:collapse; font-size:0.88rem; margin-top:0.6rem;">
-            <tr style="background:#f8f9fa;"><th style="text-align:left; padding:0.5rem 0.8rem; color:#1a5276;">What is sent</th><th style="text-align:left; padding:0.5rem 0.8rem; color:#1a5276;">To</th><th style="text-align:left; padding:0.5rem 0.8rem; color:#1a5276;">When</th></tr>
-            <tr><td style="padding:0.5rem 0.8rem; border-top:1px solid #eee;">A checksum of each chain&rsquo;s sequence (LIVIA&rsquo;s own index receives only its first three characters)</td><td style="padding:0.5rem 0.8rem; border-top:1px solid #eee;">LIVIA&rsquo;s sequence index (flyark.github.io) and UniProt</td><td style="padding:0.5rem 0.8rem; border-top:1px solid #eee;">Prediction Analysis and cLIP, to name each chain</td></tr>
-            <tr><td style="padding:0.5rem 0.8rem; border-top:1px solid #eee;"><strong>A chain&rsquo;s amino-acid sequence</strong></td><td style="padding:0.5rem 0.8rem; border-top:1px solid #eee;">EBI BLAST (ebi.ac.uk)</td><td style="padding:0.5rem 0.8rem; border-top:1px solid #eee;">Prediction Analysis only, when you click <em>Identify by BLAST</em> beside a chain of 25 or more residues that no checksum or name lookup identifies (a construct or a fragment, for example); never automatically</td></tr>
-            <tr><td style="padding:0.5rem 0.8rem; border-top:1px solid #eee;">UniProt accessions</td><td style="padding:0.5rem 0.8rem; border-top:1px solid #eee;">UniProt, InterPro and AlphaFold DB</td><td style="padding:0.5rem 0.8rem; border-top:1px solid #eee;">Once a chain is named, or for an ID you enter: gene names, domains (UniProt, Pfam, TED), pLDDT and AlphaMissense</td></tr>
-            <tr><td style="padding:0.5rem 0.8rem; border-top:1px solid #eee;">NCBI Gene IDs</td><td style="padding:0.5rem 0.8rem; border-top:1px solid #eee;">MIST (flyrnai.org) and BioGRID, through LIVIA&rsquo;s proxy</td><td style="padding:0.5rem 0.8rem; border-top:1px solid #eee;">Reported Interactions, for the named chains</td></tr>
-            <tr><td style="padding:0.5rem 0.8rem; border-top:1px solid #eee;">Gene names or IDs from your data</td><td style="padding:0.5rem 0.8rem; border-top:1px solid #eee;">MyGene.info and UniProt</td><td style="padding:0.5rem 0.8rem; border-top:1px solid #eee;">cLIP and PPI Network, when names are converted to gene symbols</td></tr>
-            <tr><td style="padding:0.5rem 0.8rem; border-top:1px solid #eee;">The address of a prediction you ask for</td><td style="padding:0.5rem 0.8rem; border-top:1px solid #eee;">AlphaFold DB (directly over HTTPS from EBI, or via LIVIA&rsquo;s proxy if blocked/stalled); FlyPredictome (flyrnai.org) and Human Predictome (AWS S3), through LIVIA&rsquo;s proxy</td><td style="padding:0.5rem 0.8rem; border-top:1px solid #eee;">AFDB Dimer, AFDB Monomer Subdomain, FlyPredictome, Ortholog Interactome, and archived models opened from LIVIA Atlas</td></tr>
-            <tr><td style="padding:0.5rem 0.8rem; border-top:1px solid #eee;">A page visit</td><td style="padding:0.5rem 0.8rem; border-top:1px solid #eee;">GoatCounter</td><td style="padding:0.5rem 0.8rem; border-top:1px solid #eee;">Every page: anonymous visit counts, no cookies</td></tr>
+        <div class="about-tbl-wrap" style="margin-top:0.6rem;">
+        <table class="data-table about-tbl" style="font-size:0.88rem;">
+            <thead><tr><th>What is sent</th><th>To</th><th>When</th></tr></thead>
+            <tbody>
+            <tr><td>Sequence checksums (CRC64; for fragments/constructs, also sampled 12-mer seed hashes against LIVIA&rsquo;s sharded index and trimmed prefix/suffix CRC64s to UniProt)</td><td>LIVIA&rsquo;s sequence index (flyark.github.io) and UniProt</td><td>Prediction Analysis (when chain identification is enabled/triggered) and cLIP, to name each chain</td></tr>
+            <tr><td><strong>A chain&rsquo;s amino-acid sequence</strong></td><td>EBI BLAST (ebi.ac.uk)</td><td>Prediction Analysis only, when you explicitly click <em>Identify by BLAST</em> beside a chain of 25 or more residues that no checksum or name lookup identifies (a construct or fragment); never automatically</td></tr>
+            <tr><td>UniProt accessions</td><td>UniProt, InterPro and AlphaFold DB</td><td>Once a chain is named, or for an ID you enter: gene names, domains (UniProt, Pfam, TED), pLDDT and AlphaMissense</td></tr>
+            <tr><td>NCBI Gene IDs (the co-modeled subunit set)</td><td>MIST (flyrnai.org) and BioGRID, through LIVIA&rsquo;s proxy</td><td>Reported Interactions, for chains resolved to UniProt accessions</td></tr>
+            <tr><td>Gene names or IDs from your data</td><td>MyGene.info and UniProt</td><td>cLIP and PPI Network, only when you enable ID-to-symbol conversion or click <em>convert now</em></td></tr>
+            <tr><td>The address of a prediction you ask for</td><td>AlphaFold DB (directly over HTTPS from EBI, or via LIVIA&rsquo;s proxy if blocked/stalled); FlyPredictome (flyrnai.org) and Human Predictome (AWS S3), through LIVIA&rsquo;s proxy</td><td>AFDB Dimer, AFDB Monomer Subdomain, FlyPredictome, Ortholog Interactome, and archived models opened from LIVIA Atlas</td></tr>
+            <tr><td>A page visit (page path; when opened from a <code>?data=</code> URL without a referrer, also the data host/repository name &mdash; never the file, pair, or query)</td><td>GoatCounter</td><td>Every page: anonymous visit counts, no cookies</td></tr>
+            </tbody>
         </table>
+        </div>
         <p style="font-size:0.9rem; color:#555; line-height:1.7; margin-top:0.8rem;">Nothing else leaves your browser: not your structures, not PAE or confidence values, not scores, and not the figures or scripts you download. LIVIA&rsquo;s proxies (a Cloudflare worker) only forward the requests above; the worker caches the public answers it fetches. The worker forwards only to an allow-list of hosts (flyrnai.org, AlphaFold DB, and OSF for prediction bundles that OSF serves without cross-origin headers) and adds the BioGRID access key itself, so the key is never in page code. To have a host added, open an issue on the <a href="https://github.com/flyark/LIVIA/issues" target="_blank" style="color:#2471A3;">LIVIA repository</a>; to run your own copy of the proxy, see <a href="https://github.com/flyark/LIVIA/tree/main/tools/cloudflare-worker" target="_blank" style="color:#2471A3;">tools/cloudflare-worker</a>. The pages also load their visualization libraries (such as Mol* and Plotly) from public CDNs. Where a page says &ldquo;upload&rdquo; (a FASTA, a structure, a list), it means loading the file into your browser; the file is not sent anywhere.</p>
     </div>
 
@@ -290,7 +306,7 @@
             <h3>Quick Start</h3>
             <ol class="quick-steps">
                 <li>Open <a href="dimer.html">AlphaFold DB Dimer Analysis</a> and enter a UniProt ID (e.g. <code>P69905</code>), a model entity ID (e.g. <code>AF-0000000066214167</code>), or a full AlphaFold DB URL</li>
-                <li>Click <strong>Search Dimers</strong> &mdash; a table of available dimer complexes appears with LIS, ipTM, and ipSAE scores</li>
+                <li>Click <strong>Search</strong> &mdash; a table of available dimer complexes appears with LIS, ipTM, and ipSAE scores</li>
                 <li>Click a dimer row in the table to load it &mdash; the tool fetches CIF and PAE data from AlphaFold DB automatically</li>
                 <li>Review PAE/LIS/cLIS maps, sequence viewer, and metrics (iLIS, LIS, cLIS, ipTM, ipSAE)</li>
                 <li>Download the script (.cxc/.pml) and structure file, place them in the same folder, then open the script in ChimeraX or PyMOL</li>
@@ -303,7 +319,7 @@
                 <li><strong>Flexible input</strong> &mdash; accepts UniProt ID, AlphaFold model entity ID, or full AlphaFold DB URL</li>
                 <li><strong>Dimer search table</strong> &mdash; lists all available dimer predictions for a protein with complex name, type, gene names, LIS, ipTM, and ipSAE; click any row to select</li>
                 <li><strong>Auto-fetch from AlphaFold DB</strong> &mdash; CIF structure and PAE matrix are fetched directly from the database</li>
-                <li><strong>PAE/LIS/cLIS maps</strong> &mdash; same colormaps as the Universal tool (bwr, Blues, Greens)</li>
+                <li><strong>PAE/LIS/cLIS maps</strong> &mdash; same colormaps as Prediction Analysis (bwr, Blues, Greens)</li>
                 <li><strong>Sequence viewer</strong> &mdash; amino acid letters with LIR (light) and cLIR (dark) highlighting per chain</li>
                 <li><strong>Reported Interactions (<a href="https://www.flyrnai.org/MIST/" target="_blank" style="color:#2471A3;">MIST</a>)</strong> &mdash; checks whether the pair is already reported as a physical or genetic interaction</li>
                 <li><strong>Linear Contact Map</strong> &mdash; lines connect cLIR residue pairs in physical contact, with optional UniProt/Pfam and TED domain tracks, pLDDT coloring, and reported-interaction (MIST) counts alongside</li>
@@ -349,12 +365,12 @@
                     </ul>
                     Regions are segments of the chain, not annotated domains: compare them with the protein's UniProt or Pfam domains.
                 </li>
-                <li><strong>Intramolecular iLIS</strong> &mdash; iLIS between every pair of detected regions; the 10% FPR cutoff (0.223) was set for pairs of proteins, so for regions of one chain it is a guide, not a calibrated rate</li>
+                <li><strong>Intramolecular iLIS</strong> &mdash; iLIS between every pair of detected regions; the Moderate confidence cutoff (iLIS &ge; 0.223; calibrated at 10% empirical FPR for pairs of proteins) serves as a guide for regions of one chain rather than a calibrated rate</li>
                 <li><strong>Score matrix</strong> &mdash; iLIS (lower-left) / iLISA (upper-right) between regions</li>
                 <li><strong>PAE/LIS/cLIS maps</strong> &mdash; same colormaps (bwr, Blues, Greens) with domain boundaries overlaid</li>
                 <li><strong>Circular Contact Map</strong> &mdash; chord diagram with a domain arc per detected subdomain, cLIR contact lines, an optional pLDDT ring, and a residue-position tick ruler</li>
                 <li><strong>Sequence viewer</strong> &mdash; amino acid letters with LIR (light) and cLIR (dark) highlighting per domain pair</li>
-                <li><strong>script presets</strong> &mdash; domain-colored view (default), pLDDT coloring, color by chain, color by polymer</li>
+                <li><strong>Script presets</strong> &mdash; domain-colored view (default), pLDDT coloring, color by chain, color by polymer</li>
                 <li><strong>Downloads</strong> &mdash; .cxc script, .pdb structure, CSV with domain pair metrics</li>
             </ul>
         </div>
@@ -420,7 +436,7 @@
             <ul class="features-list">
                 <li><strong>Same input as cLIP</strong> &mdash; a <code>lis.py</code> CSV or a ZIP of CSVs; a FASTA can be included (dropped alongside, or inside the ZIP) to carry sequences to cLIP</li>
                 <li><strong>Leiden communities in-browser</strong> &mdash; compiled WebAssembly graph engine, with a choice of modularity or CPM objective, adjustable resolution and seed</li>
-                <li><strong>iLIS threshold</strong> &mdash; edges kept at or above an adjustable iLIS cutoff, with FPR reference marks</li>
+                <li><strong>iLIS threshold</strong> &mdash; edges kept at or above an adjustable iLIS cutoff, with confidence tier presets (Moderate / High / Very high)</li>
                 <li><strong>Identity map &amp; node subset</strong> &mdash; relabel nodes to your own names, or rebuild the network from a chosen subset of proteins</li>
                 <li><strong>Layouts &amp; styling</strong> &mdash; force and other layouts; color nodes by community, degree, or interaction strength (&Sigma; iLIS); adjustable node size and edge width</li>
                 <li><strong>Exports</strong> &mdash; SVG (current view or the full network), node/edge CSVs, and a Cytoscape file</li>
@@ -486,14 +502,18 @@
         <div class="subsection">
             <h3>Map Colormaps</h3>
             <p>PAE, LIS and cLIS maps use fixed colormaps, not affected by the color presets. The Score Matrix shows iLIS (lower-left, Oranges) and iLISA (upper-right, Greens) by default; each triangle's metric and colormap can be changed.</p>
-            <table style="width:100%; border-collapse:collapse; font-size:0.9rem; margin-top:0.5rem;">
-                <tr style="background:#f8f9fa;"><th style="text-align:left; padding:0.5rem 0.8rem; color:#1a5276;">Map</th><th style="text-align:left; padding:0.5rem 0.8rem; color:#1a5276;">Colormap</th><th style="text-align:left; padding:0.5rem 0.8rem; color:#1a5276;">Scale</th></tr>
-                <tr><td style="padding:0.5rem 0.8rem; border-top:1px solid #eee;"><strong>PAE map</strong></td><td style="padding:0.5rem 0.8rem; border-top:1px solid #eee;"><span style="color:#2471A3;">blue</span> &ndash; white &ndash; <span style="color:#c0392b;">red</span> (bwr)</td><td style="padding:0.5rem 0.8rem; border-top:1px solid #eee;">0 &Aring; (confident) &rarr; 30 &Aring; (uncertain)</td></tr>
-                <tr><td style="padding:0.5rem 0.8rem; border-top:1px solid #eee;"><strong>LIS map</strong></td><td style="padding:0.5rem 0.8rem; border-top:1px solid #eee;">matplotlib <span style="color:#2471A3;">Blues</span></td><td style="padding:0.5rem 0.8rem; border-top:1px solid #eee;">0 &rarr; 1 (higher = stronger interaction)</td></tr>
-                <tr><td style="padding:0.5rem 0.8rem; border-top:1px solid #eee;"><strong>cLIS map</strong></td><td style="padding:0.5rem 0.8rem; border-top:1px solid #eee;">matplotlib <span style="color:#1E7E46;">Greens</span></td><td style="padding:0.5rem 0.8rem; border-top:1px solid #eee;">0 &rarr; 1 (higher = stronger contact-filtered interaction)</td></tr>
-                <tr><td style="padding:0.5rem 0.8rem; border-top:1px solid #eee;"><strong>Score matrix (iLIS, default)</strong></td><td style="padding:0.5rem 0.8rem; border-top:1px solid #eee;">matplotlib <span style="color:#B35A12;">Oranges</span> (selectable)</td><td style="padding:0.5rem 0.8rem; border-top:1px solid #eee;">Lower-left triangle</td></tr>
-                <tr><td style="padding:0.5rem 0.8rem; border-top:1px solid #eee;"><strong>Score matrix (iLISA, default)</strong></td><td style="padding:0.5rem 0.8rem; border-top:1px solid #eee;">matplotlib <span style="color:#1E7E46;">Greens</span> (selectable)</td><td style="padding:0.5rem 0.8rem; border-top:1px solid #eee;">Upper-right triangle</td></tr>
+            <div class="about-tbl-wrap" style="margin-top:0.5rem;">
+            <table class="about-tbl">
+                <thead><tr><th>Map</th><th>Colormap</th><th>Scale</th></tr></thead>
+                <tbody>
+                <tr><td><strong>PAE map</strong></td><td><span style="color:#2471A3;">blue</span> &ndash; white &ndash; <span style="color:#c0392b;">red</span> (bwr)</td><td>0 &Aring; (confident) &rarr; 30 &Aring; (uncertain)</td></tr>
+                <tr><td><strong>LIS map</strong></td><td>matplotlib <span style="color:#2471A3;">Blues</span></td><td>0 &rarr; 1 (higher = stronger interaction)</td></tr>
+                <tr><td><strong>cLIS map</strong></td><td>matplotlib <span style="color:#1E7E46;">Greens</span></td><td>0 &rarr; 1 (higher = stronger contact-filtered interaction)</td></tr>
+                <tr><td><strong>Score matrix (iLIS, default)</strong></td><td>matplotlib <span style="color:#B35A12;">Oranges</span> (selectable)</td><td>Lower-left triangle</td></tr>
+                <tr><td><strong>Score matrix (iLISA, default)</strong></td><td>matplotlib <span style="color:#1E7E46;">Greens</span> (selectable)</td><td>Upper-right triangle</td></tr>
+                </tbody>
             </table>
+            </div>
         </div>
 
         <div class="subsection">
@@ -536,22 +556,27 @@
     <div class="tool-section">
         <h2 class="tool-title">Score Metrics</h2>
 
-        <div style="margin-bottom:1.5rem;">
-            <table style="width:100%; border-collapse:collapse; font-size:0.9rem;">
-                <tr style="background:#f8f9fa;"><th style="text-align:left; padding:0.5rem 0.8rem; color:#1a5276;">Metric</th><th style="text-align:left; padding:0.5rem 0.8rem; color:#1a5276;">Full Name</th><th style="text-align:left; padding:0.5rem 0.8rem; color:#1a5276;">Definition</th></tr>
-                <tr><td style="padding:0.5rem 0.8rem; border-top:1px solid #eee;"><strong>iLIS</strong></td><td style="padding:0.5rem 0.8rem; border-top:1px solid #eee;">integrated LIS</td><td style="padding:0.5rem 0.8rem; border-top:1px solid #eee;">&radic;(LIS &times; cLIS) &mdash; geometric mean of LIS and cLIS; balanced score combining the confident residue pairs (PAE &le; 12 &Aring;) and those also in contact (C&beta; &le; 8 &Aring;)</td></tr>
-                <tr><td style="padding:0.5rem 0.8rem; border-top:1px solid #eee;"><strong>LIS</strong></td><td style="padding:0.5rem 0.8rem; border-top:1px solid #eee;">Local Interaction Score</td><td style="padding:0.5rem 0.8rem; border-top:1px solid #eee;">Average of inversely scaled PAE (0&ndash;1, higher is better) within LIA</td></tr>
-                <tr><td style="padding:0.5rem 0.8rem; border-top:1px solid #eee;"><strong>cLIS</strong></td><td style="padding:0.5rem 0.8rem; border-top:1px solid #eee;">contact-filtered LIS</td><td style="padding:0.5rem 0.8rem; border-top:1px solid #eee;">Average of inversely scaled PAE within cLIA (contact-filtered)</td></tr>
-                <tr><td style="padding:0.5rem 0.8rem; border-top:1px solid #eee;"><strong>LIR</strong></td><td style="padding:0.5rem 0.8rem; border-top:1px solid #eee;">Local Interaction Residues</td><td style="padding:0.5rem 0.8rem; border-top:1px solid #eee;">Residues in the confident interaction region (PAE &le; 12 &Aring;)</td></tr>
-                <tr><td style="padding:0.5rem 0.8rem; border-top:1px solid #eee;"><strong>cLIR</strong></td><td style="padding:0.5rem 0.8rem; border-top:1px solid #eee;">contact residues (LIR also in contact)</td><td style="padding:0.5rem 0.8rem; border-top:1px solid #eee;">Residues in direct physical contact (PAE &le; 12 &Aring; &amp; C&beta; &le; 8 &Aring;)</td></tr>
-                <tr><td style="padding:0.5rem 0.8rem; border-top:1px solid #eee;"><strong>LIA</strong></td><td style="padding:0.5rem 0.8rem; border-top:1px solid #eee;">Local Interaction Area</td><td style="padding:0.5rem 0.8rem; border-top:1px solid #eee;">Confident interaction area (PAE &le; 12 &Aring;)</td></tr>
-                <tr><td style="padding:0.5rem 0.8rem; border-top:1px solid #eee;"><strong>cLIA</strong></td><td style="padding:0.5rem 0.8rem; border-top:1px solid #eee;">contact-filtered LIA</td><td style="padding:0.5rem 0.8rem; border-top:1px solid #eee;">Confident interaction area within contact distance (PAE &le; 12 &Aring; &amp; C&beta; &le; 8 &Aring;)</td></tr>
-                <tr><td style="padding:0.5rem 0.8rem; border-top:1px solid #eee;"><strong>iLIA</strong></td><td style="padding:0.5rem 0.8rem; border-top:1px solid #eee;">integrated LIA</td><td style="padding:0.5rem 0.8rem; border-top:1px solid #eee;">&radic;(LIA &times; cLIA) &mdash; geometric mean of LIA and cLIA, the confident residue pairs counted in each direction (a pair confident both ways counts twice); reflects interface size weighted by contact density</td></tr>
-                <tr><td style="padding:0.5rem 0.8rem; border-top:1px solid #eee;"><strong>iLISA</strong></td><td style="padding:0.5rem 0.8rem; border-top:1px solid #eee;">integrated LIS-area</td><td style="padding:0.5rem 0.8rem; border-top:1px solid #eee;">iLIS &times; iLIA &mdash; composite score combining interface confidence (iLIS) with interface size (iLIA); useful for ranking large vs. small interfaces of comparable confidence (not an affinity)</td></tr>
-                <tr><td style="padding:0.5rem 0.8rem; border-top:1px solid #eee;"><strong>pDockQ</strong></td><td style="padding:0.5rem 0.8rem; border-top:1px solid #eee;">predicted DockQ</td><td style="padding:0.5rem 0.8rem; border-top:1px solid #eee;">The original formula (<a href="https://doi.org/10.1038/s41467-022-28865-w" target="_blank" style="color:#2471A3;">Bryant et al., 2022</a>): interface pLDDT and the number of contacting residue pairs (C&beta; &le; 8&nbsp;&Aring;), with no PAE</td></tr>
-                <tr><td style="padding:0.5rem 0.8rem; border-top:1px solid #eee;"><strong>LIpDockQ</strong></td><td style="padding:0.5rem 0.8rem; border-top:1px solid #eee;">Local Interaction-derived pDockQ</td><td style="padding:0.5rem 0.8rem; border-top:1px solid #eee;">The pDockQ formula computed only on <strong>cLIR</strong> pairs, so contacts the PAE does not support no longer count (<a href="https://doi.org/10.64898/2026.05.01.721633" target="_blank" style="color:#2471A3;">Kim &amp; Perrimon, 2026</a>)</td></tr>
-                <tr><td style="padding:0.5rem 0.8rem; border-top:1px solid #eee;"><strong>pDockQ2</strong></td><td style="padding:0.5rem 0.8rem; border-top:1px solid #eee;">predicted DockQ v2</td><td style="padding:0.5rem 0.8rem; border-top:1px solid #eee;">The original formula (<a href="https://doi.org/10.1093/bioinformatics/btad424" target="_blank" style="color:#2471A3;">Zhu et al., 2023</a>): each contact of the C&alpha;-based interface weighted by its PAE</td></tr>
-                <tr><td style="padding:0.5rem 0.8rem; border-top:1px solid #eee;"><strong>LIpDockQ2</strong></td><td style="padding:0.5rem 0.8rem; border-top:1px solid #eee;">Local Interaction-derived pDockQ2</td><td style="padding:0.5rem 0.8rem; border-top:1px solid #eee;">The pDockQ2 formula computed only on <strong>cLIR</strong> pairs, so a small confident interface is not diluted by a large, poorly placed contact surface (<a href="https://doi.org/10.64898/2026.05.01.721633" target="_blank" style="color:#2471A3;">Kim &amp; Perrimon, 2026</a>)</td></tr>
+        <div class="about-tbl-wrap" style="margin-bottom:1.5rem;">
+            <table class="about-tbl">
+                <thead><tr><th>Metric</th><th>Full Name</th><th>Definition</th></tr></thead>
+                <tbody>
+                <tr><td><strong>iLIS</strong></td><td>integrated LIS</td><td>&radic;(LIS &times; cLIS) &mdash; geometric mean of LIS and cLIS; balanced score combining the confident residue pairs (PAE &le; 12 &Aring;) and those also in contact (C&beta; &le; 8 &Aring;)</td></tr>
+                <tr><td><strong>LIS</strong></td><td>Local Interaction Score</td><td>Average of inversely scaled PAE (0&ndash;1, higher is better) within LIA</td></tr>
+                <tr><td><strong>cLIS</strong></td><td>contact-filtered LIS</td><td>Average of inversely scaled PAE within cLIA (contact-filtered)</td></tr>
+                <tr><td><strong>LIR</strong></td><td>Local Interaction Residues</td><td>Residues in the confident interaction region (PAE &le; 12 &Aring;)</td></tr>
+                <tr><td><strong>cLIR</strong></td><td>contact residues (LIR also in contact)</td><td>Residues in direct physical contact (PAE &le; 12 &Aring; &amp; C&beta; &le; 8 &Aring;)</td></tr>
+                <tr><td><strong>LIA</strong></td><td>Local Interaction Area</td><td>Confident interaction area (PAE &le; 12 &Aring;)</td></tr>
+                <tr><td><strong>cLIA</strong></td><td>contact-filtered LIA</td><td>Confident interaction area within contact distance (PAE &le; 12 &Aring; &amp; C&beta; &le; 8 &Aring;)</td></tr>
+                <tr><td><strong>iLIA</strong></td><td>integrated LIA</td><td>&radic;(LIA &times; cLIA) &mdash; geometric mean of LIA and cLIA, the confident residue pairs counted in each direction (a pair confident both ways counts twice); reflects interface size weighted by contact density</td></tr>
+                <tr><td><strong>iLISA</strong></td><td>integrated LIS-area</td><td>iLIS &times; iLIA &mdash; composite score combining interface confidence (iLIS) with interface size (iLIA); useful for ranking large vs. small interfaces of comparable confidence (not an affinity)</td></tr>
+                <tr><td><strong>ipTM</strong></td><td>interface predicted TM-score</td><td>Global interface confidence reported by the prediction model (marked &dagger; when estimated from PAE for formats that omit per-chain-pair ipTM)</td></tr>
+                <tr><td><strong>ipSAE</strong></td><td>interaction prediction Score from Aligned Errors</td><td>Maximum per-residue pTM-like score over inter-chain pairs with PAE &lt; 10 &Aring;, taking the larger of the two directions (<a href="https://doi.org/10.1101/2025.02.10.637595" target="_blank" style="color:#2471A3;">Dunbrack, 2025</a>)</td></tr>
+                <tr><td><strong>actifpTM*</strong></td><td>approximate actual interface pTM</td><td><code>lis.py</code>&rsquo;s binary-contact approximation of actual interface pTM over contacting residue pairs (C&beta; &le; 8 &Aring;), best residue in either direction (<a href="https://doi.org/10.1093/bioinformatics/btaf107" target="_blank" style="color:#2471A3;">Varga et al., 2025</a>); runs higher than the distogram-weighted metric</td></tr>
+                <tr><td><strong>pDockQ</strong></td><td>predicted DockQ</td><td>The original formula (<a href="https://doi.org/10.1038/s41467-022-28865-w" target="_blank" style="color:#2471A3;">Bryant et al., 2022</a>): interface pLDDT and the number of contacting residue pairs (C&beta; &le; 8&nbsp;&Aring;), with no PAE</td></tr>
+                <tr><td><strong>LIpDockQ</strong></td><td>Local Interaction-derived pDockQ</td><td>The pDockQ formula computed only on <strong>cLIR</strong> pairs, so contacts the PAE does not support no longer count (<a href="https://doi.org/10.64898/2026.05.01.721633" target="_blank" style="color:#2471A3;">Kim &amp; Perrimon, 2026</a>)</td></tr>
+                <tr><td><strong>pDockQ2</strong></td><td>predicted DockQ v2</td><td>The original formula (<a href="https://doi.org/10.1093/bioinformatics/btad424" target="_blank" style="color:#2471A3;">Zhu et al., 2023</a>): each contact of the C&alpha;-based interface weighted by its PAE</td></tr>
+                <tr><td><strong>LIpDockQ2</strong></td><td>Local Interaction-derived pDockQ2</td><td>The pDockQ2 formula computed only on <strong>cLIR</strong> pairs, so a small confident interface is not diluted by a large, poorly placed contact surface (<a href="https://doi.org/10.64898/2026.05.01.721633" target="_blank" style="color:#2471A3;">Kim &amp; Perrimon, 2026</a>)</td></tr>
+                </tbody>
             </table>
         </div>
 
@@ -569,10 +594,10 @@
                 <strong>Additional confidence metrics:</strong> <strong>ipSAE</strong> (interaction prediction Score from Aligned Errors; <a href="https://doi.org/10.1101/2025.02.10.637595" target="_blank" style="color:#2471A3;">Dunbrack, 2025</a>) scores inter-chain residue pairs with PAE below 10 &Aring; (no distance filter) with a pTM-like function, d0 set per residue from its count of partner residues with PAE below 10 &Aring;; the score is the maximum over residues, and LIVIA reports the larger of the two directions (chain A to B, chain B to A). <strong>actifpTM*</strong> (binary-contact approximation of actual interface pTM; <a href="https://doi.org/10.1093/bioinformatics/btaf107" target="_blank" style="color:#2471A3;">Varga et al., 2025</a>): LIVIA and lis.py report an approximation, the TM-score transform of the PAE over residue pairs in contact (C&beta; cutoff), best residue in either direction, in place of the published weighting by predicted contact probabilities (which needs the model's distogram). It runs higher than the published value (ColabFold p53&ndash;MDM2: 0.97&ndash;0.98 against ColabFold's own 0.90&ndash;0.95), and the actifpTM* cutoffs were benchmarked on this approximation. A platform's own actifpTM, such as ColabFold's <code>actifptm</code>, is not used. Tables mark the approximation with an asterisk: actifpTM*.
             </p>
             <p style="font-size:0.9rem; color:#555; line-height:1.6; margin-top:0.5rem;">
-                <strong>pDockQ family:</strong> <strong>pDockQ</strong> (<a href="https://doi.org/10.1038/s41467-022-28865-w" target="_blank" style="color:#2471A3;">Bryant, Pozzati &amp; Elofsson, 2022</a>) and <strong>pDockQ2</strong> (<a href="https://doi.org/10.1093/bioinformatics/btad424" target="_blank" style="color:#2471A3;">Zhu et al., 2023</a>) are reproduced here exactly as published: pDockQ is a sigmoid on mean interface pLDDT &times; log(interface contact count), over a purely geometric interface (C&beta;&ndash;C&beta; &le; 8 &Aring;, C&alpha; for glycine &mdash; no PAE at all; LIVIA's pDockQ follows the C&beta; cutoff if it is changed from 8 &Aring;); pDockQ2 is the same sigmoid form, refit to mean pLDDT &times; mean PAE-decay over a C&alpha;&ndash;C&alpha; &le; 8 &Aring; interface. Neither formula gates which residue pairs count as "interface" by PAE &mdash; a pair the model happened to place close together, without genuine confidence in their relative orientation, still counts toward pDockQ, and is only down-weighted (not excluded) in pDockQ2. <strong>LIpDockQ</strong> and <strong>LIpDockQ2</strong> apply the identical published formulas to this file's own <strong>cLIR</strong> interface (PAE &le; cutoff <em>and</em> physical contact) instead of the original pure-distance one, so a geometrically-close but PAE-unconfident pair is excluded from the interface entirely, rather than merely down-weighted. (Note: despite the "LI" prefix, LIpDockQ/LIpDockQ2 are built on the contact-filtered <strong>cLIR</strong> interface, not the PAE-only <strong>LIR</strong> &mdash; the LI/c naming convention used elsewhere on this page does not apply here.)
+                <strong>pDockQ family:</strong> <strong>pDockQ</strong> (<a href="https://doi.org/10.1038/s41467-022-28865-w" target="_blank" style="color:#2471A3;">Bryant, Pozzati &amp; Elofsson, 2022</a>) and <strong>pDockQ2</strong> (<a href="https://doi.org/10.1093/bioinformatics/btad424" target="_blank" style="color:#2471A3;">Zhu et al., 2023</a>) are reproduced here exactly as published: pDockQ is a sigmoid on mean interface pLDDT &times; log(interface contact count), over a purely geometric interface (C&beta;&ndash;C&beta; &le; 8 &Aring;, C&alpha; for glycine &mdash; no PAE at all; LIVIA's pDockQ follows the C&beta; cutoff if it is changed from 8 &Aring;); pDockQ2 is the same sigmoid form, refit to mean pLDDT &times; mean PAE-decay over a C&alpha;&ndash;C&alpha; &le; 8 &Aring; interface. Neither formula gates which residue pairs count as "interface" by PAE &mdash; a pair the model happened to place close together, without genuine confidence in their relative orientation, still counts toward pDockQ, and is only down-weighted (not excluded) in pDockQ2. <strong>LIpDockQ</strong> and <strong>LIpDockQ2</strong> apply the identical published formulas to LIVIA&rsquo;s PAE- and contact-gated <strong>cLIR</strong> interface (PAE &le; cutoff <em>and</em> physical contact) instead of the original pure-distance one, so a geometrically-close but PAE-unconfident pair is excluded from the interface entirely, rather than merely down-weighted. (Note: despite the "LI" prefix, LIpDockQ/LIpDockQ2 are built on the contact-filtered <strong>cLIR</strong> interface, not the PAE-only <strong>LIR</strong> &mdash; the LI/c naming convention used elsewhere on this page does not apply here.)
             </p>
             <p style="font-size:0.9rem; color:#555; line-height:1.6; margin-top:0.5rem;">
-                <strong>pDockQ availability:</strong> pDockQ2/LIpDockQ2 need the raw numeric PAE matrix, so they are not computable from a lightweight bundle, a FlyPredictome partner-search result, or a cLIP CSV that doesn't already carry them &mdash; the FlyPredictome partner table shows an estimated LIpDockQ only; the FlyPredictome/Ortholog pair-detail views show pDockQ and LIpDockQ. Only the AFDB Dimer tool computes all four live, once a pair is selected and its structure is fetched.
+                <strong>pDockQ availability:</strong> pDockQ2/LIpDockQ2 need the raw numeric PAE matrix, so they are not computable from a lightweight bundle, a FlyPredictome partner-search result, or a cLIP CSV that doesn't already carry them &mdash; the FlyPredictome partner table shows an estimated LIpDockQ only; the FlyPredictome/Ortholog pair-detail views show pDockQ and LIpDockQ (plus pDockQ2/LIpDockQ2 when opened from LIVIA Atlas). Prediction Analysis and AFDB Dimer compute all four live whenever a structure and numeric PAE matrix are loaded.
             </p>
             <p style="font-size:0.9rem; color:#555; line-height:1.6; margin-top:0.5rem;">
                 <strong>Contact map:</strong> Built from C&beta; atom distances (C&alpha; for glycine). Two residues are in contact if their C&beta;&ndash;C&beta; distance &le; 8 &Aring;. For nucleic acids, phosphorus (P) atoms are used with a 4 &Aring; distance adjustment.
@@ -597,9 +622,9 @@
         <div class="subsection">
             <p>A lightweight bundle shrinks a full prediction &mdash; which for a higher-order complex can be tens to hundreds of MB, dominated by the numeric PAE &mdash; down to a <strong>~1&ndash;5&nbsp;MB</strong> package that LIVIA renders with no loss of any figure: the 3D viewer, chord diagram, contact map, score matrix, and sequence viewer all work exactly like a full load. This works because LIVIA only ever uses the numeric PAE at one point &mdash; computing the LIS metrics and interaction residues &mdash; and those are already in the scores CSV; the bundle keeps that CSV and trades the numeric PAE for a static PAE image.</p>
             <p style="margin-top:0.8rem;"><strong>In-browser, one click:</strong> after loading any prediction, a <strong>&#8595; Lightweight bundle</strong> button appears next to <strong>Download CSV</strong> at the top of the results &mdash; no install, no Python. Adjustable PAE color scale, image size, and font scale before export. To try one immediately, open <a href="universal.html" style="color:#2471A3;">Prediction Analysis</a> and click any of the 6- to 14-subunit higher-order examples (<strong>ORC&ndash;Cdc6</strong>, <strong>CCT/TRiC</strong>, <strong>eIF3</strong>, or <strong>Complex I</strong>, 4.6&ndash;5.9&nbsp;MB each).</p>
-            <p style="margin-top:0.8rem;"><strong>Share by URL or offline:</strong> host a bundle ZIP anywhere public (GitHub Pages, Zenodo, OSF) and share a direct link via <code>universal.html?url=&lt;encoded_zip_url&gt;</code>, or drop a bundle (including offline <code>.zip.js</code> wrappers) straight onto <a href="universal.html" style="color:#2471A3;">Prediction Analysis</a>.</p>
+            <p style="margin-top:0.8rem;"><strong>Share by URL or offline:</strong> host a bundle ZIP anywhere public (GitHub Pages, Zenodo, OSF) and share a direct link via <code>universal.html?data=&lt;encoded_zip_url&gt;</code>, or drop a bundle (including offline <code>.zip.js</code> wrappers) straight onto <a href="universal.html" style="color:#2471A3;">Prediction Analysis</a>.</p>
             <p style="margin-top:0.8rem;"><strong>Command line, for many predictions at once:</strong> use <code>make_lightweight_bundle.py</code> from the <a href="https://github.com/flyark/LIVIA/tree/main/python" target="_blank" style="color:#2471A3; font-weight:600;">python/</a> directory of this repository.</p>
-            <div style="background:#1e1e2e; color:#cdd6f4; border-radius:8px; padding:0.8rem; font-family:monospace; font-size:0.82rem; line-height:1.6; margin-top:0.6rem;">
+            <div style="background:#1e1e2e; color:#cdd6f4; border-radius:8px; padding:0.8rem; font-family:monospace; font-size:0.82rem; line-height:1.6; margin-top:0.6rem; overflow-x:auto;">
                 <span style="color:#89b4fa;">python</span> make_lightweight_bundle.py fold_mycomplex.zip -o bundles/<br>
                 <span style="color:#89b4fa;">python</span> make_lightweight_bundle.py preds/*.zip -o bundles/ &nbsp;<span style="color:#9399B2;"># batch, one bundle per prediction</span><br>
                 <span style="color:#89b4fa;">python</span> make_lightweight_bundle.py --check bundles/*.zip &nbsp;<span style="color:#9399B2;"># verify before publishing/sharing</span>
@@ -617,14 +642,14 @@
         <h2 class="tool-title">Batch Analysis</h2>
         <div class="subsection">
             <p>For large-scale batch analysis of many predictions, use <code>lis.py</code> from the <a href="https://github.com/flyark/AFM-LIS" target="_blank" style="color:#2471A3; font-weight:600;">AFM-LIS</a> repository. It supports all the same platforms (AlphaFold3, ColabFold, Boltz, Chai-1, OpenFold3, Protenix-v2, ESMFold2), auto-detects the prediction format, and outputs CSV.</p>
-            <div style="background:#1e1e2e; color:#cdd6f4; border-radius:8px; padding:0.8rem; font-family:monospace; font-size:0.82rem; line-height:1.6; margin-top:0.6rem;">
+            <div style="background:#1e1e2e; color:#cdd6f4; border-radius:8px; padding:0.8rem; font-family:monospace; font-size:0.82rem; line-height:1.6; margin-top:0.6rem; overflow-x:auto;">
                 <span style="color:#89b4fa;">python</span> lis.py /path/to/predictions/<br>
                 <span style="color:#89b4fa;">python</span> lis.py /path/to/predictions/ -w 4 &nbsp;<span style="color:#9399B2;"># parallel with 4 CPUs</span>
             </div>
             <p style="margin-top:0.5rem;">Features: <code>.gz</code>/<code>.xz</code> decompression, incremental CSV output (safe to interrupt and resume), progress bar with ETA.</p>
 
             <p style="margin-top:1.2rem;">For batch generation of ChimeraX visualization scripts from the <code>lis.py</code> CSV, use <code>lis_to_cxc.py</code> (also in <a href="https://github.com/flyark/AFM-LIS" target="_blank" style="color:#2471A3; font-weight:600;">AFM-LIS</a>). It writes one <code>.cxc</code> per fold &times; rank with LIR (light) and cLIR (dark) per-chain coloring, an iLIS/cLIS label panel, and an optional LIR-only partial PDB for Foldseek-multimer search.</p>
-            <div style="background:#1e1e2e; color:#cdd6f4; border-radius:8px; padding:0.8rem; font-family:monospace; font-size:0.82rem; line-height:1.6; margin-top:0.6rem;">
+            <div style="background:#1e1e2e; color:#cdd6f4; border-radius:8px; padding:0.8rem; font-family:monospace; font-size:0.82rem; line-height:1.6; margin-top:0.6rem; overflow-x:auto;">
                 <span style="color:#89b4fa;">python</span> lis_to_cxc.py --csv results_lis_analysis.csv --pdb-root . --out cxc/<br>
                 <span style="color:#89b4fa;">python</span> lis_to_cxc.py --csv results.csv --pdb-root . --out cxc/ --best-rank-only --save-lir-pdb &nbsp;<span style="color:#9399B2;"># 1 cxc per fold + Foldseek-ready PDB</span>
             </div>
@@ -687,14 +712,14 @@
             <div style="margin-top:1.5rem; padding:1rem; background:#eaf2f8; border-radius:8px;">
                 <p style="font-weight:600; color:#1a5276; margin-bottom:0.4rem;">Cite this tool</p>
                 <p style="font-size:0.82rem; color:#555; line-height:1.6;">If you use LIVIA in your research, please cite:</p>
-                <div style="background:white; border:1px solid #d0d8e0; border-radius:6px; padding:0.6rem 0.8rem; margin-top:0.4rem; font-size:0.78rem; font-family:'SF Mono','Fira Code',monospace; line-height:1.5; color:#333;">
+                <div style="background:white; border:1px solid #d0d8e0; border-radius:6px; padding:0.6rem 0.8rem; margin-top:0.4rem; font-size:0.78rem; font-family:'SF Mono','Fira Code',monospace; line-height:1.5; color:#333; overflow-wrap:anywhere;">
                     Kim, A.-R. &amp; Perrimon, N. (2026). LIVIA: a browser-based tool for assessing and visualizing predicted protein interactions. <em>bioRxiv</em>. <a href="https://doi.org/10.64898/2026.05.01.721633" target="_blank" style="color:#2471A3;">https://doi.org/10.64898/2026.05.01.721633</a>
                 </div>
                 <p style="font-size:0.82rem; color:#555; line-height:1.6; margin-top:0.8rem;">If you use the LIS or iLIS metric, please also cite:</p>
-                <div style="background:white; border:1px solid #d0d8e0; border-radius:6px; padding:0.6rem 0.8rem; margin-top:0.4rem; font-size:0.78rem; font-family:'SF Mono','Fira Code',monospace; line-height:1.5; color:#333;">
+                <div style="background:white; border:1px solid #d0d8e0; border-radius:6px; padding:0.6rem 0.8rem; margin-top:0.4rem; font-size:0.78rem; font-family:'SF Mono','Fira Code',monospace; line-height:1.5; color:#333; overflow-wrap:anywhere;">
                     Kim, A.-R. et al. (2024). Enhanced Protein-Protein Interaction Discovery via AlphaFold-Multimer. <em>bioRxiv</em>. <a href="https://doi.org/10.1101/2024.02.19.580970" target="_blank" style="color:#2471A3;">https://doi.org/10.1101/2024.02.19.580970</a>
                 </div>
-                <div style="background:white; border:1px solid #d0d8e0; border-radius:6px; padding:0.6rem 0.8rem; margin-top:0.4rem; font-size:0.78rem; font-family:'SF Mono','Fira Code',monospace; line-height:1.5; color:#333;">
+                <div style="background:white; border:1px solid #d0d8e0; border-radius:6px; padding:0.6rem 0.8rem; margin-top:0.4rem; font-size:0.78rem; font-family:'SF Mono','Fira Code',monospace; line-height:1.5; color:#333; overflow-wrap:anywhere;">
                     Kim, A.-R. et al. (2026). FlyPredictome: A structural atlas of predicted protein-protein interactions in <em>Drosophila</em>. <em>bioRxiv</em>. <a href="https://doi.org/10.64898/2026.04.14.718529" target="_blank" style="color:#2471A3;">https://doi.org/10.64898/2026.04.14.718529</a>
                 </div>
             </div>
@@ -704,9 +729,9 @@
 </div>
 
 <div class="footer">
-    <a href="https://github.com/flyark/LIVIA" target="_blank">LIVIA GitHub</a> &middot; <a href="https://github.com/flyark/AFM-LIS" target="_blank">AFM-LIS GitHub</a>
+    <a href="https://github.com/flyark/LIVIA" target="_blank" rel="noopener">LIVIA GitHub</a> &middot; <a href="https://github.com/flyark/AFM-LIS" target="_blank" rel="noopener">AFM-LIS GitHub</a> &middot; <a href="https://flyark.github.io/livia-atlas/" target="_blank" rel="noopener">LIVIA Atlas</a>
     <br>
-    <a href="https://doi.org/10.64898/2026.05.01.721633" target="_blank">Kim &amp; Perrimon (2026)</a>
+    <a href="https://doi.org/10.64898/2026.05.01.721633" target="_blank" rel="noopener">Kim &amp; Perrimon (2026)</a>
     <br>
     Ah-Ram Kim &middot; Harvard Medical School
 </div>

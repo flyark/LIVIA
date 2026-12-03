@@ -3,16 +3,47 @@ FlyPredictome → ChimeraX Web App
 Flask server that wraps the flypredictome_agent pipeline.
 """
 
-from flask import Flask, render_template, request, jsonify, send_file
+from flask import Flask, render_template, request, jsonify, send_file, send_from_directory
 from pathlib import Path
+from urllib.parse import urlparse
 import json
+import os
+import re
 import zipfile
 import io
 
 import flypredictome_agent as agent
 
 app = Flask(__name__, template_folder="templates", static_folder="static")
-OUTPUT_DIR = Path("output")
+OUTPUT_DIR = Path("output").resolve()
+ALLOWED_FLYPREDICTOME_HOSTS = {"www.flyrnai.org", "flyrnai.org"}
+
+
+def _safe_segment(raw: str, fallback: str = "unknown") -> str:
+    cleaned = re.sub(r"[^A-Za-z0-9._-]", "_", str(raw or "").strip())
+    cleaned = cleaned.strip("._-")
+    return cleaned[:80] if cleaned else fallback
+
+
+def _is_valid_flypredictome_url(url: str) -> bool:
+    try:
+        parsed = urlparse(url)
+    except Exception:
+        return False
+    return (
+        parsed.scheme in ("http", "https")
+        and parsed.hostname in ALLOWED_FLYPREDICTOME_HOSTS
+        and parsed.port in (None, 80, 443)
+        and "famdb_details" in parsed.path
+    )
+
+
+def _contained_path(base: Path, *parts: str) -> Path:
+    root = base.resolve()
+    target = root.joinpath(*parts).resolve()
+    if not target.is_relative_to(root):
+        raise ValueError("Path escapes output directory")
+    return target
 
 
 @app.route("/")
@@ -31,7 +62,7 @@ def generate():
     if not url:
         return jsonify({"error": "URL is required"}), 400
 
-    if "flyrnai.org" not in url or "famdb_details" not in url:
+    if not _is_valid_flypredictome_url(url):
         return jsonify({"error": "Please enter a valid FlyPredictome famdb_details URL"}), 400
 
     try:
@@ -54,9 +85,11 @@ def generate():
 
         sym1 = target_row.get("Symbol 1", "unknown1")
         sym2 = target_row.get("Symbol 2", "unknown2")
+        safe_s1 = _safe_segment(sym1, "unknown1")
+        safe_s2 = _safe_segment(sym2, "unknown2")
 
         # Step 3: Download PDB
-        case_dir = OUTPUT_DIR / f"{sym1}_{sym2}"
+        case_dir = _contained_path(OUTPUT_DIR, f"{safe_s1}_{safe_s2}")
         case_dir.mkdir(parents=True, exist_ok=True)
 
         pdb_path = None
@@ -64,8 +97,11 @@ def generate():
             pdb_url = pdb_urls[0]
             if not pdb_url.startswith("http"):
                 pdb_url = f"https://www.flyrnai.org{pdb_url}"
-            pdb_filename = pdb_url.split("/")[-1]
-            pdb_local = case_dir / pdb_filename
+            pdb_parsed = urlparse(pdb_url)
+            if pdb_parsed.scheme not in ("http", "https") or pdb_parsed.hostname not in ALLOWED_FLYPREDICTOME_HOSTS:
+                return jsonify({"error": "Invalid PDB URL host"}), 400
+            pdb_filename = _safe_segment(Path(pdb_parsed.path).name, "structure.pdb")
+            pdb_local = _contained_path(case_dir, pdb_filename)
             if pdb_local.exists():
                 pdb_path = pdb_local
             else:
@@ -114,7 +150,8 @@ def generate():
             colors=colors,
         )
 
-        cxc_path = case_dir / f"{sym1}_{sym2}_interface.cxc"
+        cxc_filename = f"{safe_s1}_{safe_s2}_interface.cxc"
+        cxc_path = _contained_path(case_dir, cxc_filename)
         cxc_path.write_text(cxc_script)
 
         # Build all-ranks summary
@@ -149,9 +186,9 @@ def generate():
             "LIR_A_count": len(target_row.get("LIR_A_set", set())),
             "LIR_B_count": len(target_row.get("LIR_B_set", set())),
             "cxc_script": cxc_script,
-            "cxc_filename": f"{sym1}_{sym2}_interface.cxc",
+            "cxc_filename": cxc_filename,
             "pdb_filename": pdb_name,
-            "case_dir": str(case_dir),
+            "case_dir": f"{safe_s1}_{safe_s2}",
             "all_ranks": all_ranks,
         })
 
@@ -161,29 +198,35 @@ def generate():
 
 @app.route("/api/download/<path:filename>")
 def download_file(filename):
-    """Download a generated file."""
-    filepath = OUTPUT_DIR / filename
-    if filepath.exists():
-        return send_file(filepath, as_attachment=True)
-    return jsonify({"error": "File not found"}), 404
+    """Download a generated file strictly contained within OUTPUT_DIR."""
+    try:
+        _contained_path(OUTPUT_DIR, filename)
+    except ValueError:
+        return jsonify({"error": "Invalid path"}), 400
+    return send_from_directory(OUTPUT_DIR, filename, as_attachment=True)
 
 
 @app.route("/api/download-zip/<sym1>/<sym2>")
 def download_zip(sym1, sym2):
     """Download PDB + CXC as a zip."""
-    case_dir = OUTPUT_DIR / f"{sym1}_{sym2}"
-    if not case_dir.exists():
+    safe_s1 = _safe_segment(sym1, "unknown1")
+    safe_s2 = _safe_segment(sym2, "unknown2")
+    try:
+        case_dir = _contained_path(OUTPUT_DIR, f"{safe_s1}_{safe_s2}")
+    except ValueError:
+        return jsonify({"error": "Invalid path"}), 400
+    if not case_dir.exists() or not case_dir.is_dir():
         return jsonify({"error": "Not found"}), 404
 
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
         for f in case_dir.iterdir():
-            if f.suffix in (".pdb", ".cxc"):
+            if f.is_file() and f.suffix in (".pdb", ".cxc"):
                 zf.write(f, f.name)
     buf.seek(0)
     return send_file(buf, mimetype="application/zip",
                      as_attachment=True,
-                     download_name=f"{sym1}_{sym2}_chimerax.zip")
+                     download_name=f"{safe_s1}_{safe_s2}_chimerax.zip")
 
 
 def generate_cxc_with_colors(
@@ -299,4 +342,4 @@ def generate_cxc_with_colors(
 
 if __name__ == "__main__":
     OUTPUT_DIR.mkdir(exist_ok=True)
-    app.run(debug=True, port=5000)
+    app.run(debug=(os.environ.get("FLASK_DEBUG") == "1"), host="127.0.0.1", port=5000)

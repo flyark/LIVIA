@@ -3,9 +3,10 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'self'; object-src 'none'; script-src 'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' https://cdn.jsdelivr.net https://unpkg.com https://gc.zgo.at; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://unpkg.com; img-src 'self' data: blob: https://livia.goatcounter.com; font-src 'self' data:; frame-src 'self' blob:; connect-src 'self' blob: data: https://alphafold.ebi.ac.uk https://rest.uniprot.org https://www.ebi.ac.uk https://ted.cathdb.info https://livia-proxy.flyark.workers.dev https://flyark.github.io https://livia.goatcounter.com https://gc.zgo.at https://cdn.jsdelivr.net https://unpkg.com;">
     <link rel="icon" type="image/svg+xml" href="favicon.svg">
     <title>LIVIA — AlphaFold DB Monomer Subdomain Analysis</title>
-    <link rel="stylesheet" href="css/livia.css?v=20261123a">
+    <link rel="stylesheet" href="css/livia.css?v=20261203">
     <style>
         /* ── Page-specific styles for Monomer ── */
         .step-link { color: #2471A3; text-decoration: none; }
@@ -98,16 +99,17 @@
         @media (max-width: 768px) {
             .map-row { flex-wrap: wrap; justify-content: center; flex-direction: column; align-items: center; }
             .map-item { width: 100%; }
-            .map-item canvas { width: 100%; height: auto; }
-            canvas { max-width: 100%; height: auto; }
+            .map-item canvas { width: 100%; height: auto !important; }
+            canvas { max-width: 100%; height: auto !important; }
             .colorbar-labels { width: 100%; max-width: 300px; }
         }
     </style>
 </head>
 <body>
+<a class="skip-link" href="#main-content">Skip to main content</a>
 
 <div class="header">
-    <div class="container" role="main">
+    <div class="container">
         <div class="header-brand">
             <a class="brand-home" href="index.html" aria-label="LIVIA Home"><svg class="brand-mark" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="12" fill="#1A5276"/><path d="M20 14V47H47" stroke="#fff" stroke-width="9" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg></a>
             <div>
@@ -132,7 +134,7 @@
     </div>
 </div>
 
-<div class="container">
+<div class="container" id="main-content" role="main">
 
     <!-- Bookmarklet tip -->
     <a href="tutorials.html#bm-install" style="display:flex; align-items:center; gap:0.6rem; background:#eaf2f8; border:1px solid #d4e3f0; border-radius:8px; padding:0.5rem 0.9rem; margin-bottom:1rem; text-decoration:none; color:#1a5276; font-size:0.85rem;">
@@ -144,27 +146,27 @@
     <!-- Step 1: Fetch -->
     <div class="card">
         <div class="step-header">Fetch AlphaFold Monomer Prediction &nbsp;<span style="font-weight:400; font-size:0.8rem; color:#6B6B6B;">(the prediction is fetched from AlphaFold DB; all analysis runs in your browser &middot; <a href="about.html#data" style="color:#2471A3;">what LIVIA looks up online</a>)</span></div>
-        <label>UniProt ID or AlphaFold DB URL</label>
+        <label for="uniprot-input">UniProt ID or AlphaFold DB URL</label>
         <div style="display:flex; gap:0.5rem; align-items:flex-start;">
             <div class="ac-wrap" style="flex:1;">
-                <input type="text" id="uniprot-input" value="Q8TF76" placeholder="e.g. Q8TF76, P31749, or protein name" autocomplete="off" style="width:100%; padding:0.5rem 0.8rem; border:2px solid #e0e0e0; border-radius:8px; font-size:0.9rem;">
+                <input type="text" id="uniprot-input" aria-label="UniProt ID or AlphaFold DB URL" value="Q8TF76" placeholder="e.g. Q8TF76, P31749, or protein name" autocomplete="off" style="width:100%; padding:0.5rem 0.8rem; border:2px solid #e0e0e0; border-radius:8px; font-size:0.9rem;">
                 <div class="ac-list" id="ac-list"></div>
             </div>
-            <button class="btn btn-primary" style="margin:0;" id="btn-fetch" onclick="fetchData()">Fetch</button>
+            <button type="button" class="btn btn-primary" style="margin:0;" id="btn-fetch" onclick="fetchData()">Fetch</button>
         </div>
         <div style="display:flex; gap:0.4rem; flex-wrap:wrap; margin-top:0.5rem; align-items:center;">
             <span style="font-size:0.8rem; color:#6B6B6B;">Examples:</span>
-            <button class="example-btn" onclick="loadExample('Q8INB9')">Akt (Drosophila)</button>
-            <button class="example-btn" onclick="loadExample('Q8TF76')">Haspin</button>
-            <button class="example-btn" onclick="loadExample('Q15858')">SCN9A</button>
-            <button class="example-btn" onclick="loadExample('P18206')">Vinculin</button>
-            <button class="example-btn" onclick="loadExample('P43403')">ZAP-70</button>
-            <button class="example-btn" onclick="loadExample('P12931')">c-Src</button>
-            <button class="example-btn" onclick="loadExample('O60674')">JAK2</button>
-            <button class="example-btn" onclick="loadExample('Q05397')">FAK</button>
-            <button class="example-btn" onclick="loadExample('Q13153')">PAK1</button>
+            <button type="button" class="example-btn" onclick="loadExample('Q8INB9')">Akt (Drosophila)</button>
+            <button type="button" class="example-btn" onclick="loadExample('Q8TF76')">Haspin</button>
+            <button type="button" class="example-btn" onclick="loadExample('Q15858')">SCN9A</button>
+            <button type="button" class="example-btn" onclick="loadExample('P18206')">Vinculin</button>
+            <button type="button" class="example-btn" onclick="loadExample('P43403')">ZAP-70</button>
+            <button type="button" class="example-btn" onclick="loadExample('P12931')">c-Src</button>
+            <button type="button" class="example-btn" onclick="loadExample('O60674')">JAK2</button>
+            <button type="button" class="example-btn" onclick="loadExample('Q05397')">FAK</button>
+            <button type="button" class="example-btn" onclick="loadExample('Q13153')">PAK1</button>
         </div>
-        <div class="status" id="status"></div>
+        <div class="status" id="status" role="status" aria-live="polite"></div>
         <div id="external-links" style="display:none; font-size:0.82rem; margin-top:0.3rem;"></div>
         <div id="protein-info" style="display:none; margin-top:0.5rem; padding:0.6rem 0.8rem; background:#f8f9fa; border-radius:8px; font-size:0.82rem; line-height:1.5; border:1px solid #e8e8e8;"></div>
     </div>
@@ -180,29 +182,29 @@
                 <label>Regions</label>
                 <div id="regions-container" style="max-height:350px; overflow-y:auto;"></div>
                 <div class="btn-row">
-                    <button class="btn-secondary" onclick="addRegion()">+ Add Region</button>
-                    <button class="btn-secondary" onclick="detectAndCalculate()">Detect Regions</button>
-                    <button class="btn btn-primary" style="margin:0;" id="btn-calculate" onclick="detectAndCalculate()">Calculate</button>
+                    <button type="button" class="btn-secondary" onclick="addRegion()">+ Add Region</button>
+                    <button type="button" class="btn-secondary" onclick="detectAndCalculate()">Detect Regions</button>
+                    <button type="button" class="btn btn-primary" style="margin:0;" id="btn-calculate" onclick="detectAndCalculate()">Calculate</button>
                 </div>
                 <div id="detect-settings" style="margin-top:0.8rem; padding:0.6rem; background:#f8f9fa; border-radius:8px; font-size:0.82rem;">
                     <div style="display:flex; gap:1rem; flex-wrap:wrap; align-items:center;">
                         <div>
                             <span style="color:#555;">Min length:</span>
-                            <input type="number" id="detect-min-len" value="15" min="5" max="100" step="5" style="width:50px; padding:0.2rem; border:2px solid #e0e0e0; border-radius:6px; font-size:0.82rem;">
+                            <input type="number" id="detect-min-len" aria-label="Minimum detected region length" value="15" min="5" max="100" step="5" style="width:50px; padding:0.2rem; border:2px solid #e0e0e0; border-radius:6px; font-size:0.82rem;">
                         </div>
                         <div>
                             <span style="color:#555;">Merge LIS:</span>
-                            <input type="number" id="detect-merge-lis" value="0.35" min="0" max="1" step="0.05" style="width:50px; padding:0.2rem; border:2px solid #e0e0e0; border-radius:6px; font-size:0.82rem;">
+                            <input type="number" id="detect-merge-lis" aria-label="Merge adjacent regions above LIS threshold" value="0.35" min="0" max="1" step="0.05" style="width:50px; padding:0.2rem; border:2px solid #e0e0e0; border-radius:6px; font-size:0.82rem;">
                         </div>
                         <div>
                             <span style="color:#555;">pLDDT:</span>
-                            <input type="number" id="detect-plddt-val" value="50" min="30" max="95" step="1" style="width:50px; padding:0.2rem; border:2px solid #e0e0e0; border-radius:6px; font-size:0.82rem;">
+                            <input type="number" id="detect-plddt-val" aria-label="pLDDT disorder threshold" value="50" min="30" max="95" step="1" style="width:50px; padding:0.2rem; border:2px solid #e0e0e0; border-radius:6px; font-size:0.82rem;">
                         </div>
                         <div>
                             <span style="color:#555;">Boundary margin:</span>
-                            <input type="number" id="detect-boundary-margin" value="2" min="0" max="10" step="1" style="width:40px; padding:0.2rem; border:2px solid #e0e0e0; border-radius:6px; font-size:0.82rem;">
+                            <input type="number" id="detect-boundary-margin" aria-label="Boundary margin residues excluded from iLIS" value="2" min="0" max="10" step="1" style="width:40px; padding:0.2rem; border:2px solid #e0e0e0; border-radius:6px; font-size:0.82rem;">
                         </div>
-                        <button onclick="resetDefaults()" style="padding:0.2rem 0.6rem; border:2px solid #e0e0e0; border-radius:6px; background:white; cursor:pointer; font-size:0.78rem; color:#666;">Default</button>
+                        <button type="button" onclick="resetDefaults()" style="padding:0.2rem 0.6rem; border:2px solid #e0e0e0; border-radius:6px; background:white; cursor:pointer; font-size:0.78rem; color:#666;">Default</button>
                     </div>
                     <div style="margin-top:0.3rem; color:#707070; font-size:0.72rem;">Default: min length 15, merge LIS 0.35, pLDDT 50, boundary margin 2. Boundary margin excludes N residues at each region edge from iLIS calculation.</div>
                 </div>
@@ -212,8 +214,8 @@
                 <div class="map-label">iLIS / iLISA Matrix</div>
                 <canvas id="score-matrix-canvas"></canvas>
                 <div style="display:flex; justify-content:center; gap:0.8rem; margin-top:0.3rem; font-size:0.72rem; color:#666;">
-                    <span>iLIS <select id="mon-mtx-lower-cmap" onchange="redrawMonScoreMatrix()" title="Color scale of the iLIS triangle" style="font-size:0.72rem; padding:0 2px"><option value="Oranges" selected>Oranges</option><option value="Greens">Greens</option><option value="Blues">Blues</option><option value="Purples">Purples</option><option value="Reds">Reds</option><option value="Grays">Grays</option><option value="Viridis">Viridis</option><option value="Magma">Magma</option><option value="Cividis">Cividis</option></select></span>
-                    <span>iLISA <select id="mon-mtx-upper-cmap" onchange="redrawMonScoreMatrix()" title="Color scale of the iLISA triangle" style="font-size:0.72rem; padding:0 2px"><option value="Oranges">Oranges</option><option value="Greens" selected>Greens</option><option value="Blues">Blues</option><option value="Purples">Purples</option><option value="Reds">Reds</option><option value="Grays">Grays</option><option value="Viridis">Viridis</option><option value="Magma">Magma</option><option value="Cividis">Cividis</option></select></span>
+                    <span>iLIS <select id="mon-mtx-lower-cmap" aria-label="iLIS matrix color scale" onchange="redrawMonScoreMatrix()" title="Color scale of the iLIS triangle" style="font-size:0.72rem; padding:0 2px"><option value="Oranges" selected>Oranges</option><option value="Greens">Greens</option><option value="Blues">Blues</option><option value="Purples">Purples</option><option value="Reds">Reds</option><option value="Grays">Grays</option><option value="Viridis">Viridis</option><option value="Magma">Magma</option><option value="Cividis">Cividis</option></select></span>
+                    <span>iLISA <select id="mon-mtx-upper-cmap" aria-label="iLISA matrix color scale" onchange="redrawMonScoreMatrix()" title="Color scale of the iLISA triangle" style="font-size:0.72rem; padding:0 2px"><option value="Oranges">Oranges</option><option value="Greens" selected>Greens</option><option value="Blues">Blues</option><option value="Purples">Purples</option><option value="Reds">Reds</option><option value="Grays">Grays</option><option value="Viridis">Viridis</option><option value="Magma">Magma</option><option value="Cividis">Cividis</option></select></span>
                 </div>
             </div>
         </div>
@@ -223,7 +225,7 @@
     </div>
 
     <!-- Error -->
-    <div class="error-msg" id="error-msg"></div>
+    <div class="error-msg" id="error-msg" role="alert"></div>
 
     <!-- Results -->
     <div class="results" id="results" data-subnav>
@@ -234,13 +236,13 @@
             <label style="font-size:0.78rem; color:#666; display:inline-flex; align-items:center; gap:0.3rem; margin:0.2rem 0 0.4rem;"><input type="checkbox" id="toggle-lir-cols" onchange="document.getElementById('pairs-table').classList.toggle('show-lir-cols', this.checked)"> Show iLIA/LIR/cLIR columns</label>
             <div style="overflow-x:auto;">
             <table class="data-table" id="pairs-table">
-                <thead><tr><th>Region i</th><th>Region j</th><th>iLIS</th><th>iLISA</th><th>LIS</th><th>cLIS</th><th title="pDockQ fed this model's own PAE+contact-gated cLIR interface between the two regions">LIpDockQ</th><th title="pDockQ2's PAE-decay applied to the cLIR interface between the two regions; mean of the two directions">LIpDockQ2</th><th class="col-extra">iLIA</th><th class="col-extra">LIR (i/j)</th><th class="col-extra">cLIR (i/j)</th></tr></thead>
+                <thead><tr><th>Region i</th><th>Region j</th><th class="num">iLIS</th><th class="num">iLISA</th><th class="num">LIS</th><th class="num">cLIS</th><th class="num" title="pDockQ computed on the PAE- and contact-gated cLIR interface between the two regions">LIpDockQ</th><th class="num" title="pDockQ2's PAE-decay applied to the PAE- and contact-gated cLIR interface between the two regions; mean of the two directions">LIpDockQ2</th><th class="col-extra num">iLIA</th><th class="col-extra ctr">LIR (i/j)</th><th class="col-extra ctr">cLIR (i/j)</th></tr></thead>
                 <tbody id="pairs-tbody"></tbody>
             </table>
             </div>
             <div id="pairs-note" style="font-size:0.78rem; color:#6B6B6B; margin:-0.4rem 0 0.2rem;"></div>
             <div style="margin-top:0.5rem;">
-                <a class="btn-download cxc" style="background:#1D7D45; border-color:#1D7D45; font-size:0.82rem; cursor:pointer;" onclick="downloadCSV()">&#8595; Download CSV</a>
+                <button type="button" class="btn-download cxc" style="background:#1D7D45; border-color:#1D7D45; font-size:0.82rem; cursor:pointer;" onclick="downloadCSV()">&#8595; Download CSV</button>
             </div>
             <div style="margin-top:0.6rem; font-size:0.75rem; color:#707070; line-height:1.8;">
                 <div style="display:flex; gap:0.8rem; flex-wrap:wrap; align-items:center;">
@@ -278,7 +280,7 @@
         <div class="card result-card" id="seq-viewer-card" style="display:none;">
             <h2 data-nav="Sequence">Sequence Viewer</h2>
             <div style="font-size:0.82rem; color:#6B6B6B; margin-bottom:0.5rem;">
-                Light background = interaction residue (LIR: PAE &le; <span class="pae-v">12</span>&nbsp;&Aring;). Dark background = contact residue (cLIR: also C&beta; &le; <span class="cb-v">8</span>&nbsp;&Aring;). Each region uses its own color.<span class="cut-note" style="display:none; color:#8F6400;"> At these cutoffs the scores change, and the FPR bands (set at PAE &le; 12 &Aring; and C&beta; &le; 8 &Aring;) no longer apply.</span>
+                Light background = interaction residue (LIR: PAE &le; <span class="pae-v">12</span>&nbsp;&Aring;). Dark background = contact residue (cLIR: also C&beta; &le; <span class="cb-v">8</span>&nbsp;&Aring;). Each region uses its own color.<span class="cut-note" style="display:none; color:#8F6400;"> At these cutoffs the scores change, and the confidence bands (set at PAE &le; 12 &Aring; and C&beta; &le; 8 &Aring;) no longer apply.</span>
                 <span id="seq-uniprot-link"></span>
             </div>
             <div id="seq-viewer" style="font-family:'SF Mono','Fira Code',monospace; overflow-x:auto;"></div>
@@ -290,7 +292,7 @@
             <div style="font-size:0.82rem; color:#6B6B6B; margin-bottom:0.5rem;">
                 Auto-detected regions vs UniProt domains and <a href="https://ted.cathdb.info" target="_blank" style="color:#2471A3;">TED</a> domains (AlphaFold DB). Aligned to residue position.
             </div>
-            <canvas id="domain-map-canvas" style="width:100%; max-width:900px; display:block; margin:0 auto;"></canvas>
+            <canvas id="domain-map-canvas" style="width:100%; max-width:100%; height:auto; display:block; margin:0 auto;"></canvas>
             <div id="domain-comparison-content" style="margin-top:1rem;"></div>
         </div>
 
@@ -298,16 +300,17 @@
         <div class="card result-card" id="viewer3d-card" style="display:none;">
             <h2 data-nav="3D structure">3D Structure Viewer</h2>
             <div style="font-size:0.82rem; color:#6B6B6B; margin-bottom:0.5rem;">
-                Interactive 3D preview powered by <a href="https://molstar.org" target="_blank" style="color:#2471A3;">Mol*</a> (<a href="https://doi.org/10.1093/nar/gkab314" target="_blank" style="color:#2471A3;">Sehnal et al. 2021</a>). LIR regions shown as cartoons; cLIR residues highlighted. Drag to rotate, scroll to zoom. <span style="color:#707070;">If the viewer appears empty, refresh the page.</span>
+                Interactive 3D preview powered by <a href="https://molstar.org" target="_blank" style="color:#2471A3;">Mol*</a> (<a href="https://doi.org/10.1093/nar/gkab314" target="_blank" style="color:#2471A3;">Sehnal et al. 2021</a>). LIR regions shown as cartoons; cLIR residues highlighted. Drag to rotate, scroll to zoom. <span style="color:#707070;">If the viewer appears empty, click Reload 3D below.</span>
             </div>
             <div id="subdomain-toggle-bar" style="display:none; margin-bottom:0.5rem; align-items:center; gap:0.5rem; flex-wrap:wrap; font-size:0.8rem; color:#555;" title="Click a subdomain to hide it in the 3D view; click again to show it">
                 <span style="font-weight:600;">Subdomains:</span>
                 <span id="subdomain-toggle-buttons" style="display:inline-flex; gap:0.35rem; flex-wrap:wrap;"></span>
                 <button type="button" id="subdomain-toggle-reset" onclick="resetSubdomainVisibility()" style="border:1px solid #ccd; border-radius:5px; padding:2px 8px; background:#f8f9fa; cursor:pointer; font-size:0.75rem; color:#555;">show all</button>
             </div>
-            <iframe id="viewer3d-frame" style="width:100%; height:660px; border:1px solid #e0e0e0; border-radius:8px; background:#fff;" sandbox="allow-scripts allow-same-origin allow-downloads" allowfullscreen></iframe>
+            <iframe id="viewer3d-frame" title="Interactive 3D protein monomer structure viewer" style="width:100%; height:660px; border:1px solid #e0e0e0; border-radius:8px; background:#fff;" sandbox="allow-scripts allow-downloads" allowfullscreen></iframe>
             <div style="text-align:right; margin-top:0.3rem;">
-                <button onclick="document.getElementById('viewer3d-frame').requestFullscreen()" style="padding:0.25rem 0.6rem; border:1px solid #ddd; border-radius:4px; background:#f8f9fa; cursor:pointer; font-size:0.78rem; color:#555;">Fullscreen</button>
+                <button type="button" onclick="reloadViewer3d()" style="padding:0.25rem 0.6rem; border:1px solid #ddd; border-radius:4px; background:#f8f9fa; cursor:pointer; font-size:0.78rem; color:#555; margin-right:0.35rem;">Reload 3D</button>
+                <button type="button" onclick="document.getElementById('viewer3d-frame').requestFullscreen()" style="padding:0.25rem 0.6rem; border:1px solid #ddd; border-radius:4px; background:#f8f9fa; cursor:pointer; font-size:0.78rem; color:#555;">Fullscreen</button>
             </div>
         </div>
 
@@ -319,13 +322,13 @@
                 <label>Local interaction residue (LIR) display</label>
                 <div style="display:flex; align-items:center; gap:0.6rem; margin-bottom:0.5rem; font-size:0.85rem; color:#555; flex-wrap:wrap;">
                     <span class="lir-field"><span>Fill gaps &le;</span>
-                    <input type="number" id="gap-fill-input" value="10" min="0" max="200" style="width:55px; padding:0.3rem 0.4rem; border:2px solid #e0e0e0; border-radius:6px; font-size:0.85rem; text-align:center;">
+                    <input type="number" id="gap-fill-input" aria-label="Fill gaps up to this many residues" value="10" min="0" max="200" style="width:55px; padding:0.3rem 0.4rem; border:2px solid #e0e0e0; border-radius:6px; font-size:0.85rem; text-align:center;">
                     <span>residues</span></span>
                     <span class="lir-pipe" style="color:#ccc;">|</span>
                     <span class="lir-field"><span>Min segment &ge;</span>
-                    <input type="number" id="min-segment-input" value="3" min="1" max="50" style="width:55px; padding:0.3rem 0.4rem; border:2px solid #e0e0e0; border-radius:6px; font-size:0.85rem; text-align:center;">
+                    <input type="number" id="min-segment-input" aria-label="Minimum LIR segment length" value="3" min="1" max="50" style="width:55px; padding:0.3rem 0.4rem; border:2px solid #e0e0e0; border-radius:6px; font-size:0.85rem; text-align:center;">
                     <span>residues</span></span>
-                    <button class="btn btn-primary" style="font-size:0.82rem; padding:0 0.8rem; height:30px; margin:0;" onclick="updateGapFill()">Apply</button>
+                    <button type="button" class="btn btn-primary" style="font-size:0.82rem; padding:0 0.8rem; height:30px; margin:0;" onclick="updateGapFill()">Apply</button>
                 </div>
                 <div style="font-size:0.78rem; color:#707070; margin-bottom:0.5rem;">Gap filling bridges short breaks for continuous cartoon. Min segment removes isolated LIR fragments shorter than the threshold.</div>
                 <label class="lir-cb" style="display:flex; align-items:flex-start; gap:0.3rem; font-size:0.85rem; color:#555; cursor:pointer; user-select:none; margin-bottom:0.3rem;">
@@ -336,15 +339,16 @@
                 </label>
 
                 <label>Cutoffs</label>
-                <div style="display:flex; gap:1.5rem; margin-bottom:1rem; flex-wrap:wrap;">
+                <div style="display:flex; gap:1rem; align-items:center; margin-bottom:1rem; flex-wrap:wrap;">
                     <div>
                         <span style="font-size:0.85rem; color:#555;">PAE cutoff (&Aring;):</span>
-                        <input type="number" id="pae-cutoff" value="12" min="1" max="30" step="1" style="width:60px; padding:0.3rem; border:2px solid #e0e0e0; border-radius:6px; font-size:0.9rem;">
+                        <input type="number" id="pae-cutoff" aria-label="PAE cutoff in Angstroms" value="12" min="1" max="30" step="1" style="width:60px; padding:0.3rem; border:2px solid #e0e0e0; border-radius:6px; font-size:0.9rem;">
                     </div>
                     <div>
                         <span style="font-size:0.85rem; color:#555;">C&beta; cutoff (&Aring;):</span>
-                        <input type="number" id="cb-cutoff" value="8" min="1" max="20" step="1" style="width:60px; padding:0.3rem; border:2px solid #e0e0e0; border-radius:6px; font-size:0.9rem;">
+                        <input type="number" id="cb-cutoff" aria-label="C-beta distance cutoff in Angstroms" value="8" min="1" max="20" step="1" style="width:60px; padding:0.3rem; border:2px solid #e0e0e0; border-radius:6px; font-size:0.9rem;">
                     </div>
+                    <button type="button" class="btn btn-primary" style="font-size:0.82rem; padding:0 0.85rem; height:32px; margin:0;" onclick="if(monPae){if(monRegions.length>=2)calculate();else detectAndCalculate();}">Apply &amp; Recompute</button>
                 </div>
 
                 <label>Color Scheme</label>
@@ -354,37 +358,37 @@
                 <!-- Binary (2-region) presets — hidden when >2 regions -->
                 <div id="binary-presets">
                     <div style="display:flex; align-items:center; gap:0.8rem; margin-top:0.5rem;">
-                        <button onclick="swapColors()" style="padding:0.3rem 0.8rem; border:2px solid #e0e0e0; border-radius:6px; background:white; cursor:pointer; font-size:0.82rem; color:#666; white-space:nowrap;">Swap A &#8596; B</button>
+                        <button type="button" onclick="swapColors()" style="padding:0.3rem 0.8rem; border:2px solid #e0e0e0; border-radius:6px; background:white; cursor:pointer; font-size:0.82rem; color:#666; white-space:nowrap;">Swap A &#8596; B</button>
                     </div>
                     <label style="margin-top:1rem">Presets &mdash; gradient (LIR light, cLIR dark)</label>
                     <div class="presets-row">
-                        <div class="preset-chip active" onclick="applyPreset('#80CBC4','#00897B','#FFAB91','#E64A19',this)"><div class="preset-strip"><span style="background:#80CBC4"></span><span style="background:#00897B"></span><span style="background:#E64A19"></span><span style="background:#FFAB91"></span></div>Teal / Coral</div>
-                        <div class="preset-chip" onclick="applyPreset('#b3d4e8','#2471A3','#f5cba7','#E67E22',this)"><div class="preset-strip"><span style="background:#b3d4e8"></span><span style="background:#2471A3"></span><span style="background:#E67E22"></span><span style="background:#f5cba7"></span></div>Blue / Orange</div>
-                        <div class="preset-chip" onclick="applyPreset('#d1c4e9','#5e35b1','#fff3b0','#f9a825',this)"><div class="preset-strip"><span style="background:#d1c4e9"></span><span style="background:#5e35b1"></span><span style="background:#f9a825"></span><span style="background:#fff3b0"></span></div>Purple / Gold</div>
-                        <div class="preset-chip" onclick="applyPreset('#cfd8dc','#546e7a','#f8bbd0','#c2185b',this)"><div class="preset-strip"><span style="background:#cfd8dc"></span><span style="background:#546e7a"></span><span style="background:#c2185b"></span><span style="background:#f8bbd0"></span></div>Slate / Rose</div>
-                        <div class="preset-chip" onclick="applyPreset('#c5cae9','#303f9f','#ffe0b2','#e65100',this)"><div class="preset-strip"><span style="background:#c5cae9"></span><span style="background:#303f9f"></span><span style="background:#e65100"></span><span style="background:#ffe0b2"></span></div>Indigo / Tangerine</div>
-                        <div class="preset-chip" onclick="applyPreset('#a8d5ba','#2e7d32','#ef9a9a','#c62828',this)"><div class="preset-strip"><span style="background:#a8d5ba"></span><span style="background:#2e7d32"></span><span style="background:#c62828"></span><span style="background:#ef9a9a"></span></div>Green / Red</div>
+                        <button type="button" class="preset-chip active" onclick="applyPreset('#80CBC4','#00897B','#FFAB91','#E64A19',this)"><span class="preset-strip"><span style="background:#80CBC4"></span><span style="background:#00897B"></span><span style="background:#E64A19"></span><span style="background:#FFAB91"></span></span>Teal / Coral</button>
+                        <button type="button" class="preset-chip" onclick="applyPreset('#b3d4e8','#2471A3','#f5cba7','#E67E22',this)"><span class="preset-strip"><span style="background:#b3d4e8"></span><span style="background:#2471A3"></span><span style="background:#E67E22"></span><span style="background:#f5cba7"></span></span>Blue / Orange</button>
+                        <button type="button" class="preset-chip" onclick="applyPreset('#d1c4e9','#5e35b1','#fff3b0','#f9a825',this)"><span class="preset-strip"><span style="background:#d1c4e9"></span><span style="background:#5e35b1"></span><span style="background:#f9a825"></span><span style="background:#fff3b0"></span></span>Purple / Gold</button>
+                        <button type="button" class="preset-chip" onclick="applyPreset('#cfd8dc','#546e7a','#f8bbd0','#c2185b',this)"><span class="preset-strip"><span style="background:#cfd8dc"></span><span style="background:#546e7a"></span><span style="background:#c2185b"></span><span style="background:#f8bbd0"></span></span>Slate / Rose</button>
+                        <button type="button" class="preset-chip" onclick="applyPreset('#c5cae9','#303f9f','#ffe0b2','#e65100',this)"><span class="preset-strip"><span style="background:#c5cae9"></span><span style="background:#303f9f"></span><span style="background:#e65100"></span><span style="background:#ffe0b2"></span></span>Indigo / Tangerine</button>
+                        <button type="button" class="preset-chip" onclick="applyPreset('#a8d5ba','#2e7d32','#ef9a9a','#c62828',this)"><span class="preset-strip"><span style="background:#a8d5ba"></span><span style="background:#2e7d32"></span><span style="background:#c62828"></span><span style="background:#ef9a9a"></span></span>Green / Red</button>
                     </div>
                     <label style="margin-top:0.5rem">Presets &mdash; high contrast (all 4 colors distinct)</label>
                     <div class="presets-row">
-                        <div class="preset-chip" onclick="applyPreset('#4DD0E1','#1A237E','#FFAB91','#B71C1C',this)"><div class="preset-strip"><span style="background:#4DD0E1"></span><span style="background:#1A237E"></span><span style="background:#B71C1C"></span><span style="background:#FFAB91"></span></div>Cyan / Navy / Peach / Crimson</div>
-                        <div class="preset-chip" onclick="applyPreset('#81D4FA','#283593','#EF9A9A','#C62828',this)"><div class="preset-strip"><span style="background:#81D4FA"></span><span style="background:#283593"></span><span style="background:#C62828"></span><span style="background:#EF9A9A"></span></div>Sky / Indigo / Salmon / Red</div>
-                        <div class="preset-chip" onclick="applyPreset('#AED581','#1B5E20','#FFD54F','#B71C1C',this)"><div class="preset-strip"><span style="background:#AED581"></span><span style="background:#1B5E20"></span><span style="background:#B71C1C"></span><span style="background:#FFD54F"></span></div>Lime / Forest / Gold / Maroon</div>
-                        <div class="preset-chip" onclick="applyPreset('#80CBC4','#004D40','#FFCC80','#BF360C',this)"><div class="preset-strip"><span style="background:#80CBC4"></span><span style="background:#004D40"></span><span style="background:#BF360C"></span><span style="background:#FFCC80"></span></div>Mint / DarkTeal / Apricot / Burnt</div>
-                        <div class="preset-chip" onclick="applyPreset('#CE93D8','#4A148C','#FFF176','#E65100',this)"><div class="preset-strip"><span style="background:#CE93D8"></span><span style="background:#4A148C"></span><span style="background:#E65100"></span><span style="background:#FFF176"></span></div>Orchid / Purple / Yellow / Fire</div>
-                        <div class="preset-chip" onclick="applyPreset('#BBDEFB','#0D47A1','#A5D6A7','#F4511E',this)"><div class="preset-strip"><span style="background:#BBDEFB"></span><span style="background:#0D47A1"></span><span style="background:#F4511E"></span><span style="background:#A5D6A7"></span></div>Blue / Navy / Sage / Ember</div>
+                        <button type="button" class="preset-chip" onclick="applyPreset('#4DD0E1','#1A237E','#FFAB91','#B71C1C',this)"><span class="preset-strip"><span style="background:#4DD0E1"></span><span style="background:#1A237E"></span><span style="background:#B71C1C"></span><span style="background:#FFAB91"></span></span>Cyan / Navy / Peach / Crimson</button>
+                        <button type="button" class="preset-chip" onclick="applyPreset('#81D4FA','#283593','#EF9A9A','#C62828',this)"><span class="preset-strip"><span style="background:#81D4FA"></span><span style="background:#283593"></span><span style="background:#C62828"></span><span style="background:#EF9A9A"></span></span>Sky / Indigo / Salmon / Red</button>
+                        <button type="button" class="preset-chip" onclick="applyPreset('#AED581','#1B5E20','#FFD54F','#B71C1C',this)"><span class="preset-strip"><span style="background:#AED581"></span><span style="background:#1B5E20"></span><span style="background:#B71C1C"></span><span style="background:#FFD54F"></span></span>Lime / Forest / Gold / Maroon</button>
+                        <button type="button" class="preset-chip" onclick="applyPreset('#80CBC4','#004D40','#FFCC80','#BF360C',this)"><span class="preset-strip"><span style="background:#80CBC4"></span><span style="background:#004D40"></span><span style="background:#BF360C"></span><span style="background:#FFCC80"></span></span>Mint / DarkTeal / Apricot / Burnt</button>
+                        <button type="button" class="preset-chip" onclick="applyPreset('#CE93D8','#4A148C','#FFF176','#E65100',this)"><span class="preset-strip"><span style="background:#CE93D8"></span><span style="background:#4A148C"></span><span style="background:#E65100"></span><span style="background:#FFF176"></span></span>Orchid / Purple / Yellow / Fire</button>
+                        <button type="button" class="preset-chip" onclick="applyPreset('#BBDEFB','#0D47A1','#A5D6A7','#F4511E',this)"><span class="preset-strip"><span style="background:#BBDEFB"></span><span style="background:#0D47A1"></span><span style="background:#F4511E"></span><span style="background:#A5D6A7"></span></span>Blue / Navy / Sage / Ember</button>
                     </div>
                     <label style="margin-top:0.5rem">Presets &mdash; solid</label>
                     <div class="presets-row">
-                        <div class="preset-chip" onclick="applyPreset('#00897B','#00897B','#E64A19','#E64A19',this)"><div class="preset-strip"><span style="background:#00897B"></span><span style="background:#00897B"></span><span style="background:#E64A19"></span><span style="background:#E64A19"></span></div>Teal / Coral</div>
-                        <div class="preset-chip" onclick="applyPreset('#2471A3','#2471A3','#E67E22','#E67E22',this)"><div class="preset-strip"><span style="background:#2471A3"></span><span style="background:#2471A3"></span><span style="background:#E67E22"></span><span style="background:#E67E22"></span></div>Blue / Orange</div>
-                        <div class="preset-chip" onclick="applyPreset('#5e35b1','#5e35b1','#f9a825','#f9a825',this)"><div class="preset-strip"><span style="background:#5e35b1"></span><span style="background:#5e35b1"></span><span style="background:#f9a825"></span><span style="background:#f9a825"></span></div>Purple / Gold</div>
-                        <div class="preset-chip" onclick="applyPreset('#546e7a','#546e7a','#c2185b','#c2185b',this)"><div class="preset-strip"><span style="background:#546e7a"></span><span style="background:#546e7a"></span><span style="background:#c2185b"></span><span style="background:#c2185b"></span></div>Slate / Rose</div>
-                        <div class="preset-chip" onclick="applyPreset('#6A9EC6','#6A9EC6','#D4A76A','#D4A76A',this)"><div class="preset-strip"><span style="background:#6A9EC6"></span><span style="background:#6A9EC6"></span><span style="background:#D4A76A"></span><span style="background:#D4A76A"></span></div>Steel / Wheat</div>
-                        <div class="preset-chip" onclick="applyPreset('#6495ED','#6495ED','#FF6347','#FF6347',this)"><div class="preset-strip"><span style="background:#6495ED"></span><span style="background:#6495ED"></span><span style="background:#FF6347"></span><span style="background:#FF6347"></span></div>Cornflower / Tomato</div>
-                        <div class="preset-chip" onclick="applyPreset('#87CEEB','#87CEEB','#FFD700','#FFD700',this)"><div class="preset-strip"><span style="background:#87CEEB"></span><span style="background:#87CEEB"></span><span style="background:#FFD700"></span><span style="background:#FFD700"></span></div>SkyBlue / Gold</div>
-                        <div class="preset-chip" onclick="applyPreset('#90EE90','#90EE90','#DDA0DD','#DDA0DD',this)"><div class="preset-strip"><span style="background:#90EE90"></span><span style="background:#90EE90"></span><span style="background:#DDA0DD"></span><span style="background:#DDA0DD"></span></div>LightGreen / Plum</div>
-                        <div class="preset-chip" onclick="applyPreset('#FFA07A','#FFA07A','#20B2AA','#20B2AA',this)"><div class="preset-strip"><span style="background:#FFA07A"></span><span style="background:#FFA07A"></span><span style="background:#20B2AA"></span><span style="background:#20B2AA"></span></div>Salmon / Teal</div>
+                        <button type="button" class="preset-chip" onclick="applyPreset('#00897B','#00897B','#E64A19','#E64A19',this)"><span class="preset-strip"><span style="background:#00897B"></span><span style="background:#00897B"></span><span style="background:#E64A19"></span><span style="background:#E64A19"></span></span>Teal / Coral</button>
+                        <button type="button" class="preset-chip" onclick="applyPreset('#2471A3','#2471A3','#E67E22','#E67E22',this)"><span class="preset-strip"><span style="background:#2471A3"></span><span style="background:#2471A3"></span><span style="background:#E67E22"></span><span style="background:#E67E22"></span></span>Blue / Orange</button>
+                        <button type="button" class="preset-chip" onclick="applyPreset('#5e35b1','#5e35b1','#f9a825','#f9a825',this)"><span class="preset-strip"><span style="background:#5e35b1"></span><span style="background:#5e35b1"></span><span style="background:#f9a825"></span><span style="background:#f9a825"></span></span>Purple / Gold</button>
+                        <button type="button" class="preset-chip" onclick="applyPreset('#546e7a','#546e7a','#c2185b','#c2185b',this)"><span class="preset-strip"><span style="background:#546e7a"></span><span style="background:#546e7a"></span><span style="background:#c2185b"></span><span style="background:#c2185b"></span></span>Slate / Rose</button>
+                        <button type="button" class="preset-chip" onclick="applyPreset('#6A9EC6','#6A9EC6','#D4A76A','#D4A76A',this)"><span class="preset-strip"><span style="background:#6A9EC6"></span><span style="background:#6A9EC6"></span><span style="background:#D4A76A"></span><span style="background:#D4A76A"></span></span>Steel / Wheat</button>
+                        <button type="button" class="preset-chip" onclick="applyPreset('#6495ED','#6495ED','#FF6347','#FF6347',this)"><span class="preset-strip"><span style="background:#6495ED"></span><span style="background:#6495ED"></span><span style="background:#FF6347"></span><span style="background:#FF6347"></span></span>Cornflower / Tomato</button>
+                        <button type="button" class="preset-chip" onclick="applyPreset('#87CEEB','#87CEEB','#FFD700','#FFD700',this)"><span class="preset-strip"><span style="background:#87CEEB"></span><span style="background:#87CEEB"></span><span style="background:#FFD700"></span><span style="background:#FFD700"></span></span>SkyBlue / Gold</button>
+                        <button type="button" class="preset-chip" onclick="applyPreset('#90EE90','#90EE90','#DDA0DD','#DDA0DD',this)"><span class="preset-strip"><span style="background:#90EE90"></span><span style="background:#90EE90"></span><span style="background:#DDA0DD"></span><span style="background:#DDA0DD"></span></span>LightGreen / Plum</button>
+                        <button type="button" class="preset-chip" onclick="applyPreset('#FFA07A','#FFA07A','#20B2AA','#20B2AA',this)"><span class="preset-strip"><span style="background:#FFA07A"></span><span style="background:#FFA07A"></span><span style="background:#20B2AA"></span><span style="background:#20B2AA"></span></span>Salmon / Teal</button>
                     </div>
                 </div>
 
@@ -396,9 +400,9 @@
             </div>
             <label style="margin-top:0.5rem">Presets &mdash; coloring modes</label>
             <div class="presets-row">
-                <div class="preset-chip" onclick="applyCxcPreset('plddt',this)"><div class="preset-strip"><span style="background:#0053D6"></span><span style="background:#65CBF3"></span><span style="background:#FFDB13"></span><span style="background:#FF7D45"></span></div>pLDDT</div>
-                <div class="preset-chip" onclick="applyCxcPreset('bychain',this)"><div class="preset-strip"><span style="background:#6495ED"></span><span style="background:#FF6347"></span><span style="background:#90EE90"></span><span style="background:#DDA0DD"></span></div>bychain</div>
-                <div class="preset-chip" onclick="applyCxcPreset('bypolymer',this)"><div class="preset-strip"><span style="background:#87CEEB"></span><span style="background:#FFA07A"></span><span style="background:#98FB98"></span><span style="background:#DDA0DD"></span></div>bypolymer</div>
+                <button type="button" class="preset-chip" onclick="applyCxcPreset('plddt',this)"><span class="preset-strip"><span style="background:#0053D6"></span><span style="background:#65CBF3"></span><span style="background:#FFDB13"></span><span style="background:#FF7D45"></span></span>pLDDT</button>
+                <button type="button" class="preset-chip" onclick="applyCxcPreset('bychain',this)"><span class="preset-strip"><span style="background:#6495ED"></span><span style="background:#FF6347"></span><span style="background:#90EE90"></span><span style="background:#DDA0DD"></span></span>bychain</button>
+                <button type="button" class="preset-chip" onclick="applyCxcPreset('bypolymer',this)"><span class="preset-strip"><span style="background:#87CEEB"></span><span style="background:#FFA07A"></span><span style="background:#98FB98"></span><span style="background:#DDA0DD"></span></span>bypolymer</button>
             </div>
             <hr style="border:none; border-top:1px solid #e0e0e0; margin-bottom:1rem;">
 
@@ -476,21 +480,37 @@
 </div>
 </div>
 
-<script src="js/livia-core.js?v=20261008b"></script>
+<script src="js/livia-core.js?v=20261203"></script>
 <script src="js/livia-scripts.js?v=20260627"></script>
-<script src="js/livia-viewer.js?v=20261119a"></script>
-<script src="js/livia-util.js?v=20261118a"></script>
+<script src="js/livia-viewer.js?v=20261203"></script>
+<script src="js/livia-util.js?v=20261203"></script>
 <script src="js/livia-colors.js?v=20261010a"></script>
 <script src="js/canvas2svg.js?v=20260720"></script>
-<script src="js/livia-maps.js?v=20261117b"></script>
-<script src="js/livia-subnav.js?v=20261007a"></script>
+<script src="js/livia-maps.js?v=20261203"></script>
+<script src="js/livia-subnav.js?v=20261203"></script>
 <script>
+// ── Safe 5-char HTML escaping & accession helpers ──
+function escHtml(s) {
+    return String(s == null ? '' : s)
+        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+function isValidUniProt(id) { return /^[A-Za-z0-9_-]{4,20}$/.test(String(id || '')); }
+function ensureMonomerMolstarWarmup() {
+    if (typeof warmupMolstarFrame === 'function') warmupMolstarFrame('viewer3d-frame');
+}
+
 // ── Callbacks for shared modules (monomer overrides most of these) ──
 onScriptTabSwitch = () => { /* handled by page-specific switchScriptTab override */ };
 // monomer has dynamic region pickers as well as static color-lir-a/b pickers;
 // initColorPickers upgrades the static ones (with hex input editing + change handler)
 document.addEventListener('DOMContentLoaded', () => {
     initColorPickers();
+    const inp = document.getElementById('uniprot-input');
+    if (inp) {
+        inp.addEventListener('focus', ensureMonomerMolstarWarmup, { once: true });
+        inp.addEventListener('input', ensureMonomerMolstarWarmup, { once: true });
+    }
     // Deep link: ?id=<UniProt accession> loads the monomer on page open
     const params = new URLSearchParams(window.location.search);
     const id = params.get('id');
@@ -529,8 +549,20 @@ let viewer3dBlobUrl = null; // blob URL for current Mol* iframe page
 let viewer3dStructText = null;  // cached structure text — postMessage fast-path detection
 let monDomains = [];        // UniProt domain annotations [{name, start, end}]
 let monTedDomains = [];     // TED domain annotations [{name, start, end, segments, cath, plddt, qscore}]
-let domainCache = new Map(); // UniProt ID -> domain array cache
+let uniprotInfoCache = new Map(); // UniProt ID -> Promise<object|null> (trimmed REST JSON)
+let domainCache = new Map(); // UniProt ID -> Promise<domain[]> cache
 let tedCache = new Map();    // UniProt ID -> TED domain array cache
+
+function fetchUniprotEntry(uid) {
+    if (!uid || !isValidUniProt(uid)) return Promise.resolve(null);
+    if (uniprotInfoCache.has(uid)) return uniprotInfoCache.get(uid);
+    const url = `https://rest.uniprot.org/uniprotkb/${encodeURIComponent(uid)}.json?fields=accession,id,gene_names,protein_name,organism_name,organism_id,lineage,length,cc_function,ft_domain`;
+    const p = fetch(url)
+        .then(resp => (resp.ok ? resp.json() : null))
+        .catch(() => { uniprotInfoCache.delete(uid); return null; });
+    uniprotInfoCache.set(uid, p);
+    return p;
+}
 
 const DOMAIN_PALETTE = ['#8FA9C4', '#7593B3'];
 const DOMAIN_PALETTE_LIGHT = ['rgba(143,169,196,0.45)', 'rgba(117,147,179,0.45)'];
@@ -627,7 +659,7 @@ async function searchUniprot(query) {
 
             const item = document.createElement('div');
             item.className = 'ac-item';
-            item.innerHTML = `<span class="ac-id">${acc}</span><span class="ac-gene">${esc(gene)}</span><span class="ac-name">${esc(name.substring(0, 50))}</span><br><span class="ac-org">${esc(org)}</span>`;
+            item.innerHTML = `<span class="ac-id">${escHtml(acc)}</span><span class="ac-gene">${escHtml(gene)}</span><span class="ac-name">${escHtml(name.substring(0, 50))}</span><br><span class="ac-org">${escHtml(org)}</span>`;
             item.addEventListener('click', () => {
                 document.getElementById('uniprot-input').value = acc;
                 hideAc();
@@ -649,6 +681,7 @@ async function searchUniprot(query) {
 // ============================================================================
 
 function loadExample(uid) {
+    ensureMonomerMolstarWarmup();
     document.getElementById('uniprot-input').value = uid || 'Q8TF76';
     monRegions = [];
     monRegionCounter = 0;
@@ -707,9 +740,8 @@ async function showProteinInfo(uniprotId) {
     el.style.display = 'none';
     el.innerHTML = '';
     try {
-        const resp = await fetch(`https://rest.uniprot.org/uniprotkb/${uniprotId}.json`);
-        if (!resp.ok) return;
-        const data = await resp.json();
+        const data = await fetchUniprotEntry(uniprotId);
+        if (!data) return;
         const entryName = data.uniProtkbId || '';
         const protName = data.proteinDescription?.recommendedName?.fullName?.value
                       || data.proteinDescription?.submissionNames?.[0]?.fullName?.value || '';
@@ -720,12 +752,12 @@ async function showProteinInfo(uniprotId) {
         funcText = funcText.replace(/\s*\(By similarity\)/gi, '').replace(/\s*\(PubMed:\d+\)/gi, '');
 
         const lines = [];
-        lines.push(`<strong>${esc(entryName)}</strong> · ${esc(protName)}`);
+        lines.push(`<strong>${escHtml(entryName)}</strong> · ${escHtml(protName)}`);
         const meta = [];
-        if (org) meta.push(`<strong>${esc(org)}</strong>`);
-        if (len) meta.push(`${len} aa`);
+        if (org) meta.push(`<strong>${escHtml(org)}</strong>`);
+        if (len) meta.push(`${Number(len)} aa`);
         if (meta.length > 0) lines.push(`<span style="color:#666;">${meta.join(' · ')}</span>`);
-        if (funcText) lines.push(`<span style="color:#555;">${esc(funcText)}</span>`);
+        if (funcText) lines.push(`<span style="color:#555;">${escHtml(funcText)}</span>`);
         el.innerHTML = lines.join('<br>');
         el.style.display = '';
     } catch (e) { console.warn('Protein info error:', e); }
@@ -735,6 +767,7 @@ let _monFetchSeq = 0;
 let _monFetchAbort = null;
 async function fetchData() {
     hideAc();
+    ensureMonomerMolstarWarmup();
     const input = document.getElementById('uniprot-input').value;
     let uniprotId = parseUniprotId(input);
     if (!uniprotId) {
@@ -832,13 +865,15 @@ async function fetchData() {
 
         if (!paeUrl || !pdbUrl) throw new Error('PAE or PDB data not available for this entry.');
 
-        // Step 2: Fetch PAE, PDB, UniProt domains, and TED domains in parallel
+        // Step 2: Fetch PAE and PDB on the critical path; fetch UniProt/TED domains in parallel non-blocking
         setStatus('Fetching PAE and PDB structure...', 'loading');
-        const [paeResp, pdbResp, doms, tedDoms] = await Promise.all([
-            fetch(paeUrl, { signal: ac.signal }),
-            fetch(pdbUrl, { signal: ac.signal }),
+        const domPromise = Promise.allSettled([
             fetchDomains(uniprotId).catch(() => []),
             fetchTedDomains(uniprotId).catch(() => [])
+        ]);
+        const [paeResp, pdbResp] = await Promise.all([
+            fetch(paeUrl, { signal: ac.signal }),
+            fetch(pdbUrl, { signal: ac.signal })
         ]);
         if (seq !== _monFetchSeq) return;
         if (!paeResp.ok) throw new Error('Failed to fetch PAE data.');
@@ -855,8 +890,8 @@ async function fetchData() {
         monPdbText = pdbText;
         monPdbFilename = (pdbUrl.split('/').pop() || '').split('?')[0] || `AF-${uniprotId}-F1-model_v6.pdb`;
         monUniprotId = uniprotId;
-        monDomains = Array.isArray(doms) ? doms : [];
-        monTedDomains = Array.isArray(tedDoms) ? tedDoms : [];
+        monDomains = [];
+        monTedDomains = [];
 
         // Parse PDB for CB coordinates
         monCoords = parsePdbCoords(monPdbText);
@@ -871,25 +906,36 @@ async function fetchData() {
         // Show external links with protein info
         const linksEl = document.getElementById('external-links');
         let linksHtml = '';
-        if (proteinName) linksHtml += `<strong>${proteinName}</strong>`;
-        if (geneName) linksHtml += ` (${geneName})`;
+        if (proteinName) linksHtml += `<strong>${escHtml(proteinName)}</strong>`;
+        if (geneName) linksHtml += ` (${escHtml(geneName)})`;
         if (linksHtml) linksHtml += ' &middot; ';
-        linksHtml += `<a href="https://www.uniprot.org/uniprot/${uniprotId}" target="_blank" style="color:#2471A3;">UniProt: ${uniprotId}</a> &middot; <a href="https://alphafold.ebi.ac.uk/entry/${uniprotId}" target="_blank" style="color:#2471A3;">AlphaFold Database</a>`;
+        const encUid = encodeURIComponent(uniprotId);
+        linksHtml += `<a href="https://www.uniprot.org/uniprot/${encUid}" target="_blank" rel="noopener" style="color:#2471A3;">UniProt: ${escHtml(uniprotId)}</a> &middot; <a href="https://alphafold.ebi.ac.uk/entry/${encUid}" target="_blank" rel="noopener" style="color:#2471A3;">AlphaFold Database</a>`;
         linksEl.innerHTML = linksHtml;
         linksEl.style.display = '';
 
-        // Show protein info from UniProt
+        // Show protein info from UniProt (reuses shared cached trimmed JSON)
         showProteinInfo(uniprotId);
 
-        // Show regions card
+        // Show regions card and auto-detect regions + calculate (draws PAE map & per-residue charts once)
         document.getElementById('regions-card').style.display = '';
-
-        // Show per-residue charts immediately (independent of region detection)
-        document.getElementById('results').classList.add('active');
-        buildMonomerPerResidueCharts();
-
-        // Auto-detect regions and calculate
         detectAndCalculate();
+
+        // Populate domain tracks / comparisons once background domain lookups settle
+        domPromise.then(([dRes, tRes]) => {
+            if (seq !== _monFetchSeq) return;
+            monDomains = dRes.status === 'fulfilled' && Array.isArray(dRes.value) ? dRes.value : [];
+            monTedDomains = tRes.status === 'fulfilled' && Array.isArray(tRes.value) ? tRes.value : [];
+            if (monDomains.length === 0 && monTedDomains.length === 0) return;
+            const vr = monRegions.filter(r => {
+                const s = parseInt(r.start), e = parseInt(r.end);
+                return !isNaN(s) && !isNaN(e) && s >= 1 && e <= monProteinLen;
+            }).map(r => ({ name: r.name, start: parseInt(r.start), end: parseInt(r.end), color: r.color }));
+            buildDomainComparison(vr);
+            buildSequenceViewer(vr);
+            if (typeof monLastRegions !== 'undefined' && monLastRegions) drawChordDiagram(monLastRegions);
+            if (typeof viewer3dDomainMode !== 'undefined' && viewer3dDomainMode) updateViewer3d(vr);
+        });
 
     } catch (e) {
         if (seq !== _monFetchSeq || (e && e.name === 'AbortError')) return;
@@ -967,43 +1013,46 @@ function parseSequence(pdbText) {
 // ============================================================================
 // UNIPROT DOMAIN ANNOTATIONS
 // ============================================================================
-async function fetchDomains(uniprotId) {
-    if (!uniprotId) return [];
+function fetchDomains(uniprotId) {
+    if (!uniprotId || !isValidUniProt(uniprotId)) return Promise.resolve([]);
     if (domainCache.has(uniprotId)) return domainCache.get(uniprotId);
-    let domains = [];
-    try {
-        const resp = await fetch(`https://rest.uniprot.org/uniprotkb/${uniprotId}.json`);
-        if (resp.ok) {
-            const data = await resp.json();
-            domains = (data.features || [])
-                .filter(f => f.type === 'Domain')
-                .map(f => ({ name: f.description || 'Domain', start: f.location?.start?.value, end: f.location?.end?.value }))
-                .filter(d => d.start != null && d.end != null);
-        }
-        if (domains.length === 0) {
-            const iprResp = await fetch(`https://www.ebi.ac.uk/interpro/api/entry/pfam/protein/uniprot/${uniprotId}?format=json`);
-            if (iprResp.ok) {
-                const iprData = await iprResp.json();
-                for (const entry of (iprData.results || [])) {
-                    const name = entry.metadata?.name || 'Pfam domain';
-                    for (const prot of (entry.proteins || [])) {
-                        for (const loc of (prot.entry_protein_locations || [])) {
-                            for (const frag of (loc.fragments || [])) {
-                                if (frag.start != null && frag.end != null) {
-                                    domains.push({ name, start: frag.start, end: frag.end });
+    const promise = (async () => {
+        let domains = [];
+        try {
+            const data = await fetchUniprotEntry(uniprotId);
+            if (data) {
+                domains = (data.features || [])
+                    .filter(f => f.type === 'Domain')
+                    .map(f => ({ name: f.description || 'Domain', start: f.location?.start?.value, end: f.location?.end?.value }))
+                    .filter(d => d.start != null && d.end != null);
+            }
+            if (domains.length === 0) {
+                const iprResp = await fetch(`https://www.ebi.ac.uk/interpro/api/entry/pfam/protein/uniprot/${encodeURIComponent(uniprotId)}?format=json`);
+                if (iprResp.ok) {
+                    const iprData = await iprResp.json();
+                    for (const entry of (iprData.results || [])) {
+                        const name = entry.metadata?.name || 'Pfam domain';
+                        for (const prot of (entry.proteins || [])) {
+                            for (const loc of (prot.entry_protein_locations || [])) {
+                                for (const frag of (loc.fragments || [])) {
+                                    if (frag.start != null && frag.end != null) {
+                                        domains.push({ name, start: frag.start, end: frag.end });
+                                    }
                                 }
                             }
                         }
                     }
+                    domains.sort((a, b) => a.start - b.start);
                 }
-                domains.sort((a, b) => a.start - b.start);
             }
+        } catch (e) {
+            domainCache.delete(uniprotId);
+            console.warn(`Failed to fetch domains for ${uniprotId}:`, e);
         }
-    } catch (e) {
-        console.warn(`Failed to fetch domains for ${uniprotId}:`, e);
-    }
-    domainCache.set(uniprotId, domains);
-    return domains;
+        return domains;
+    })();
+    domainCache.set(uniprotId, promise);
+    return promise;
 }
 
 // ============================================================================
@@ -1054,13 +1103,12 @@ function resetDefaults() {
 }
 
 function detectAndCalculate() {
-    detectRegions();
-    // Always draw PAE/LIS/cLIS maps even with <2 regions
-    drawPaeMap();
+    detectRegions(true);
     if (monRegions.length >= 2) {
         calculate();
     } else {
-        // Even with <2 regions, show sequence viewer, domain info, and 3D viewer
+        // Even with <2 regions, draw PAE map once and show sequence viewer, domain info, per-residue charts, and 3D viewer
+        drawPaeMap();
         const validRegions = monRegions.filter(r => {
             const s = parseInt(r.start), e = parseInt(r.end);
             return !isNaN(s) && !isNaN(e) && s >= 1 && e <= monProteinLen;
@@ -1069,10 +1117,11 @@ function detectAndCalculate() {
         // Auto-enable complete structure view since there's nothing to selectively show
         showComplete = true;
         document.querySelectorAll('.show-complete-cb').forEach(el => { el.checked = true; });
+        document.getElementById('results').classList.add('active');
         updateViewer3d(validRegions);
         buildSequenceViewer(validRegions);
         buildDomainComparison(validRegions);
-        document.getElementById('results').classList.add('active');
+        buildMonomerPerResidueCharts();
     }
 }
 
@@ -1083,23 +1132,30 @@ function renderRegions() {
         const r = monRegions[i];
         const row = document.createElement('div');
         row.className = 'region-row';
+        const safeName = escHtml(r.name);
         row.innerHTML = `
             <span class="region-color" style="background:${r.color};"></span>
-            <input type="text" value="${r.name}" style="width:80px; font-weight:600; font-size:0.9rem; border:2px solid #e0e0e0; border-radius:6px; padding:0.3rem 0.5rem;" onchange="monRegions[${i}].name=this.value;" title="Region name">
+            <input type="text" value="${safeName}" aria-label="Region ${i + 1} name" style="width:80px; font-weight:600; font-size:0.9rem; border:2px solid #e0e0e0; border-radius:6px; padding:0.3rem 0.5rem;" onchange="monRegions[${i}].name=this.value;" title="Region name">
             <span style="font-size:0.85rem; color:#555;">Start:</span>
-            <input type="number" value="${r.start}" min="1" max="${monProteinLen}" placeholder="1" onchange="updateRegion(${i},'start',this.value)" oninput="updateRegion(${i},'start',this.value)">
+            <input type="number" value="${r.start}" aria-label="Region ${safeName} start residue" min="1" max="${monProteinLen}" placeholder="1" onchange="updateRegion(${i},'start',this.value,true)" oninput="updateRegion(${i},'start',this.value,false)">
             <span style="font-size:0.85rem; color:#555;">End:</span>
-            <input type="number" value="${r.end}" min="1" max="${monProteinLen}" placeholder="${monProteinLen}" onchange="updateRegion(${i},'end',this.value)" oninput="updateRegion(${i},'end',this.value)">
+            <input type="number" value="${r.end}" aria-label="Region ${safeName} end residue" min="1" max="${monProteinLen}" placeholder="${monProteinLen}" onchange="updateRegion(${i},'end',this.value,true)" oninput="updateRegion(${i},'end',this.value,false)">
             <span style="font-size:0.8rem; color:#6B6B6B;">(1&ndash;${monProteinLen})</span>
-            ${monRegions.length > 2 ? `<button class="remove-btn" onclick="removeRegion(${i})" title="Remove region">&times;</button>` : ''}
+            ${monRegions.length > 2 ? `<button type="button" class="remove-btn" aria-label="Remove region ${safeName}" onclick="removeRegion(${i})" title="Remove region">&times;</button>` : ''}
         `;
         container.appendChild(row);
     }
 }
 
-function updateRegion(idx, field, value) {
+let _updateRegionTimer = null;
+function updateRegion(idx, field, value, immediate) {
     monRegions[idx][field] = value ? parseInt(value) : '';
-    drawPaeMap();
+    clearTimeout(_updateRegionTimer);
+    if (immediate) {
+        drawPaeMap();
+    } else {
+        _updateRegionTimer = setTimeout(() => { drawPaeMap(); }, 150);
+    }
 }
 
 // ── Segmentation engine ──
@@ -1198,7 +1254,7 @@ function mergeHighLisNeighbors(segs, pae, paeCutoff, mergeThreshold) {
     return merged;
 }
 
-function detectRegions() {
+function detectRegions(skipDraw = false) {
     if (!monPae || monProteinLen === 0 || monPlddt.length === 0) {
         setStatus('Please fetch data first.', 'error');
         return;
@@ -1253,7 +1309,7 @@ function detectRegions() {
 
     renderRegions();
     updateColorSection();
-    drawPaeMap();
+    if (!skipDraw) drawPaeMap();
     setStatus(`Detected ${finalSegs.length} regions (pLDDT < ${plddtCutoff}, min length: ${minLen}, merge LIS: ${mergeLis})`, 'success');
 }
 
@@ -1285,24 +1341,24 @@ function updateColorSection() {
 
         section.innerHTML = `
             <div class="color-group">
-                <h3>Region ${monRegions[0]?.name || 'A'}</h3>
+                <h3>Region ${escHtml(monRegions[0]?.name || 'A')}</h3>
                 <div class="color-pair">
-                    <input type="color" id="color-lir-a" value="#80CBC4" oninput="onColorChange()">
+                    <input type="color" id="color-lir-a" aria-label="Region A LIR color" value="#80CBC4" oninput="onColorChange()">
                     <div><div class="color-label">LIR</div><div class="color-hex" id="hex-lir-a">#80CBC4</div></div>
                 </div>
                 <div class="color-pair">
-                    <input type="color" id="color-clir-a" value="#00897B" oninput="onColorChange()">
+                    <input type="color" id="color-clir-a" aria-label="Region A cLIR color" value="#00897B" oninput="onColorChange()">
                     <div><div class="color-label">cLIR</div><div class="color-hex" id="hex-clir-a">#00897B</div></div>
                 </div>
             </div>
             <div class="color-group">
-                <h3>Region ${monRegions[1]?.name || 'B'}</h3>
+                <h3>Region ${escHtml(monRegions[1]?.name || 'B')}</h3>
                 <div class="color-pair">
-                    <input type="color" id="color-lir-b" value="#FFAB91" oninput="onColorChange()">
+                    <input type="color" id="color-lir-b" aria-label="Region B LIR color" value="#FFAB91" oninput="onColorChange()">
                     <div><div class="color-label">LIR</div><div class="color-hex" id="hex-lir-b">#FFAB91</div></div>
                 </div>
                 <div class="color-pair">
-                    <input type="color" id="color-clir-b" value="#E64A19" oninput="onColorChange()">
+                    <input type="color" id="color-clir-b" aria-label="Region B cLIR color" value="#E64A19" oninput="onColorChange()">
                     <div><div class="color-label">cLIR</div><div class="color-hex" id="hex-clir-b">#E64A19</div></div>
                 </div>
             </div>
@@ -1320,8 +1376,9 @@ function updateColorSection() {
             const r = monRegions[i];
             const group = document.createElement('div');
             group.style.cssText = 'display:flex; align-items:center; gap:0.2rem;';
-            group.innerHTML = `<input type="color" value="${r.color}" style="width:24px; height:24px; border:1px solid #ddd; border-radius:4px; cursor:pointer; padding:1px;" oninput="monRegions[${i}].color=this.value; updateColorStrip(); renderRegions();">
-                <span style="font-size:0.75rem; font-weight:600; color:#555;">${r.name}</span>`;
+            const safeName = escHtml(r.name);
+            group.innerHTML = `<input type="color" aria-label="Region ${safeName} color" value="${escHtml(r.color)}" style="width:24px; height:24px; border:1px solid #ddd; border-radius:4px; cursor:pointer; padding:1px;" oninput="monRegions[${i}].color=this.value; updateColorStrip(); renderRegions();">
+                <span style="font-size:0.75rem; font-weight:600; color:#555;">${safeName}</span>`;
             section.appendChild(group);
             const d = document.createElement('div');
             d.style.background = r.color;
@@ -1332,9 +1389,10 @@ function updateColorSection() {
         const presetsRow = document.getElementById('multiregion-presets-row');
         presetsRow.innerHTML = '';
         for (const pal of MULTI_PALETTES) {
-            const chip = document.createElement('div');
+            const chip = document.createElement('button');
+            chip.type = 'button';
             chip.className = 'preset-chip';
-            const stripDiv = document.createElement('div');
+            const stripDiv = document.createElement('span');
             stripDiv.className = 'preset-strip';
             for (let i = 0; i < Math.min(monRegions.length, pal.colors.length); i++) {
                 const s = document.createElement('span');
@@ -1760,8 +1818,8 @@ function drawDomainMap(validRegions) {
 
     canvas.width = width * S;
     canvas.height = height * S;
-    canvas.style.width = width + 'px';
-    canvas.style.height = height + 'px';
+    canvas.style.width = 'min(100%, ' + width + 'px)';
+    canvas.style.height = 'auto';
     const ctx = canvas.getContext('2d');
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     ctx.save();
@@ -1934,7 +1992,9 @@ function buildDomainComparison(validRegions) {
     card.style.display = '';
     content.innerHTML = '';
 
-    // Build comparison table
+    // Build comparison table (scroll-wrapped so wide domain sets don't overflow on mobile)
+    const tableWrap = document.createElement('div');
+    tableWrap.style.overflowX = 'auto';
     const table = document.createElement('table');
     table.className = 'data-table';
     table.style.fontSize = '0.82rem';
@@ -1944,26 +2004,26 @@ function buildDomainComparison(validRegions) {
     let headerHtml = '<tr><th>Auto-detected Region</th><th>Range</th>';
     for (let di = 0; di < monDomains.length; di++) {
         const d = monDomains[di];
-        headerHtml += `<th style="text-align:center;"><span style="display:inline-block; width:8px; height:8px; border-radius:2px; background:${DOMAIN_PALETTE[di % DOMAIN_PALETTE.length]}; margin-right:3px;"></span>${d.name}</th>`;
+        headerHtml += `<th class="ctr"><span style="display:inline-block; width:8px; height:8px; border-radius:2px; background:${DOMAIN_PALETTE[di % DOMAIN_PALETTE.length]}; margin-right:3px;"></span>${escHtml(d.name)}</th>`;
     }
-    headerHtml += '<th style="text-align:center;">Best Match</th></tr>';
+    headerHtml += '<th class="ctr">Best Match</th></tr>';
     thead.innerHTML = headerHtml;
     table.appendChild(thead);
 
     // Body
     const tbody = document.createElement('tbody');
+    const rowsHtml = [];
     for (const r of validRegions) {
         const rStart = parseInt(r.start), rEnd = parseInt(r.end);
         if (isNaN(rStart) || isNaN(rEnd)) continue;
         const rLen = rEnd - rStart + 1;
 
-        let tr = `<tr><td><span style="display:inline-block; width:10px; height:10px; border-radius:2px; background:${r.color}; margin-right:4px;"></span><strong>${r.name}</strong></td>`;
+        let tr = `<tr><td><span style="display:inline-block; width:10px; height:10px; border-radius:2px; background:${escHtml(r.color)}; margin-right:4px;"></span><strong>${escHtml(r.name)}</strong></td>`;
         tr += `<td>${rStart}-${rEnd} (${rLen} res)</td>`;
 
         let bestOverlap = 0, bestName = '-';
         for (let di = 0; di < monDomains.length; di++) {
             const d = monDomains[di];
-            // Calculate overlap
             const overlapStart = Math.max(rStart, d.start);
             const overlapEnd = Math.min(rEnd, d.end);
             const overlap = Math.max(0, overlapEnd - overlapStart + 1);
@@ -1974,18 +2034,18 @@ function buildDomainComparison(validRegions) {
                 bestName = d.name;
             }
 
-            const bgIntensity = Math.round(pct / 100 * 40);
-            const bgColor = pct > 0 ? `rgba(${DOMAIN_PALETTE[di % DOMAIN_PALETTE.length].match(/\d+/g)?.join(',') || '100,100,100'},0.${Math.max(5, bgIntensity)})` : '';
             const cellBg = pct > 0 ? `background:${DOMAIN_PALETTE_LIGHT[di % DOMAIN_PALETTE_LIGHT.length]};` : '';
-            tr += `<td style="text-align:center; ${cellBg}">${pct > 0 ? pct.toFixed(0) + '%' : '-'}</td>`;
+            tr += `<td class="ctr" style="${cellBg}">${pct > 0 ? pct.toFixed(0) + '%' : '-'}</td>`;
         }
 
-        tr += `<td style="text-align:center; font-weight:600;">${bestOverlap > 0 ? bestName + ' (' + bestOverlap.toFixed(0) + '%)' : '-'}</td>`;
+        tr += `<td class="ctr" style="font-weight:600;">${bestOverlap > 0 ? escHtml(bestName) + ' (' + bestOverlap.toFixed(0) + '%)' : '-'}</td>`;
         tr += '</tr>';
-        tbody.innerHTML += tr;
+        rowsHtml.push(tr);
     }
+    tbody.innerHTML = rowsHtml.join('');
     table.appendChild(tbody);
-    content.appendChild(table);
+    tableWrap.appendChild(table);
+    content.appendChild(tableWrap);
 
     // Also show UniProt domains not covered by any auto-detected region
     const uncovered = [];
@@ -2006,7 +2066,7 @@ function buildDomainComparison(validRegions) {
         const note = document.createElement('div');
         note.style.cssText = 'margin-top:0.6rem; font-size:0.78rem; color:#6B6B6B; padding:0.5rem 0.7rem; background:#f8f9fa; border-radius:6px;';
         note.innerHTML = '<strong style="color:#555;">Note:</strong> The following UniProt domain(s) have low coverage by auto-detected regions: ' +
-            uncovered.map(u => `<em>${u.name}</em> (${u.start}-${u.end}, ${u.covPct.toFixed(0)}% covered)`).join(', ') +
+            uncovered.map(u => `<em>${escHtml(u.name)}</em> (${Number(u.start)}-${Number(u.end)}, ${u.covPct.toFixed(0)}% covered)`).join(', ') +
             '. Consider adjusting detection parameters (lower pLDDT cutoff or min length).';
         content.appendChild(note);
     }
@@ -2017,8 +2077,8 @@ function displayResults(validRegions) {
 
     // UniProt link in sequence viewer
     const seqLink = document.getElementById('seq-uniprot-link');
-    if (seqLink && monUniprotId) {
-        seqLink.innerHTML = `<a href="https://www.uniprot.org/uniprot/${monUniprotId}" target="_blank" style="color:#2471A3;">UniProt: ${monUniprotId}</a>`;
+    if (seqLink && monUniprotId && isValidUniProt(monUniprotId)) {
+        seqLink.innerHTML = `<a href="https://www.uniprot.org/uniprot/${encodeURIComponent(monUniprotId)}" target="_blank" rel="noopener" style="color:#2471A3;">UniProt: ${escHtml(monUniprotId)}</a>`;
     }
 
     // Check if any pair has interaction
@@ -2044,10 +2104,10 @@ function displayResults(validRegions) {
         return;
     }
 
-    // Table — positive pairs only: iLIS at or above the 10% FPR cutoff (0.223, with the same 0.0005 rounding
+    // Table — positive pairs only: iLIS at or above the moderate-confidence cutoff (0.223, with the same 0.0005 rounding
     // tolerance as universal's negative-pair filter). Every pair's score stays in the iLIS / iLISA matrix.
     const POS_ILIS = 0.223;
-    const regionCell = (r) => `<span style="display:inline-block; width:0.6em; height:0.6em; border-radius:2px; background:${r.color || '#999'}; margin-right:0.35em;"></span><strong>${esc(String(r.name))}</strong> <span style="color:#6B6B6B;">${r.start}&ndash;${r.end}</span>`;
+    const regionCell = (r) => `<span style="display:inline-block; width:0.6em; height:0.6em; border-radius:2px; background:${escHtml(r.color || '#999')}; margin-right:0.35em;"></span><strong>${escHtml(String(r.name))}</strong> <span style="color:#6B6B6B;">${Number(r.start)}&ndash;${Number(r.end)}</span>`;
     const pdq = (x) => (x == null || isNaN(x)) ? '' : x.toFixed(3);
     const tbody = document.getElementById('pairs-tbody');
     tbody.innerHTML = '';
@@ -2056,12 +2116,12 @@ function displayResults(validRegions) {
         if (!(v.iLIS >= POS_ILIS - 0.0005)) continue;
         nPos++;
         const tr = document.createElement('tr');
-        tr.innerHTML = `<td>${regionCell(v.ri)}</td><td>${regionCell(v.rj)}</td><td>${ilisColor(v.iLIS)}</td><td>${v.iLISA.toFixed(1)}</td><td>${v.LIS.toFixed(3)}</td><td>${v.cLIS.toFixed(3)}</td><td>${pdq(v.LIpDockQ)}</td><td>${pdq(v.LIpDockQ2)}</td><td class="col-extra">${v.iLIA.toFixed(1)}</td><td class="col-extra">${v.lirI.size} / ${v.lirJ.size}</td><td class="col-extra">${v.clirI.size} / ${v.clirJ.size}</td>`;
+        tr.innerHTML = `<td>${regionCell(v.ri)}</td><td>${regionCell(v.rj)}</td><td class="num">${ilisColor(v.iLIS)}</td><td class="num">${v.iLISA.toFixed(1)}</td><td class="num">${v.LIS.toFixed(3)}</td><td class="num">${v.cLIS.toFixed(3)}</td><td class="num">${pdq(v.LIpDockQ)}</td><td class="num">${pdq(v.LIpDockQ2)}</td><td class="col-extra num">${v.iLIA.toFixed(1)}</td><td class="col-extra ctr">${v.lirI.size} / ${v.lirJ.size}</td><td class="col-extra ctr">${v.clirI.size} / ${v.clirJ.size}</td>`;
         tbody.appendChild(tr);
     }
     note.textContent = nPos
-        ? 'Region pairs with iLIS ≥ 0.223, the cutoff for a 10% false-positive rate between two proteins; it was not calibrated for regions of one chain and serves here as a guide. Every pair\'s score is in the iLIS / iLISA matrix above.'
-        : 'No region pair reaches iLIS 0.223 (the 10% FPR cutoff between two proteins; not calibrated for regions of one chain). Every pair\'s score is in the iLIS / iLISA matrix above.';
+        ? 'Region pairs with iLIS ≥ 0.223 (the moderate-confidence cutoff calibrated for inter-protein pairs; not calibrated for regions of one chain, shown here as a guide). Every pair\'s score is in the iLIS / iLISA matrix above.'
+        : 'No region pair reaches iLIS 0.223 (the moderate-confidence cutoff calibrated for inter-protein pairs; not calibrated for regions of one chain). Every pair\'s score is in the iLIS / iLISA matrix above.';
 
     // Show iLIS score matrix next to PAE map in step 2
     const matrixInline = document.getElementById('score-matrix-inline');
@@ -2123,10 +2183,15 @@ function buildMonomerPerResidueCharts() {
 
     const paeCutoff = parseFloat(document.getElementById('pae-cutoff')?.value) || 12;
 
-    // pLDDT
-    const monoPlddt = parsePdbPlddtMonomer(monPdbText);
-    const plddtArr = [];
-    for (let r = 1; r <= n; r++) plddtArr.push(monoPlddt.get(r) ?? null);
+    // pLDDT — reuse already-parsed monPlddt when lengths match (avoids re-scanning PDB)
+    let plddtArr;
+    if (Array.isArray(monPlddt) && monPlddt.length === n) {
+        plddtArr = monPlddt;
+    } else {
+        const monoPlddt = parsePdbPlddtMonomer(monPdbText);
+        plddtArr = [];
+        for (let r = 1; r <= n; r++) plddtArr.push(monoPlddt.get(r) ?? null);
+    }
 
     // Intra-chain LIS (asymmetric, per-direction)
     const lisArr = [];
@@ -2822,12 +2887,20 @@ function updateViewer3d(validRegions) {
     parent.replaceChild(newFrame, frame);
 }
 
-// Warm up Mol* at page entry
-if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', () => warmupMolstarFrame('viewer3d-frame'));
-} else {
-    warmupMolstarFrame('viewer3d-frame');
+function reloadViewer3d() {
+    const frame = document.getElementById('viewer3d-frame');
+    if (!frame || !monPdbText) return;
+    viewer3dStructText = null;
+    if (viewer3dBlobUrl) { URL.revokeObjectURL(viewer3dBlobUrl); viewer3dBlobUrl = null; }
+    if (typeof _molstarWarmState !== 'undefined') _molstarWarmState.delete('viewer3d-frame');
+    const parent = frame.parentNode;
+    const newFrame = frame.cloneNode(false);
+    newFrame.removeAttribute('src');
+    parent.replaceChild(newFrame, frame);
+    updateViewer3d(monLastViewerRegions || []);
 }
+
+// Mol* warmup is deferred until user intent (input focus/typing, Fetch, example click, or ?id= deep link).
 
 // ── PyMOL helpers ──
 // ── Generate PyMOL script (monomer regions) ──
@@ -3583,8 +3656,8 @@ function drawScoreMatrix(validRegions) {
 <script>window.goatcounter = { path: function () { return location.pathname.replace(/index\.html$/, ''); }, title: 'LIVIA ' + (location.pathname.split('/').pop() || 'index.html') };   /* the page only: never the file, pair or query */</script>
 <script data-goatcounter="https://livia.goatcounter.com/count"
         async src="https://gc.zgo.at/count.js"></script>
-<script src="js/livia-count.js?v=20261105a"></script>
-<script src="js/livia-version.js?v=20261117b"></script>
+<script src="js/livia-count.js?v=20261203"></script>
+<script src="js/livia-version.js?v=20261203"></script>
 <script>
 // the captions follow the cutoff inputs; a non-default cutoff says the FPR bands no longer apply
 (function () {

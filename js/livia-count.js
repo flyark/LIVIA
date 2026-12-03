@@ -7,6 +7,16 @@
         if (/^(localhost|127\.|\[::1\])/.test(u.hostname)) return 'offline';
         return u.hostname === 'flyark.github.io' ? (u.pathname.split('/')[1] || u.hostname) : u.hostname;
     }
+    function dataSiteOf(raw) {
+        try {
+            const u = new URL(raw, location.href);
+            if (/^(localhost|127\.|\[::1\])/.test(u.hostname)) return 'offline';
+            // Only attribute known public LIVIA/Atlas/archive hosts — never send arbitrary private/internal ?data= hostnames to analytics (SEC-11).
+            if (u.hostname === 'flyark.github.io') return u.pathname.split('/')[1] || u.hostname;
+            if (/^(www\.)?(flyrnai\.org|zenodo\.org|osf\.io|files\.osf\.io)$/.test(u.hostname)) return u.hostname;
+            return 'external';
+        } catch (e) { return 'direct'; }
+    }
     function arrivalSource() {
         const nav = performance.getEntriesByType('navigation')[0];
         if (nav && nav.type !== 'navigate') return '';   // a reload or the back button is not another arrival
@@ -18,7 +28,7 @@
                 return own || location.search ? s : '';   // a plain page reached from a search engine is an ordinary visit
             }
             if (!location.search) return '';
-            return data ? siteOf(new URL(data, location.href).href) : 'direct';   // a link with no referrer: the site its data comes from
+            return data ? dataSiteOf(data) : 'direct';   // a link with no referrer: only known public hosts or 'external'
         } catch (e) { return location.search ? 'direct' : ''; }
     }
     window.addEventListener('load', () => setTimeout(() => {

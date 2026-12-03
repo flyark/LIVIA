@@ -34,7 +34,7 @@
         '.livia-subnav button.pulse { animation: livia-news 0.9s ease-out 3; }',
         '@keyframes livia-news { 0% { box-shadow: 0 0 0 0 rgba(211, 84, 0, 0.6); } 100% { box-shadow: 0 0 0 10px rgba(211, 84, 0, 0); } }',
         '@media (prefers-reduced-motion: reduce) { .livia-subnav button.pulse { animation: none; } }',
-        '@media (max-width: 720px) { .livia-subnav { flex-wrap: nowrap; justify-content: flex-start; overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none; padding: 5px 6px; } .livia-subnav::-webkit-scrollbar { display: none; } .livia-subnav button { padding: 8px 10px; font-size: 13px; } }',
+        '@media (max-width: 768px) { .livia-subnav { flex-wrap: nowrap; justify-content: flex-start; overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none; padding: 9px 6px 5px; } .livia-subnav::-webkit-scrollbar { display: none; } .livia-subnav button { padding: 8px 10px; font-size: 13px; } }',
         // on a phone the bar scrolls sideways: its right edge fades while more sections lie beyond it
         '.livia-subnav.more-r { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 36px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 36px), transparent); }',
         '@media print { .livia-subnav { display: none !important; } }',
@@ -47,7 +47,7 @@
         for (const n of h.childNodes) { if (n.nodeType === 3) t += n.textContent; else if (t.trim()) break; }
         return t.replace(/\s+/g, ' ').trim();
     }
-    const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
     function mount(box, opts) {
         box = typeof box === 'string' ? document.getElementById(box) : box;
@@ -116,9 +116,33 @@
             const y = tgt.getBoundingClientRect().top + window.scrollY - bar.offsetHeight - 12;
             window.scrollTo({ top: Math.max(0, y), behavior: 'auto' });
         });
-        // Cards appear, hide and retitle as a report fills in; rebuild on the next frame, ignoring the bar's own edits.
+        // Cards appear, hide and retitle as a report fills in; rebuild on the next frame, ignoring
+        // the bar's own edits and unrelated deep subtree churn (avoids forced reflows on table/hover updates).
+        const affectsSection = (m) => {
+            const t = m.target;
+            if (!t || bar.contains(t)) return false;
+            if (m.type === 'attributes') {
+                return t === box || (t.classList && t.classList.contains('card')) || t.tagName === 'H2' || (t.parentElement === box);
+            }
+            if (m.type === 'childList') {
+                if (t === box || t.tagName === 'H2') return true;
+                const checkList = (nodes) => {
+                    for (let i = 0; i < nodes.length; i++) {
+                        const n = nodes[i];
+                        if (n.nodeType !== 1) continue;
+                        if (n.tagName === 'H2' || (n.classList && n.classList.contains('card')) || (n.querySelector && n.querySelector('h2'))) return true;
+                    }
+                    return false;
+                };
+                return checkList(m.addedNodes) || checkList(m.removedNodes);
+            }
+            if (m.type === 'characterData') {
+                return !!(t.parentElement && t.parentElement.closest && t.parentElement.closest('h2'));
+            }
+            return false;
+        };
         new MutationObserver((muts) => {
-            if (muts.every((m) => bar.contains(m.target))) return;
+            if (!muts.some(affectsSection)) return;
             if (!raf) raf = requestAnimationFrame(rebuild);
         }).observe(box, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['style', 'class', 'hidden'] });
         window.addEventListener('scroll', () => { if (!spyRaf) spyRaf = requestAnimationFrame(spy); }, { passive: true });

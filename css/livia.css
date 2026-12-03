@@ -16,8 +16,25 @@ body {
 /* ── Form controls ── */
 input[type="checkbox"], input[type="radio"] { accent-color: #1a5276; }   /* LIVIA logo blue (favicon.svg) */
 
+/* ── Accessibility skip link ── */
+.skip-link {
+    position: absolute;
+    left: -9999px;
+    top: 0;
+    background: #1a5276;
+    color: #fff;
+    padding: 0.55rem 1rem;
+    font-size: 0.85rem;
+    font-weight: 600;
+    text-decoration: none;
+    border-radius: 0 0 8px 0;
+    z-index: 9999;
+}
+.skip-link:focus { left: 0; outline: 2px solid #f9e2af; outline-offset: -2px; }
+
 /* ── Header ── */
-.header { background: white; color: #1a5276; padding: 0.8rem 2rem 0.8rem; border-bottom: 1px solid #e8e8e8; }
+.header { background: white; color: #1a5276; padding: 0.8rem 0; border-bottom: 1px solid #e8e8e8; }
+.header > .container { padding-top: 0; padding-bottom: 0; }
 .header-brand { display: flex; align-items: center; gap: 0.7rem; margin-bottom: 0.65rem; }
 .header-brand a.brand-home { display: inline-flex; flex: 0 0 auto; border-radius: 8px; }
 .header-brand .brand-mark { width: 34px; height: 34px; display: block; }
@@ -48,6 +65,15 @@ input[type="checkbox"], input[type="radio"] { accent-color: #1a5276; }   /* LIVI
     color: #555;
     display: block;
     margin-bottom: 0.4rem;
+}
+.card label:where(:has(input[type="checkbox"], input[type="radio"]), .inline-label) {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.32rem;
+    font-weight: 400;
+    font-size: 0.82rem;
+    margin-bottom: 0;
+    cursor: pointer;
 }
 
 /* ── Steps ── */
@@ -233,6 +259,8 @@ input[type="checkbox"], input[type="radio"] { accent-color: #1a5276; }   /* LIVI
     padding: 0.5rem 0.8rem;
     border-top: 1px solid #eee;
 }
+.data-table th.num, .data-table td.num { text-align: right; font-variant-numeric: tabular-nums; }
+.data-table th.ctr, .data-table td.ctr { text-align: center; }
 .data-table tr.selected td { background: #faf8f4; }
 .data-table tr.selected td:first-child { box-shadow: inset 4px 0 0 #c4a35a; }
 .model-badge { font-size: 0.7rem; font-weight: 500; color: #2471A3; background: #eaf2f8; padding: 0.15rem 0.5rem; border-radius: 4px; vertical-align: middle; }
@@ -254,6 +282,10 @@ input[type="checkbox"], input[type="radio"] { accent-color: #1a5276; }   /* LIVI
 /* Sortable table headers */
 .data-table th.sortable { cursor: pointer; user-select: none; position: relative; }
 .data-table th.sortable:hover { background: #e8f0fe; }
+.data-table th.sortable:focus-visible,
+.preset-chip:focus-visible,
+.example-btn:focus-visible,
+.model-chip:focus-visible { outline: 2px solid #2471A3; outline-offset: 2px; }
 .data-table th.sortable::after { content: ' \21C5'; font-size: 0.7em; color: #707070; }
 .data-table th.sort-asc::after { content: ' \25B2'; color: #2471A3; }
 .data-table th.sort-desc::after { content: ' \25BC'; color: #2471A3; }
@@ -312,7 +344,9 @@ input[type="checkbox"], input[type="radio"] { accent-color: #1a5276; }   /* LIVI
     border: 1px solid #dde2e8;
     border-radius: 6px;
     cursor: pointer;
+    font-family: inherit;
     font-size: 0.78rem;
+    line-height: 1.2;
     color: #666;
     transition: all 0.2s;
     background: white;
@@ -384,9 +418,26 @@ input[type="checkbox"], input[type="radio"] { accent-color: #1a5276; }   /* LIVI
 .footer a { color: #2471A3; text-decoration: none; }
 .footer a:hover { text-decoration: underline; }
 
+/* ── Map Label Settings Grid (responsive) ── */
+.label-settings-grid {
+    display: grid;
+    grid-template-columns: max-content repeat(4, max-content max-content);
+    gap: 0.45rem 0.4rem;
+    align-items: baseline;
+    font-size: 0.8rem;
+    color: #555;
+    margin-bottom: 0.7rem;
+}
+.label-settings-grid .ls-group-hdr { font-weight: 600; color: #333; padding-right: 0.35rem; }
+.label-settings-grid .ls-k { justify-self: end; margin-left: 0.6rem; }
+.label-settings-grid .ls-k.first { margin-left: 0; }
+.label-settings-grid .ls-check { justify-self: start; margin-left: 0.6rem; cursor: pointer; font-weight: 400; color: #555; }
+.label-settings-grid .ls-spacer { display: inline; }
+.label-settings-grid select { padding: 0.2rem 0.35rem; border: 1px solid #ccc; border-radius: 4px; font-size: 0.78rem; }
+
 /* ── Responsive ── */
 @media (max-width: 1040px) {
-    .header { padding: 0.7rem 1.2rem; }
+    .header { padding: 0.7rem 0; }
     .header h1 { font-size: 1.48rem; }
     .container { padding: 1rem 1.1rem; }
     .card, .result-card { padding: 1.1rem 1.2rem; }
@@ -396,12 +447,12 @@ input[type="checkbox"], input[type="radio"] { accent-color: #1a5276; }   /* LIVI
 @media (max-width: 768px) {
     .url-row { flex-wrap: wrap; }
     .url-row > div { min-width: 140px; }
-    .header { padding: 0.55rem 0.8rem 0.5rem; }
+    .header { padding: 0.55rem 0 0.5rem; }
     .header-brand { align-items: flex-start; gap: 0.55rem; margin-bottom: 0.45rem; }
     .header-brand .brand-mark { width: 30px; height: 30px; margin-top: 2px; }
     .header h1 { font-size: 1.18rem; line-height: 1.22; }
     .header p { font-size: 0.8rem; line-height: 1.35; margin-bottom: 0.4rem; }
-    /* 1-row horizontally swipeable nav bar on phones: saves ~180px of first-screen height & gives >=34px touch targets */
+    /* 1-row horizontally swipeable nav bar on phones: saves ~180px of first-screen height & gives >=36px touch targets */
     .header-links {
         flex-wrap: nowrap;
         overflow-x: auto;
@@ -417,30 +468,50 @@ input[type="checkbox"], input[type="radio"] { accent-color: #1a5276; }   /* LIVI
         white-space: nowrap;
         font-size: 0.78rem;
         padding: 0.42rem 0.65rem;
-        min-height: 34px;
+        min-height: 36px;
         display: inline-flex;
         align-items: center;
     }
     /* Prevent iOS Safari forced page auto-zoom when tapping any input or select */
     input[type="text"], input[type="number"], input[type="search"], select, textarea { font-size: 16px !important; }
+    .mtx-dim-input { min-width: 74px !important; width: 74px !important; }
+    .pairs-filter-input { width: min(100%, 220px) !important; min-width: 150px; }
     .container { padding: 0.65rem; }
     .card, .result-card { padding: 0.7rem 0.8rem; border-radius: 9px; overflow-x: auto; }
     .result-card h2 { font-size: 0.98rem; }
     .map-row { flex-wrap: wrap; justify-content: center; }
-    canvas { max-width: 100%; height: auto; }
+    canvas { max-width: 100% !important; height: auto !important; }
     .data-table th, .data-table td { white-space: nowrap; padding: 0.35rem 0.5rem; font-size: 0.76rem; }
     #viewer3d-frame { height: 380px !important; }
     .script-preview { font-size: 0.68rem; max-height: 250px; overflow-x: auto; }
     .seq-flow { font-size: 0.7rem; }
     .download-row { flex-direction: column; }
     .btn-download { width: 100%; text-align: center; min-height: 40px; justify-content: center; }
-    .example-btn { min-height: 34px; padding: 0.35rem 0.75rem; font-size: 0.8rem; }
+    .example-btn { min-height: 36px; padding: 0.35rem 0.75rem; font-size: 0.8rem; }
     .colorbar-labels { width: 100%; max-width: 300px; }
     .color-section { gap: 0.8rem; }
     .color-group { min-width: 140px; }
-    .preset-chip { font-size: 0.76rem; padding: 0.35rem 0.6rem; min-height: 34px; }
-    .model-chip { min-height: 34px; }
+    .preset-chip { font-size: 0.76rem; padding: 0.35rem 0.6rem; min-height: 36px; }
+    .model-chip { min-height: 36px; }
+    .input-tab { min-height: 36px; }
     .lir-pipe { display: none; }
+    .label-settings-grid {
+        grid-template-columns: max-content minmax(0, 1fr);
+        gap: 0.4rem 0.6rem;
+        align-items: center;
+    }
+    .label-settings-grid .ls-group-hdr {
+        grid-column: 1 / -1;
+        margin-top: 0.35rem;
+        padding-top: 0.35rem;
+        border-top: 1px solid #eef1f4;
+    }
+    .label-settings-grid .ls-group-hdr:first-child { margin-top: 0; padding-top: 0; border-top: none; }
+    .label-settings-grid .ls-k,
+    .label-settings-grid .ls-check { justify-self: start; margin-left: 0; }
+    .label-settings-grid .ls-check { grid-column: 1 / -1; }
+    .label-settings-grid .ls-spacer { display: none; }
+    .label-settings-grid select { width: 100%; max-width: 100%; min-height: 36px; }
 }
 
 /* links inside running text are told apart by more than color (buttons and chips carry a class and keep their look) */

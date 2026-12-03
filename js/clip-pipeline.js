@@ -156,18 +156,28 @@
     return r;
   }
 
-  // ---- parse residue-index string → int list (matches parse_indice_string) ----
+  // ---- parse residue-index string → int list (matches parse_indice_string, bounded against DoS) ----
   function parseIndice(s) {
     if (s == null) return [];
     s = String(s).trim();
     if (!s) return [];
     const cleaned = s.replace(/^\[|\]$/g, '');            // strip brackets
+    const MAX_SPAN = 50000;
+    const MAX_TOTAL = 100000;
+    const MAX_POS = 200000;
     const out = [];
     for (const tok of cleaned.split(/[,\s]+/)) {           // comma- or space-separated
-      if (!tok) continue;
+      if (!tok || out.length >= MAX_TOTAL) continue;
       const rng = tok.match(/^(\d+)\s*-\s*(\d+)$/);        // range "253-258" -> 253..258 (lis.py compresses runs)
-      if (rng) { const a = +rng[1], b = +rng[2]; for (let v = a; v <= b; v++) out.push(v); }
-      else { const v = parseFloat(tok); if (!isNaN(v)) out.push(Math.trunc(v)); }
+      if (rng) {
+        const a = +rng[1], b = +rng[2];
+        if (a >= 1 && b >= a && b <= MAX_POS && (b - a) <= MAX_SPAN) {
+          for (let v = a; v <= b && out.length < MAX_TOTAL; v++) out.push(v);
+        }
+      } else {
+        const v = parseFloat(tok);
+        if (Number.isFinite(v) && v >= 1 && v <= MAX_POS) out.push(Math.trunc(v));
+      }
     }
     return out;
   }
@@ -233,14 +243,15 @@
   // Best prediction per partner (max iLIS, any rank) — no cutoff/exclusion/topN.
   // Used as the scatter background so ALL predictions show, incl. below-cutoff ones.
   function bestPerPartner(rows) {
-    const best = {};
+    const best = new Map();
     for (const r of rows) {
       const il = num(r.iLIS);
       if (il == null) continue;
       const s2 = String(r.Symbol_2);
-      if (!best[s2] || il > best[s2]._il) best[s2] = Object.assign({}, r, { Symbol_2: s2, _il: il });  // keep full row → all metrics available on the scatter
+      const prev = best.get(s2);
+      if (!prev || il > prev._il) best.set(s2, Object.assign({}, r, { Symbol_2: s2, _il: il }));  // keep full row → all metrics available on the scatter
     }
-    return Object.values(best).map((o) => { const c = Object.assign({}, o); delete c._il; return c; });
+    return [...best.values()].map((o) => { const c = Object.assign({}, o); delete c._il; return c; });
   }
 
   // ---- pipeline on already-parsed+converted rows (fast path — parse once, reuse) ----
