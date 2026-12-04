@@ -111,9 +111,9 @@
   function bandTag(ilis) {
     const v = Number(ilis);
     if (!Number.isFinite(v)) return '';
-    if (v >= CUTOFFS.fpr1) return 'Very high';
-    if (v >= CUTOFFS.fpr5) return 'High';
-    if (v >= CUTOFFS.fpr10) return 'Moderate';
+    if (v >= CUTOFFS.fpr1) return 'High';
+    if (v >= CUTOFFS.fpr5) return 'Medium';
+    if (v >= CUTOFFS.fpr10) return 'Acceptable';
     return 'Below cutoff';
   }
 
@@ -489,7 +489,7 @@
     if (d.page === 'universal') {
       lines.push('# LIVIA Prediction Summary: ' + d.title);
       lines.push('- **Platform**: ' + (d.platform || 'Structure + PAE') + ' · **Cutoffs**: PAE ≤ ' + d.paeCutoff + ' Å, Cβ ≤ ' + d.cbCutoff + ' Å');
-      lines.push('- **iLIS confidence tiers**: ≥ 0.223 (Moderate; 10% FPR) · ≥ 0.339 (High; 5% FPR) · ≥ 0.551 (Very high; 1% FPR)');
+      lines.push('- **iLIS confidence tiers**: ≥ 0.223 (Acceptable; 10% FPR) · ≥ 0.339 (Medium; 5% FPR) · ≥ 0.551 (High; 1% FPR)');
       if (d.chains.length) {
         lines.push('\n## Chains');
         for (let i = 0; i < d.chains.length; i++) {

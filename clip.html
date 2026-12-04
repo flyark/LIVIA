@@ -236,10 +236,10 @@
         <label style="font-size:.82rem;" title="Every model that reaches the cutoff is clustered, whatever its rank">iLIS &ge; <input id="ilis" type="number" value="0.223" step="0.01" style="width:74px; font-size:.82rem; padding:.25rem .4rem;"></label>
         <label style="font-size:.82rem;">Confidence <select id="fpr" style="font-size:.82rem; padding:.25rem .4rem;">
           <option value="">custom</option>
-          <option value="0.223" selected>Moderate (0.223)</option>
-          <option value="0.339">High (0.339)</option>
-          <option value="0.551">Very high (0.551)</option>
-        </select><button type="button" class="qi" data-tip="iLIS confidence tiers (Moderate ≥ 0.223, High ≥ 0.339, Very high ≥ 0.551; 10% / 5% / 1% empirical FPR) were calibrated on the top-ranked of five heterodimer models predicted with AlphaFold-Multimer v2.3 weights (ColabFold --model-type alphafold2_multimer_v3; Kim et al., 2026). Standardized reference tiers only for other predictors or homodimers." aria-label="About iLIS confidence tiers">?</button></label>
+          <option value="0.223" selected>Acceptable (0.223)</option>
+          <option value="0.339">Medium (0.339)</option>
+          <option value="0.551">High (0.551)</option>
+        </select><button type="button" class="qi" data-tip="iLIS confidence tiers (Acceptable ≥ 0.223, Medium ≥ 0.339, High ≥ 0.551; 10% / 5% / 1% empirical FPR) were calibrated on the top-ranked of five heterodimer models predicted with AlphaFold-Multimer v2.3 weights (ColabFold --model-type alphafold2_multimer_v3; Kim et al., 2026). Standardized reference tiers only for other predictors or homodimers." aria-label="About iLIS confidence tiers">?</button></label>
         <label style="font-size:.82rem;" title="The N highest-iLIS predictions (partners, when one prediction per partner is on)">top N <input id="topn" type="number" placeholder="all" step="5" style="width:56px; font-size:.82rem; padding:.25rem .4rem;"></label>
         <label style="font-size:.82rem;" title="Cluster each partner once, on its best-iLIS prediction among its models that pass, instead of every passing model"><input type="checkbox" id="one-per-partner"> one per partner</label>
         <button id="run" class="btn btn-primary" style="padding:.32rem .85rem; font-size:.82rem; margin:0;" disabled>Generate</button>
@@ -502,7 +502,7 @@ function amColor(v){ const t=Math.max(0,Math.min(1,v));   // AlphaMissense: beni
   const c = t<0.5 ? lerp([44,123,182],[224,224,224],t/0.5) : lerp([224,224,224],[215,25,28],(t-0.5)/0.5);
   return '#' + c.map(x => x.toString(16).padStart(2, '0')).join('');
 }
-const FPR_ILIS = [['Moderate', 0.223], ['High', 0.339], ['Very high', 0.551]];
+const FPR_ILIS = [['Acceptable', 0.223], ['Medium', 0.339], ['High', 0.551]];
 // Shared residue x-axis layout so the frequency plot and the fingerprint heatmap align column-for-column.
 // AX_L holds the heatmap's dendrogram + cluster strip (and the frequency plot's y-axis) → shared = aligned.
 const PLOT_W = 900, AX_L = 58, AX_R = 46;

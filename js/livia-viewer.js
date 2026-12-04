@@ -1679,10 +1679,10 @@ window.addEventListener('message', function(ev) {
             var newMvs = ev.data.mvsStr.replace('__STRUCT_BLOB_URL__', _structUrl);
             var keepCtl = !!(_viewer.plugin && _viewer.plugin.layout && _viewer.plugin.layout.state && _viewer.plugin.layout.state.showControls);
             var p = _viewer.loadMvsData(newMvs, 'mvsj');
-            var refit = function() {
-                if (myGen !== _camGen) return;
+            var refit = async function() {
                 _restoreCtl(keepCtl);
-                _applyIllustrativeStyle(_viewer);
+                await _applyIllustrativeStyle(_viewer);
+                if (myGen !== _camGen) return;
                 var resetCamera = function() {
                     if (myGen !== _camGen) return;
                     try {
@@ -1748,7 +1748,6 @@ window.addEventListener('message', function(ev) {
         var p = _viewer.loadMvsData(newMvs, 'mvsj');
         var reapply = async function() {
             try {
-                if (myGen2 !== _camGen) return;
                 _restoreCtl(keepCtl);
                 await _applyIllustrativeStyle(_viewer);
                 if (myGen2 !== _camGen) return;
@@ -1795,10 +1794,10 @@ function _notifyReady() {
             var psMvs = _pendingStructure.mvsStr.replace('__STRUCT_BLOB_URL__', _structUrl);
             var psKeepCtl = !!(_viewer.plugin && _viewer.plugin.layout && _viewer.plugin.layout.state && _viewer.plugin.layout.state.showControls);
             var psP = _viewer.loadMvsData(psMvs, 'mvsj');
-            var psRefit = function() {
-                if (psGen !== _camGen) return;
+            var psRefit = async function() {
                 _restoreCtl(psKeepCtl);
-                _applyIllustrativeStyle(_viewer);
+                await _applyIllustrativeStyle(_viewer);
+                if (psGen !== _camGen) return;
                 var resetCamera = function() {
                     if (psGen !== _camGen) return;
                     try {
@@ -1831,10 +1830,10 @@ function _notifyReady() {
             var pcKeepCtl = !!(_viewer.plugin && _viewer.plugin.layout && _viewer.plugin.layout.state && _viewer.plugin.layout.state.showControls);
             var p = _viewer.loadMvsData(newMvs, 'mvsj');
             var pcGen = ++_camGen;
-            var reapply = function() {
-                if (pcGen !== _camGen) return;
+            var reapply = async function() {
                 _restoreCtl(pcKeepCtl);
-                _applyIllustrativeStyle(_viewer);
+                await _applyIllustrativeStyle(_viewer);
+                if (pcGen !== _camGen) return;
                 if (pmFocus && pmFocus.length) _focusOnSpans(pmFocus, 200);
                 else {
                     _fitCameraInstant(pcGen);

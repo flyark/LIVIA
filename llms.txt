@@ -40,9 +40,9 @@ Every interactive LIVIA page (`universal.html`, `clip.html`, `flypredictome.html
 - **cLIS**: Mean of `(12 - PAE) / 12` over cross-chain pairs with `PAE ≤ 12 Å` and `Cβ ≤ 8 Å`.
 - **iLIS**: `sqrt(LIS * cLIS)`.
 - **Benchmarked `iLIS` confidence tiers** (calibrated at 10% / 5% / 1% empirical FPR on the top-ranked of five AlphaFold-Multimer v2.3 heterodimer models):
-  - `Moderate` (10% FPR): `≥ 0.223`
-  - `High` (5% FPR): `≥ 0.339`
-  - `Very high` (1% FPR): `≥ 0.551`
+  - `Acceptable` (10% FPR): `≥ 0.223`
+  - `Medium` (5% FPR): `≥ 0.339`
+  - `High` (1% FPR): `≥ 0.551`
   - `Below cutoff`: `< 0.223`
 
 ## Command-Line Scoring (`AFM-LIS` / `lis.py`)
