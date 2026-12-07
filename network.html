@@ -16,8 +16,6 @@
   :root{ --accent:#2471A3; --ink:#1b2733; --mut:#566370; --line:#e2e8ee; }
   .skip-link{ position:absolute; left:-9999px; top:0; z-index:9999; background:#1a5276; color:#fff; padding:0.5rem 0.9rem; border-radius:0 0 8px 0; font-size:0.85rem; font-weight:600; text-decoration:none; }
   .skip-link:focus{ left:0; }
-  .header{ padding-left:0; padding-right:0; }
-  .header > .container, body > .container{ max-width:1500px; }
   .dz{ border:2px dashed #b7c6d6; border-radius:10px; padding:14px; text-align:center; color:#557; cursor:pointer; transition:.15s; background:#fff; min-height:96px; display:flex; flex-direction:column; justify-content:center; }
   .dz:hover,.dz.drag{ border-color:var(--accent); background:#eef5fb; color:var(--accent); }
   .dz b{ color:var(--accent); }
@@ -66,7 +64,7 @@
   #status{ color:var(--mut); font-size:.85rem; }
   .statbar{ display:flex; gap:24px; flex-wrap:wrap; margin:0 2px 14px; }
   .statbar .s{ font-size:13px; color:var(--mut); } .statbar .s b{ color:var(--ink); font-size:16px; }
-  .main{ display:grid; grid-template-columns:1fr 340px; gap:14px; align-items:start; }
+  .main{ display:grid; grid-template-columns:minmax(0,1fr) 310px; gap:14px; align-items:start; }
   .netwrap{ position:relative; }
   #net{ height:720px; background:#fff; border:1px solid var(--line); border-radius:10px; }
   #nodeinfo{ position:absolute; top:12px; right:12px; width:210px; background:#fff; border:1px solid var(--line); border-radius:9px; box-shadow:0 4px 14px rgba(20,40,60,.12); padding:11px 13px; font-size:13px; }
@@ -734,10 +732,10 @@ function getDisplay(){                                  // what is drawn: min ed
   return { ...d, edges };
 }
 const drawnSig = (d) => d.nodes.join('\x01') + '\x02' + d.edges.map(e=>e.a+'\x01'+e.b).join('\x02');
-function render({ nodes, edges, membership, degree }, stillOrPos){   // stillOrPos: true = fixed layout (no physics); object = pre-laid-out coordinates map (physics off, draggable)
+function render({ nodes, edges, membership, degree }, stillOrPos){   // stillOrPos: true = fixed layout (no physics); object = warm-start coordinates for Barnes-Hut force layout
   DRAWN = drawnSig({ nodes, edges });
   const prePos = (stillOrPos && typeof stillOrPos === 'object') ? stillOrPos : null;
-  const still = !!stillOrPos;
+  const still = stillOrPos === true;
   const dmax=Math.max(1,...degree), iv=edges.map(e=>e.iLIS), imax=(iv.length?Math.max(...iv):1)||1, imin=iv.length?Math.min(...iv):0;
   const nsize=+$('nsizev').value, emin=+$('eminv').value, lbldeg=+$('lbldegv').value, border=$('nborder').checked, bcolor=$('bcolor').value, lblsize=+$('lblsizev').value, outline=$('lbloutline').checked, lblcolor=$('lblcolor').value, lblstroke=$('lblstroke').value;
   const cIdx=new Map(nodes.map((s,i)=>[s,membership[i]])), fills=nodeColors({nodes, membership, degree}), lab=labelSet(nodes, degree);
@@ -756,12 +754,13 @@ function render({ nodes, edges, membership, degree }, stillOrPos){   // stillOrP
     return { id:i, from:vid(e.a), to:vid(e.b), width:edgeWidth(e.iLIS,imin,imax,emin),
       color:{ color: intra?commHex(cIdx.get(e.a)):'#c7ced6', highlight:'#e67e22', hover:'#e67e22', opacity: intra?0.75:0.3 }, chosen:{ edge:EDGE_CHOSEN },
       title:`${nodeLabel(e.a)}–${nodeLabel(e.b)} · iLIS ${e.iLIS.toFixed(3)}` }; }));
+  const stabIters = prePos ? Math.min(+$('layiter').value || 250, 180) : (+$('layiter').value || 250);
   const opts={ nodes:{ shape:'dot', font:{ size:12, color:'#33414f' } }, edges:{ smooth:false }, layout:{ randomSeed: +$('seed').value||1 },
-    physics:{ enabled:!still, stabilization:{ enabled:!still, iterations: +$('layiter').value||250 }, barnesHut:{ gravitationalConstant:-9000, springLength:130, springConstant:0.03, damping:0.25 } },
+    physics:{ enabled:!still, stabilization:{ enabled:!still, iterations: stabIters, updateInterval:25, fit:true }, barnesHut:{ gravitationalConstant:-9000, springLength:130, springConstant:0.03, damping:0.25, avoidOverlap:0.35 } },
     interaction:{ hover:true, tooltipDelay:120 } };
   NETWORK = new vis.Network($('net'), { nodes:NODES, edges:EDGES }, opts);
-  if (still) { setPhysics(false); if (prePos) NETWORK.fit({ animation:false }); }
-  else { setPhysics(true); NETWORK.once('stabilizationIterationsDone', ()=>setPhysics(false)); }   // settled: stop, so restyling and screenshots never move nodes
+  if (still) { setPhysics(false); }
+  else { setPhysics(true); NETWORK.once('stabilizationIterationsDone', ()=>{ setPhysics(false); NETWORK.fit({ animation:false }); }); }   // settled: stop, so restyling and screenshots never move nodes
   NETWORK.on('click', p=>{ if(p.nodes && p.nodes.length) showNodeInfo(fromVid(p.nodes[0])); else hideNodeInfo(); });
   LAYER_ROOT=null; NET_HL=null; EGO_ROOT=null; { const lb=$('layerbar'); if(lb) lb.classList.add('hidden'); } $('egobar').classList.add('hidden');
 }
@@ -958,7 +957,8 @@ async function wasmLayout(nodes, edges, method, niter){
   const c = window.LiviaWasm.graphLayout(method, nodes.length, idxEdges, niter || 500, +$('seed').value || 1);
   const xs=c.map(p=>p[0]), ys=c.map(p=>p[1]);
   const minX=Math.min(...xs), minY=Math.min(...ys), span=Math.max(Math.max(...xs)-minX, Math.max(...ys)-minY)||1;
-  const S=Math.min(1500, 80+nodes.length*13)/span, pos=Object.create(null);
+  const targetSpan = Math.min(4800, Math.max(900, Math.round(Math.sqrt(nodes.length) * 165)));
+  const S = targetSpan / span, pos = Object.create(null);
   nodes.forEach((s,i)=>{ pos[s]={ x:Math.round((c[i][0]-minX)*S), y:Math.round((c[i][1]-minY)*S) }; });
   return pos;
 }
