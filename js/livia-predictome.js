@@ -331,9 +331,11 @@ function resetChainVisibility() {
 
 async function fetchViaProxy(url) {
     // Race all proxies in parallel — use whichever responds first with valid data
+    if (typeof _liviaProxyNetworkError !== 'undefined') _liviaProxyNetworkError = false;
     return new Promise(resolve => {
         let resolved = false;
         let pending = CORS_PROXIES.length;
+        let netErrs = 0;
 
         CORS_PROXIES.forEach(makeProxy => {
             const controller = new AbortController();
@@ -348,10 +350,18 @@ async function fetchViaProxy(url) {
                         resolve(text);
                     }
                 })
-                .catch(() => {})
+                .catch(e => {
+                    clearTimeout(timeout);
+                    if (e instanceof TypeError || /Failed to fetch|NetworkError|Load failed/i.test(e && e.message || '')) netErrs++;
+                })
                 .finally(() => {
                     pending--;
-                    if (pending === 0 && !resolved) resolve(null);
+                    if (pending === 0 && !resolved) {
+                        if (netErrs >= CORS_PROXIES.length && typeof _liviaProxyNetworkError !== 'undefined') {
+                            _liviaProxyNetworkError = true;
+                        }
+                        resolve(null);
+                    }
                 });
         });
     });
@@ -370,6 +380,7 @@ function samePredictomePairUrl(u1, u2) {
 async function fetchPredictomeDetailWithFallback(url) {
     const direct = await fetchViaProxy(url);
     if (direct) return { html: direct, url };
+    if (typeof _liviaProxyNetworkError !== 'undefined' && _liviaProxyNetworkError) return null;
 
     const m = /^(https?:\/\/(?:www\.)?flyrnai\.org\/tools\/fly_predictome\/web\/famdb_details(?:_all|_ortho)?\/([^/]+)\/([^/]+)\/)SET_(\d+)(\/.*)?$/.exec(String(url || '').trim());
     if (!m) return null;

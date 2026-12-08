@@ -187,7 +187,16 @@ function skipDirectFetch(url) {
 }
 
 // ── Generic proxy fetch (tries direct first, then each proxy) ──
+let _liviaProxyNetworkError = false;
+function liviaProxyHost() {
+    try { return new URL(LIVIA_PROXY, location.href).host || LIVIA_PROXY; } catch { return LIVIA_PROXY; }
+}
+function liviaProxyBlockedHint() {
+    const host = liviaProxyHost();
+    return `Could not reach ${host} — your institutional network or firewall may block *.workers.dev domains. You can still paste the FlyPredictome page source below (View Page Source → Copy → Paste).`;
+}
 async function fetchTextViaProxy(url) {
+    _liviaProxyNetworkError = false;
     // Try direct first, unless the host is known to refuse cross-site requests
     if (!skipDirectFetch(url)) {
         try {
@@ -196,6 +205,7 @@ async function fetchTextViaProxy(url) {
         } catch {}
     }
     // Try proxies
+    let netErrs = 0;
     for (const makeProxy of CORS_PROXIES) {
         try {
             const resp = await fetch(makeProxy(url), { signal: AbortSignal.timeout(10000) });
@@ -203,8 +213,11 @@ async function fetchTextViaProxy(url) {
                 const text = await resp.text();
                 if (text.length > 100) return text;
             }
-        } catch {}
+        } catch (e) {
+            if (e instanceof TypeError || /Failed to fetch|NetworkError|Load failed/i.test(e && e.message || '')) netErrs++;
+        }
     }
+    if (netErrs > 0 && netErrs >= CORS_PROXIES.length) _liviaProxyNetworkError = true;
     return null;
 }
 

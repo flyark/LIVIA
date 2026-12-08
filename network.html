@@ -1333,7 +1333,7 @@ function applyNetOpts(ilis, species){
       const fname = /\.(zip|gz|csv)$/i.test(nm) ? nm : nm + '.zip';
       setStatus('Loading ' + (m.name || 'network') + '…');
       RAWPAIRS.clear(); FILES_RAW.length=0; FASTA_RAW=''; FILECOUNT=0; META=null; META_COL=null; LAST=null;
-      const a = m.atlas; ATLAS_SRC = a && typeof a.url === 'string' && ATLAS_OK.test(a.url) && /^[a-z]+$/.test(String(a.sp || '')) && a.keys && typeof a.keys === 'object' ? { url: a.url, sp: a.sp, keys: a.keys } : null;
+      const a = m.atlas; ATLAS_SRC = a && typeof a.url === 'string' && ATLAS_OK.test(a.url) && /^[a-z0-9-]+$/.test(String(a.sp || '')) && a.keys && typeof a.keys === 'object' ? { url: a.url, sp: a.sp, keys: a.keys } : null;
       await routeFiles([new File([blob], fname, { type: 'application/zip' })]);
       applyNetOpts(m.ilis, m.species);
       if (RAWPAIRS.size){ await build(); await afterBuild(URLP); }

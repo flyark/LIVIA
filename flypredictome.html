@@ -575,11 +575,11 @@
 </div>
 </div>
 
-<script src="js/livia-core.js?v=20261203"></script>
+<script src="js/livia-core.js?v=20261208"></script>
 <script src="js/livia-reported.js?v=20261203"></script>
 <script src="js/livia-scripts.js?v=20261203"></script>
 <script src="js/livia-viewer.js?v=20261203"></script>
-<script src="js/livia-predictome.js?v=20261203"></script>
+<script src="js/livia-predictome.js?v=20261208"></script>
 <script src="js/livia-util.js?v=20261203"></script>
 <script src="js/livia-colors.js?v=20261203"></script>
 <script src="js/canvas2svg.js?v=20260720"></script>
@@ -1628,7 +1628,9 @@ async function generate() {
             u.searchParams.delete('pair');
             history.replaceState({}, '', u);
         } else {
-            status.innerHTML = 'Could not fetch URL. Please check the URL and try again.';
+            status.textContent = (typeof _liviaProxyNetworkError !== 'undefined' && _liviaProxyNetworkError && typeof liviaProxyBlockedHint === 'function')
+                ? liviaProxyBlockedHint()
+                : 'Could not fetch URL. Please check the URL and try again.';
             status.className = 'fetch-status error';
             document.getElementById('btn-generate').disabled = false;
             return;
