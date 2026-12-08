@@ -1489,7 +1489,7 @@ function renderHeatmap(A){
 // list (physical soft sky, genetic soft apricot, both soft lavender — near-black charcoal ink). Asked through LIVIA's proxy
 // Worker (BioGRID first, with automatic fallback to MIST ppi+genetic which aggregates BioGRID/IntAct/MINT/DIP/FlyBase).
 // Resolves gene symbols, aliases, FlyBase IDs, UniProt accessions, AND UniProt entry names (e.g. P53_HUMAN, CDK7_HUMAN).
-const _LIVIA_PROXY_BASE = (window.LIVIA_CONFIG && window.LIVIA_CONFIG.proxy) || 'https://livia-proxy.flyark.workers.dev';
+const _LIVIA_PROXY_BASE = (window.LIVIA_CONFIG && window.LIVIA_CONFIG.proxy) || 'https://livia-proxy.pages.dev';
 const BG_PROXY = _LIVIA_PROXY_BASE + '/?biogrid=1';
 const MIST_PROXY = _LIVIA_PROXY_BASE + '/?url=';
 const BG_TAXA = ['9606', '7227', '10090', '10116', '6239', '7955', '559292', '3702'];

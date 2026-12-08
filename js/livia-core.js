@@ -25,7 +25,7 @@
 // The one setting for the proxy address. An independent installation deploys tools/cloudflare-worker/worker.js
 // to its own Cloudflare account (tools/cloudflare-worker/README.md) and puts that worker's address here, or defines
 // window.LIVIA_CONFIG = { proxy: '...' } before this script loads.
-const LIVIA_PROXY = (window.LIVIA_CONFIG && window.LIVIA_CONFIG.proxy) || 'https://livia-proxy.flyark.workers.dev';
+const LIVIA_PROXY = (window.LIVIA_CONFIG && window.LIVIA_CONFIG.proxy) || 'https://livia-proxy.pages.dev';
 
 // ── HTML escaping (full 5-char: safe for both text nodes and single/double-quoted attributes) ──
 function esc(s) {
@@ -193,7 +193,7 @@ function liviaProxyHost() {
 }
 function liviaProxyBlockedHint() {
     const host = liviaProxyHost();
-    return `Could not reach ${host} — your institutional network or firewall may block *.workers.dev domains. You can still paste the FlyPredictome page source below (View Page Source → Copy → Paste).`;
+    return `Could not reach ${host} — your institutional network or firewall may block this proxy host. You can still paste the FlyPredictome page source below (View Page Source → Copy → Paste).`;
 }
 async function fetchTextViaProxy(url) {
     _liviaProxyNetworkError = false;
