@@ -21,11 +21,16 @@
  *   LIVIA_PROXY            — address of the LIVIA proxy (the only place it is set)
  */
 
-// ── LIVIA proxy ──
-// The one setting for the proxy address. An independent installation deploys tools/cloudflare-worker/worker.js
-// to its own Cloudflare account (tools/cloudflare-worker/README.md) and puts that worker's address here, or defines
-// window.LIVIA_CONFIG = { proxy: '...' } before this script loads.
-const LIVIA_PROXY = (window.LIVIA_CONFIG && window.LIVIA_CONFIG.proxy) || 'https://livia-proxy.pages.dev';
+// ── LIVIA proxy (with automatic primary → backup failover) ──
+// The one setting for the proxy address(es). An independent installation deploys tools/cloudflare-worker/worker.js
+// to its own Cloudflare account (tools/cloudflare-worker/README.md) and puts its address(es) here, or defines
+// window.LIVIA_CONFIG = { proxy: '...' } (or { proxies: ['...', '...'] }) before this script loads.
+const LIVIA_PROXIES = (window.LIVIA_CONFIG && Array.isArray(window.LIVIA_CONFIG.proxies) && window.LIVIA_CONFIG.proxies.length)
+    ? window.LIVIA_CONFIG.proxies.map(u => String(u).replace(/\/+$/, ''))
+    : (window.LIVIA_CONFIG && window.LIVIA_CONFIG.proxy)
+        ? [String(window.LIVIA_CONFIG.proxy).replace(/\/+$/, '')]
+        : ['https://livia-proxy.pages.dev', 'https://livia-proxy.flyark.workers.dev'];
+const LIVIA_PROXY = LIVIA_PROXIES[0];
 
 // ── HTML escaping (full 5-char: safe for both text nodes and single/double-quoted attributes) ──
 function esc(s) {
@@ -170,12 +175,10 @@ function lightenColor(hex, amount) {
     return `rgb(${Math.round(r+(255-r)*amount)},${Math.round(g+(255-g)*amount)},${Math.round(b+(255-b)*amount)})`;
 }
 
-// ── CORS proxy URL builders ──
-// The LIVIA proxy, a Cloudflare Worker (source: tools/cloudflare-worker/worker.js; address: LIVIA_PROXY above).
+// ── CORS proxy URL builders & sequential failover helper ──
+// The LIVIA proxy, a Cloudflare Pages/Worker deployment (source: tools/cloudflare-worker/worker.js; addresses: LIVIA_PROXIES above).
 // Removed: api.codetabs.com / api.allorigins.win — both went offline in 2026.
-const CORS_PROXIES = [
-    url => `${LIVIA_PROXY}/?url=${encodeURIComponent(url)}`,
-];
+const CORS_PROXIES = LIVIA_PROXIES.map(base => url => `${base}/?url=${encodeURIComponent(url)}`);
 
 // ── Hosts that never send CORS headers ──
 // A direct browser fetch to these always fails, and only after their server has done the full
@@ -186,14 +189,76 @@ function skipDirectFetch(url) {
     try { return NO_CORS_HOSTS.includes(new URL(url, location.href).hostname); } catch { return false; }
 }
 
-// ── Generic proxy fetch (tries direct first, then each proxy) ──
+// ── Dual-proxy failover fetch (tries active healthy proxy first, falls over automatically on block/5xx/429/timeout) ──
 let _liviaProxyNetworkError = false;
+let _liviaProxyIdx = 0;
+const _liviaProxyDownUntil = new Map();
 function liviaProxyHost() {
-    try { return new URL(LIVIA_PROXY, location.href).host || LIVIA_PROXY; } catch { return LIVIA_PROXY; }
+    return LIVIA_PROXIES.map(u => {
+        try { return new URL(u, location.href).host || u; } catch { return u; }
+    }).join(' / ');
 }
 function liviaProxyBlockedHint() {
     const host = liviaProxyHost();
-    return `Could not reach ${host} — your institutional network or firewall may block this proxy host. You can still paste the FlyPredictome page source below (View Page Source → Copy → Paste).`;
+    return `Could not reach ${host} — your institutional network or firewall may block these proxy hosts. You can still paste the FlyPredictome page source below (View Page Source → Copy → Paste).`;
+}
+function liviaActiveProxies() {
+    const now = Date.now();
+    const out = [];
+    for (let i = 0; i < LIVIA_PROXIES.length; i++) {
+        const base = LIVIA_PROXIES[(_liviaProxyIdx + i) % LIVIA_PROXIES.length];
+        if ((_liviaProxyDownUntil.get(base) || 0) <= now) out.push(base);
+    }
+    return out;
+}
+async function liviaFetchProxy(pathAndQuery, init = {}, timeoutMs = 12000) {
+    _liviaProxyNetworkError = false;
+    const suffix = String(pathAndQuery || '').startsWith('/') ? pathAndQuery : ('/' + pathAndQuery);
+    const active = liviaActiveProxies();
+    const candidates = active.length ? active : LIVIA_PROXIES.map((_, i) => LIVIA_PROXIES[(_liviaProxyIdx + i) % LIVIA_PROXIES.length]);
+    let netErrs = 0;
+    let lastResp = null;
+    for (const base of candidates) {
+        const ac = new AbortController();
+        const tid = timeoutMs > 0 ? setTimeout(() => ac.abort(), timeoutMs) : null;
+        const extSig = init && init.signal;
+        const onExt = () => ac.abort();
+        if (extSig) {
+            if (extSig.aborted) { if (tid) clearTimeout(tid); return null; }
+            extSig.addEventListener('abort', onExt, { once: true });
+        }
+        try {
+            const resp = await fetch(base + suffix, { ...init, signal: ac.signal });
+            if (resp.ok) {
+                _liviaProxyDownUntil.delete(base);
+                const idx = LIVIA_PROXIES.indexOf(base);
+                if (idx >= 0) _liviaProxyIdx = idx;
+                return resp;
+            }
+            lastResp = resp;
+            if (resp.status === 403 || resp.status === 429 || resp.status >= 500) {
+                _liviaProxyDownUntil.set(base, Date.now() + 60000);
+                if (LIVIA_PROXIES[_liviaProxyIdx] === base && LIVIA_PROXIES.length > 1) {
+                    _liviaProxyIdx = (_liviaProxyIdx + 1) % LIVIA_PROXIES.length;
+                }
+                continue;
+            }
+            // 4xx (e.g. 400/404): proxy itself answered cleanly; do not mark host down
+            return resp;
+        } catch (e) {
+            if (extSig && extSig.aborted) return null;
+            _liviaProxyDownUntil.set(base, Date.now() + 60000);
+            if (LIVIA_PROXIES[_liviaProxyIdx] === base && LIVIA_PROXIES.length > 1) {
+                _liviaProxyIdx = (_liviaProxyIdx + 1) % LIVIA_PROXIES.length;
+            }
+            if (e instanceof TypeError || /Failed to fetch|NetworkError|Load failed/i.test(e && e.message || '')) netErrs++;
+        } finally {
+            if (tid) clearTimeout(tid);
+            if (extSig) extSig.removeEventListener('abort', onExt);
+        }
+    }
+    if (netErrs > 0 && netErrs >= candidates.length) _liviaProxyNetworkError = true;
+    return lastResp;
 }
 async function fetchTextViaProxy(url) {
     _liviaProxyNetworkError = false;
@@ -204,20 +269,11 @@ async function fetchTextViaProxy(url) {
             if (resp.ok) return await resp.text();
         } catch {}
     }
-    // Try proxies
-    let netErrs = 0;
-    for (const makeProxy of CORS_PROXIES) {
-        try {
-            const resp = await fetch(makeProxy(url), { signal: AbortSignal.timeout(10000) });
-            if (resp.ok) {
-                const text = await resp.text();
-                if (text.length > 100) return text;
-            }
-        } catch (e) {
-            if (e instanceof TypeError || /Failed to fetch|NetworkError|Load failed/i.test(e && e.message || '')) netErrs++;
-        }
+    const resp = await liviaFetchProxy('/?url=' + encodeURIComponent(url), {}, 10000);
+    if (resp && resp.ok) {
+        const text = await resp.text();
+        if (text.length > 100) return text;
     }
-    if (netErrs > 0 && netErrs >= CORS_PROXIES.length) _liviaProxyNetworkError = true;
     return null;
 }
 
@@ -267,11 +323,10 @@ async function fetchGzipTextViaProxy(url, maxBytes) {
             if (text) return text;
         } catch {}
     }
-    for (const makeProxy of CORS_PROXIES) {
-        try {
-            const text = await tryDecode(await fetch(makeProxy(url), { signal: AbortSignal.timeout(15000) }));
-            if (text) return text;
-        } catch {}
+    const resp = await liviaFetchProxy('/?url=' + encodeURIComponent(url), {}, 15000);
+    if (resp && resp.ok) {
+        const text = await tryDecode(resp);
+        if (text) return text;
     }
     return null;
 }

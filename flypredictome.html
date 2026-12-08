@@ -575,11 +575,11 @@
 </div>
 </div>
 
-<script src="js/livia-core.js?v=20261208b"></script>
-<script src="js/livia-reported.js?v=20261203"></script>
+<script src="js/livia-core.js?v=20261208c"></script>
+<script src="js/livia-reported.js?v=20261208c"></script>
 <script src="js/livia-scripts.js?v=20261203"></script>
 <script src="js/livia-viewer.js?v=20261203"></script>
-<script src="js/livia-predictome.js?v=20261208"></script>
+<script src="js/livia-predictome.js?v=20261208c"></script>
 <script src="js/livia-util.js?v=20261203"></script>
 <script src="js/livia-colors.js?v=20261203"></script>
 <script src="js/canvas2svg.js?v=20260720"></script>
@@ -972,10 +972,11 @@ async function fetchFpSummary(fbgn) {
         fbgn = String(fbgn || '').replace(/^fbgn/i, 'FBgn');   // FlyBase ids are case-sensitive; flyrnai 500s on FBGN…
         if (!/^FBgn\d+$/.test(fbgn)) return null;
         const target = 'https://www.flyrnai.org/tools/fly_predictome/web/famdb_summary/' + fbgn + '/';
-        const proxied = LIVIA_PROXY + '/?url=' + encodeURIComponent(target);
         // The page can be ~80 MB → allow a long window (fetchTextViaProxy's 10 s cap is far too short here).
-        const resp = await fetch(proxied, { signal: AbortSignal.timeout(180000) });
-        if (!resp.ok) return null;
+        const resp = (typeof liviaFetchProxy === 'function')
+            ? await liviaFetchProxy('/?url=' + encodeURIComponent(target), {}, 180000)
+            : await fetch(LIVIA_PROXY + '/?url=' + encodeURIComponent(target), { signal: AbortSignal.timeout(180000) });
+        if (!resp || !resp.ok) return null;
         const html = await resp.text();
         // Shrink before DOMParser so the browser parses a light DOM, not the raw ~80 MB. Two passes:
         //  1. drop the per-cell debug <script> blocks (also keeps their console.log() text out of td.textContent);

@@ -1489,9 +1489,30 @@ function renderHeatmap(A){
 // list (physical soft sky, genetic soft apricot, both soft lavender — near-black charcoal ink). Asked through LIVIA's proxy
 // Worker (BioGRID first, with automatic fallback to MIST ppi+genetic which aggregates BioGRID/IntAct/MINT/DIP/FlyBase).
 // Resolves gene symbols, aliases, FlyBase IDs, UniProt accessions, AND UniProt entry names (e.g. P53_HUMAN, CDK7_HUMAN).
-const _LIVIA_PROXY_BASE = (window.LIVIA_CONFIG && window.LIVIA_CONFIG.proxy) || 'https://livia-proxy.pages.dev';
-const BG_PROXY = _LIVIA_PROXY_BASE + '/?biogrid=1';
-const MIST_PROXY = _LIVIA_PROXY_BASE + '/?url=';
+const _LIVIA_PROXY_BASES = (window.LIVIA_CONFIG && Array.isArray(window.LIVIA_CONFIG.proxies) && window.LIVIA_CONFIG.proxies.length)
+  ? window.LIVIA_CONFIG.proxies.map(u => String(u).replace(/\/+$/, ''))
+  : (window.LIVIA_CONFIG && window.LIVIA_CONFIG.proxy)
+    ? [String(window.LIVIA_CONFIG.proxy).replace(/\/+$/, '')]
+    : ['https://livia-proxy.pages.dev', 'https://livia-proxy.flyark.workers.dev'];
+let _clipProxyIdx = 0;
+const _clipProxyDown = new Map();
+async function fetchClipProxy(pathAndQuery){
+  const now = Date.now(), suffix = pathAndQuery.startsWith('/') ? pathAndQuery : '/' + pathAndQuery;
+  const order = _LIVIA_PROXY_BASES.map((_, i) => _LIVIA_PROXY_BASES[(_clipProxyIdx + i) % _LIVIA_PROXY_BASES.length]);
+  const active = order.filter(b => (_clipProxyDown.get(b) || 0) <= now);
+  let lastErr = null, lastResp = null;
+  for (const base of (active.length ? active : order)){
+    try {
+      const r = await fetch(base + suffix, { signal: AbortSignal.timeout(12000) });
+      if (r.ok){ _clipProxyDown.delete(base); const idx = _LIVIA_PROXY_BASES.indexOf(base); if (idx >= 0) _clipProxyIdx = idx; return r; }
+      lastResp = r;
+      if (r.status === 403 || r.status === 429 || r.status >= 500){ _clipProxyDown.set(base, Date.now() + 60000); continue; }
+      return r;
+    } catch (e){ lastErr = e; _clipProxyDown.set(base, Date.now() + 60000); }
+  }
+  if (lastResp) return lastResp;
+  throw lastErr || new Error('proxy unreachable');
+}
 const BG_TAXA = ['9606', '7227', '10090', '10116', '6239', '7955', '559292', '3702'];
 function inferTaxFromNames(names){
   const RULES = [
@@ -1582,7 +1603,7 @@ async function mgGeneIds(syms, tax, extraAliases){   // symbol/entry/acc -> { id
 }
 async function fetchMistMap(qId, byId){
   const target = 'https://www.flyrnai.org/tools/mist/api/get_interactions/' + encodeURIComponent(qId) + '/ppi,genetic';
-  const r = await fetch(MIST_PROXY + encodeURIComponent(target));
+  const r = await fetchClipProxy('/?url=' + encodeURIComponent(target));
   if (!r.ok) throw new Error('MIST proxy ' + r.status);
   const d = await r.json();
   const rows = (d && d.mist_data && d.mist_data.results) || [];
@@ -1633,7 +1654,7 @@ async function loadReported(A){
         const worker = async () => {
           while (ci < chunks.length){
             const slice = chunks[ci++];
-            const r = await fetch(BG_PROXY + '&ids=' + encodeURIComponent([qId].concat(slice).join(',')) + '&taxId=' + encodeURIComponent(tax));
+            const r = await fetchClipProxy('/?biogrid=1&ids=' + encodeURIComponent([qId].concat(slice).join(',')) + '&taxId=' + encodeURIComponent(tax));
             const d = await r.json(); if (!r.ok || d.error) throw new Error(d.error || ('proxy ' + r.status));
             for (const [k, v] of Object.entries(d.pairs || {})){ const [a, b] = k.split('|'), other = a === qId ? b : b === qId ? a : null;
               if (other && byId.has(other)) map[byId.get(other)] = { ph: v.physical || 0, ge: v.genetic || 0 }; }

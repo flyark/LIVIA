@@ -580,8 +580,8 @@
 </div>
 </div>
 
-<script src="js/livia-core.js?v=20261208b"></script>
-<script src="js/livia-reported.js?v=20261203"></script>
+<script src="js/livia-core.js?v=20261208c"></script>
+<script src="js/livia-reported.js?v=20261208c"></script>
 <script src="js/livia-scripts.js?v=20260627"></script>
 <script src="js/livia-viewer.js?v=20261203"></script>
 <script src="js/livia-util.js?v=20261203"></script>
@@ -715,30 +715,18 @@ let monomerData = {}; // { uniprotId: { pdbText, paeData, plddt: Map } }
 // CORS PROXY (AlphaFold DB complex API lacks CORS headers)
 // ============================================================================
 async function fetchViaProxy(url) {
-    // Race all proxies — use whichever responds first
-    return new Promise((resolve, reject) => {
-        let resolved = false;
-        let pending = CORS_PROXIES.length;
-
-        CORS_PROXIES.forEach(makeProxy => {
-            const controller = new AbortController();
-            const timeout = setTimeout(() => controller.abort(), 15000);
-
-            fetch(makeProxy(url), { signal: controller.signal })
-                .then(resp => {
-                    clearTimeout(timeout);
-                    if (resp.ok && !resolved) {
-                        resolved = true;
-                        resolve(resp);
-                    }
-                })
-                .catch(() => {})
-                .finally(() => {
-                    pending--;
-                    if (pending === 0 && !resolved) reject(new Error('All CORS proxies failed'));
-                });
-        });
-    });
+    if (typeof liviaFetchProxy === 'function') {
+        const resp = await liviaFetchProxy('/?url=' + encodeURIComponent(url), {}, 15000);
+        if (resp && resp.ok) return resp;
+        throw new Error('All CORS proxies failed');
+    }
+    for (const makeProxy of CORS_PROXIES) {
+        try {
+            const resp = await fetch(makeProxy(url), { signal: AbortSignal.timeout(15000) });
+            if (resp.ok) return resp;
+        } catch {}
+    }
+    throw new Error('All CORS proxies failed');
 }
 
 async function fetchJsonViaProxy(url) {

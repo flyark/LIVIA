@@ -81,7 +81,11 @@ async function biogridPairCheck(subs){
     const taxa = [...new Set(subs.map(s => s.taxId).filter(Boolean).map(String))];
     if (ids.length < 2 || !taxa.length) return null;
     try {
-        const resp = await fetch(BIOGRID_PROXY + '&ids=' + encodeURIComponent(ids.join(',')) + '&taxId=' + encodeURIComponent(taxa.join('|')));
+        const qs = '/?biogrid=1&ids=' + encodeURIComponent(ids.join(',')) + '&taxId=' + encodeURIComponent(taxa.join('|'));
+        const resp = (typeof liviaFetchProxy === 'function')
+            ? await liviaFetchProxy(qs, {}, 12000)
+            : await fetch(BIOGRID_PROXY + '&ids=' + encodeURIComponent(ids.join(',')) + '&taxId=' + encodeURIComponent(taxa.join('|')));
+        if (!resp) return { error: 'BioGRID proxy unreachable' };
         const data = await resp.json();
         if (!resp.ok || data.error) return { error: data.error || ('proxy returned ' + resp.status) };
         return { pairs: new Map(Object.entries(data.pairs || {})), biogridIds: data.biogridIds || {} };

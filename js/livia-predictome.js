@@ -330,41 +330,25 @@ function resetChainVisibility() {
 }
 
 async function fetchViaProxy(url) {
-    // Race all proxies in parallel — use whichever responds first with valid data
-    if (typeof _liviaProxyNetworkError !== 'undefined') _liviaProxyNetworkError = false;
-    return new Promise(resolve => {
-        let resolved = false;
-        let pending = CORS_PROXIES.length;
-        let netErrs = 0;
-
-        CORS_PROXIES.forEach(makeProxy => {
-            const controller = new AbortController();
-            const timeout = setTimeout(() => controller.abort(), 12000);
-
-            fetch(makeProxy(url), { signal: controller.signal })
-                .then(resp => resp.ok ? resp.text() : '')
-                .then(text => {
-                    clearTimeout(timeout);
-                    if (!resolved && text.includes('rank_table')) {
-                        resolved = true;
-                        resolve(text);
-                    }
-                })
-                .catch(e => {
-                    clearTimeout(timeout);
-                    if (e instanceof TypeError || /Failed to fetch|NetworkError|Load failed/i.test(e && e.message || '')) netErrs++;
-                })
-                .finally(() => {
-                    pending--;
-                    if (pending === 0 && !resolved) {
-                        if (netErrs >= CORS_PROXIES.length && typeof _liviaProxyNetworkError !== 'undefined') {
-                            _liviaProxyNetworkError = true;
-                        }
-                        resolve(null);
-                    }
-                });
-        });
-    });
+    // Sequential failover via liviaFetchProxy (pages.dev primary → workers.dev backup; avoids double requests)
+    if (typeof liviaFetchProxy === 'function') {
+        const resp = await liviaFetchProxy('/?url=' + encodeURIComponent(url), {}, 12000);
+        if (resp && resp.ok) {
+            const text = await resp.text();
+            if (text.includes('rank_table')) return text;
+        }
+        return null;
+    }
+    for (const makeProxy of CORS_PROXIES) {
+        try {
+            const resp = await fetch(makeProxy(url), { signal: AbortSignal.timeout(12000) });
+            if (resp.ok) {
+                const text = await resp.text();
+                if (text.includes('rank_table')) return text;
+            }
+        } catch {}
+    }
+    return null;
 }
 
 function samePredictomePairUrl(u1, u2) {
@@ -476,22 +460,32 @@ async function showPaeMap() {
     // Fetch image as blob via proxy (same approach as PDB download)
     try {
         let blob = null;
-        // Try direct first
-        try {
-            const resp = await fetch(flyParsed.paeImgUrl);
-            if (resp.ok) blob = await resp.blob();
-        } catch {}
-        // Try proxies
+        // Try direct first unless host never sends CORS headers
+        if (typeof skipDirectFetch !== 'function' || !skipDirectFetch(flyParsed.paeImgUrl)) {
+            try {
+                const resp = await fetch(flyParsed.paeImgUrl);
+                if (resp.ok) blob = await resp.blob();
+            } catch {}
+        }
+        // Try proxies (primary → backup failover)
         if (!blob) {
-            for (const makeProxy of CORS_PROXIES) {
-                try {
-                    const resp = await fetch(makeProxy(flyParsed.paeImgUrl), { signal: AbortSignal.timeout(10000) });
-                    if (resp.ok) {
-                        blob = await resp.blob();
-                        if (blob.size > 100) break;
-                        blob = null;
-                    }
-                } catch {}
+            if (typeof liviaFetchProxy === 'function') {
+                const resp = await liviaFetchProxy('/?url=' + encodeURIComponent(flyParsed.paeImgUrl), {}, 10000);
+                if (resp && resp.ok) {
+                    const b = await resp.blob();
+                    if (b.size > 100) blob = b;
+                }
+            } else {
+                for (const makeProxy of CORS_PROXIES) {
+                    try {
+                        const resp = await fetch(makeProxy(flyParsed.paeImgUrl), { signal: AbortSignal.timeout(10000) });
+                        if (resp.ok) {
+                            blob = await resp.blob();
+                            if (blob.size > 100) break;
+                            blob = null;
+                        }
+                    } catch {}
+                }
             }
         }
         if (blob && blob.size > 100) {
