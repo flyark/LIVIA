@@ -13,6 +13,7 @@
         .skip-link:focus { left: 0; }
         .data-table th.num, .data-table td.num { text-align: right !important; font-variant-numeric: tabular-nums; }
         .data-table th.ctr, .data-table td.ctr { text-align: center !important; font-variant-numeric: tabular-nums; }
+        #ranks-table th, #ranks-table td { white-space: nowrap; padding: 0.45rem 0.55rem; }
         .step-link { color: #2471A3; text-decoration: none; }
         .step-link:hover { text-decoration: underline; }
 
@@ -262,7 +263,7 @@
             <div id="ranks-wrap" style="overflow-x:auto;">
                 <table class="data-table" id="ranks-table">
                     <thead>
-                        <tr id="ranks-head"><th class="ctr">Rank</th><th>Symbol 1</th><th>Symbol 2</th><th class="num">iLIS</th><th class="num">iLIA</th><th class="num">iLISA</th><th class="num">ipTM</th><th class="num" title="Bryant et al. 2022, pure geometric interface, no PAE; computed from the fetched structure">pDockQ</th><th class="num" title="pDockQ formula on the PAE- and contact-gated cLIR interface (approx.: contacts among cLIR residues, not only confident contacting pairs as in lis.py)">LIpDockQ</th><th class="num">LIR (A/B)</th><th class="num">cLIR (A/B)</th><th class="num">Len (A/B)</th></tr>
+                        <tr id="ranks-head"><th class="ctr">Rank</th><th>Symbol 1</th><th>Symbol 2</th><th class="num">iLIS</th><th class="num">iLIA</th><th class="num">iLISA</th><th class="num">ipTM</th><th class="num" title="Bryant et al. 2022, pure geometric interface, no PAE; computed from the fetched structure">pDockQ</th><th class="num" title="pDockQ formula on the PAE- and contact-gated cLIR interface (approx.: contacts among cLIR residues, not only confident contacting pairs as in lis.py)">LIpDockQ</th><th class="num">LIR (1/2)</th><th class="num">cLIR (1/2)</th><th class="num">Len (1/2)</th></tr>
                     </thead>
                     <tbody id="ranks-tbody"></tbody>
                 </table>
@@ -579,7 +580,7 @@
 <script src="js/livia-reported.js?v=20261208c"></script>
 <script src="js/livia-scripts.js?v=20261203"></script>
 <script src="js/livia-viewer.js?v=20261203"></script>
-<script src="js/livia-predictome.js?v=20261208c"></script>
+<script src="js/livia-predictome.js?v=20261209"></script>
 <script src="js/livia-util.js?v=20261203"></script>
 <script src="js/livia-colors.js?v=20261203"></script>
 <script src="js/canvas2svg.js?v=20260720"></script>

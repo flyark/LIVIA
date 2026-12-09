@@ -516,9 +516,16 @@ function readAtlasScores() {
 function atlasHead() {
     const tr = document.getElementById('ranks-head'); if (!tr) return;
     if (flyRanksHead0 == null) flyRanksHead0 = tr.innerHTML;
-    const r0 = (flyParsed && flyParsed.rows && flyParsed.rows[0]) || {}, e = (x) => String(x || '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-    const ab = r0['Symbol 1'] && r0['Symbol 2'] ? `(${e(r0['Symbol 1'])} / ${e(r0['Symbol 2'])})` : '(A/B)';   // the two proteins, chain A first, in place of "A/B"
-    tr.innerHTML = (flyAtlas ? '<th class="ctr">Rank</th><th>Symbol 1</th><th>Symbol 2</th><th class="num">iLIS</th><th class="num">iLIA</th><th class="num">iLISA</th><th class="num">ipTM</th><th class="num">ipSAE</th><th class="num" title="lis.py\'s approximation of actifpTM (Varga et al. 2025)">actifpTM*</th><th class="num">pDockQ</th><th class="num">LIpDockQ</th><th class="num">pDockQ2</th><th class="num">LIpDockQ2</th><th class="num">LIR (A/B)</th><th class="num">cLIR (A/B)</th><th class="num">Len (A/B)</th>' : flyRanksHead0).replace(/\(A\/B\)/g, ab);
+    const r0 = (flyParsed && flyParsed.rows && flyParsed.rows[0]) || {};
+    const pair = r0['Symbol 1'] && r0['Symbol 2'] ? `${r0['Symbol 1']} (1) / ${r0['Symbol 2']} (2)` : 'Symbol 1 / Symbol 2';
+    const c = /class="ctr"[^>]*>LIR/.test(flyRanksHead0) ? 'ctr' : 'num';
+    tr.innerHTML = flyAtlas ? `<th class="ctr">Rank</th><th>Symbol 1</th><th>Symbol 2</th><th class="num">iLIS</th><th class="num">iLIA</th><th class="num">iLISA</th><th class="num">ipTM</th><th class="num">ipSAE</th><th class="num" title="lis.py's approximation of actifpTM (Varga et al. 2025)">actifpTM*</th><th class="num">pDockQ</th><th class="num">LIpDockQ</th><th class="num">pDockQ2</th><th class="num">LIpDockQ2</th><th class="${c}">LIR (1/2)</th><th class="${c}">cLIR (1/2)</th><th class="${c}">Len (1/2)</th>` : flyRanksHead0;
+    tr.querySelectorAll('th').forEach((th) => {
+        const t = th.textContent.trim();
+        if (t.startsWith('LIR ')) th.title = `Local interaction residues: ${pair}`;
+        else if (t.startsWith('cLIR ')) th.title = `Contact residues (cLIR): ${pair}`;
+        else if (t.startsWith('Len ')) th.title = `Protein length (aa): ${pair}`;
+    });
     const nt = document.getElementById('atlas-scores-note'); if (nt) nt.hidden = !flyAtlas;
     const pn = document.getElementById('pdq2-note');   // with the Atlas scores, pDockQ2 and LIpDockQ2 are shown: their rows appear and the note keeps only its caveat
     if (pn) { pn.dataset.base = pn.dataset.base || pn.innerHTML; pn.innerHTML = flyAtlas ? 'pDockQ2 and LIpDockQ2 come with the LIVIA Atlas scores (lis.py on the numeric PAE). Because their constants were fitted to DockQ on the original interfaces, LIpDockQ and LIpDockQ2 rank predictions; they are not DockQ estimates.' : pn.dataset.base; }

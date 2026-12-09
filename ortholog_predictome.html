@@ -43,6 +43,7 @@
         }
         .fetch-status { font-size: 0.82rem; }
         .data-table { font-size: 0.82rem; }
+        #ranks-table th, #ranks-table td { white-space: nowrap; padding: 0.45rem 0.55rem; }
         .help-content {
             display: grid;
             grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
@@ -257,7 +258,7 @@
             <div id="ranks-wrap" style="overflow-x:auto;">
                 <table class="data-table" id="ranks-table">
                     <thead>
-                        <tr id="ranks-head"><th class="ctr">Rank</th><th>Symbol 1</th><th>Symbol 2</th><th class="num">iLIS</th><th class="num">iLIA</th><th class="num">iLISA</th><th class="num">ipTM</th><th class="num" title="Bryant et al. 2022, pure geometric interface, no PAE; computed from the fetched structure">pDockQ</th><th class="num" title="pDockQ formula on LIVIA's PAE- and contact-gated cLIR interface (approx.: contacts among cLIR residues, not only confident contacting pairs as in lis.py)">LIpDockQ</th><th class="ctr">LIR (A/B)</th><th class="ctr">cLIR (A/B)</th><th class="ctr">Len (A/B)</th></tr>
+                        <tr id="ranks-head"><th class="ctr">Rank</th><th>Symbol 1</th><th>Symbol 2</th><th class="num">iLIS</th><th class="num">iLIA</th><th class="num">iLISA</th><th class="num">ipTM</th><th class="num" title="Bryant et al. 2022, pure geometric interface, no PAE; computed from the fetched structure">pDockQ</th><th class="num" title="pDockQ formula on LIVIA's PAE- and contact-gated cLIR interface (approx.: contacts among cLIR residues, not only confident contacting pairs as in lis.py)">LIpDockQ</th><th class="ctr">LIR (1/2)</th><th class="ctr">cLIR (1/2)</th><th class="ctr">Len (1/2)</th></tr>
                     </thead>
                     <tbody id="ranks-tbody"></tbody>
                 </table>
@@ -573,7 +574,7 @@
 <script src="js/livia-reported.js?v=20261208c"></script>
 <script src="js/livia-scripts.js?v=20261203"></script>
 <script src="js/livia-viewer.js?v=20261203"></script>
-<script src="js/livia-predictome.js?v=20261208c"></script>
+<script src="js/livia-predictome.js?v=20261209"></script>
 <script src="js/livia-util.js?v=20261203"></script>
 <script src="js/livia-colors.js?v=20261203"></script>
 <script src="js/canvas2svg.js?v=20260720"></script>
