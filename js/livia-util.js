@@ -148,9 +148,16 @@ function makeSortable(table) {
     if (!table) return;
     const headers = table.querySelectorAll('thead th');
     const parseCellNum = (txt) => {
-        if (!txt || /^[-–—]+$/.test(txt)) return null;
-        const m = txt.match(/^-?\d+(?:\.\d+)?/);
-        return m ? parseFloat(m[0]) : null;
+        if (!txt || /^[-–—…]+$/.test(txt)) return null;
+        // Paired values such as "284 / 116" (LIR/cLIR/Len): sort by sum with first value as tie-breaker
+        const pair = txt.match(/^(-?\d+(?:\.\d+)?)\s*\/\s*(-?\d+(?:\.\d+)?)$/);
+        if (pair) {
+            const a = parseFloat(pair[1]), b = parseFloat(pair[2]);
+            return (a + b) + a * 1e-6;
+        }
+        // Only treat the cell as numeric if the entire text is a number (optional unit), so gene names like "5-HT1A" or "14-3-3epsilon" sort alphabetically
+        const m = txt.match(/^(-?\d+(?:\.\d+)?)(?:\s*(?:%|aa|Å))?$/);
+        return m ? parseFloat(m[1]) : null;
     };
     headers.forEach((th, colIdx) => {
         th.classList.add('sortable');
@@ -189,7 +196,7 @@ function makeSortable(table) {
             if (pinnedRows.length > 1) pinnedRows.sort(cmp);
 
             sortableRows.forEach(r => { r.style.borderTop = ''; tbody.appendChild(r); });
-            pinnedRows.forEach(r => { r.style.borderTop = ''; tbody.appendChild(r); });
+            pinnedRows.forEach(r => { tbody.appendChild(r); });
         };
         th.addEventListener('click', doSort);
         th.addEventListener('keydown', (e) => {

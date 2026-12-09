@@ -232,7 +232,7 @@
     <!-- Always-visible live analysis & filters bar -->
     <div id="clip-filters-bar" style="border-top:1px solid #edf2f7; margin-top:.55rem; padding-top:.55rem;">
       <div class="row" style="gap:.45rem .8rem; font-size:.84rem;">
-        <label style="font-size:.82rem;">Query: <select id="gene" style="font-size:.82rem; padding:.25rem .45rem; max-width:220px;"><option>—</option></select></label>
+        <label style="font-size:.82rem; display:inline-flex; align-items:center; gap:.3rem; white-space:nowrap;">Query: <select id="gene" style="font-size:.82rem; padding:.22rem .45rem; height:29px; max-width:250px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;"><option>—</option></select></label>
         <label style="font-size:.82rem;" title="Every model that reaches the cutoff is clustered, whatever its rank">iLIS &ge; <input id="ilis" type="number" value="0.223" step="0.01" style="width:74px; font-size:.82rem; padding:.25rem .4rem;"></label>
         <label style="font-size:.82rem;">Confidence <select id="fpr" style="font-size:.82rem; padding:.25rem .4rem;">
           <option value="">custom</option>

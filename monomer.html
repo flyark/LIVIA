@@ -509,7 +509,7 @@
 <script src="js/livia-core.js?v=20261208c"></script>
 <script src="js/livia-scripts.js?v=20260627"></script>
 <script src="js/livia-viewer.js?v=20261203"></script>
-<script src="js/livia-util.js?v=20261203"></script>
+<script src="js/livia-util.js?v=20261209b"></script>
 <script src="js/livia-colors.js?v=20261010a"></script>
 <script src="js/canvas2svg.js?v=20260720"></script>
 <script src="js/livia-maps.js?v=20261203"></script>
@@ -2154,6 +2154,11 @@ function displayResults(validRegions) {
         const tr = document.createElement('tr');
         tr.innerHTML = `<td>${regionCell(v.ri)}</td><td>${regionCell(v.rj)}</td><td class="num">${ilisColor(v.iLIS)}</td><td class="num">${v.iLISA.toFixed(1)}</td><td class="num">${v.LIS.toFixed(3)}</td><td class="num">${v.cLIS.toFixed(3)}</td><td class="num">${pdq(v.LIpDockQ)}</td><td class="num">${pdq(v.LIpDockQ2)}</td><td class="col-extra num">${v.iLIA.toFixed(1)}</td><td class="col-extra ctr">${v.lirI.size} / ${v.lirJ.size}</td><td class="col-extra ctr">${v.clirI.size} / ${v.clirJ.size}</td>`;
         tbody.appendChild(tr);
+    }
+    if (nPos === 0) {
+        const emptyTr = document.createElement('tr');
+        emptyTr.innerHTML = `<td colspan="11" style="text-align:center; color:#6B6B6B; padding:0.75rem; font-style:italic;">No region pairs reach iLIS &ge; 0.223 &mdash; all pair scores are shown in the iLIS / iLISA matrix above.</td>`;
+        tbody.appendChild(emptyTr);
     }
     note.textContent = nPos
         ? 'Region pairs with iLIS ≥ 0.223 (the moderate-confidence cutoff calibrated for inter-protein pairs; not calibrated for regions of one chain, shown here as a guide). Every pair\'s score is in the iLIS / iLISA matrix above.'

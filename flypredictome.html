@@ -14,6 +14,7 @@
         .data-table th.num, .data-table td.num { text-align: right !important; font-variant-numeric: tabular-nums; }
         .data-table th.ctr, .data-table td.ctr { text-align: center !important; font-variant-numeric: tabular-nums; }
         #ranks-table th, #ranks-table td { white-space: nowrap; padding: 0.45rem 0.55rem; }
+        #partner-list-table th { white-space: nowrap; padding: 0.42rem 0.55rem; }
         .step-link { color: #2471A3; text-decoration: none; }
         .step-link:hover { text-decoration: underline; }
 
@@ -580,8 +581,8 @@
 <script src="js/livia-reported.js?v=20261208c"></script>
 <script src="js/livia-scripts.js?v=20261203"></script>
 <script src="js/livia-viewer.js?v=20261203"></script>
-<script src="js/livia-predictome.js?v=20261209"></script>
-<script src="js/livia-util.js?v=20261203"></script>
+<script src="js/livia-predictome.js?v=20261209b"></script>
+<script src="js/livia-util.js?v=20261209b"></script>
 <script src="js/livia-colors.js?v=20261203"></script>
 <script src="js/canvas2svg.js?v=20260720"></script>
 <script src="js/livia-maps.js?v=20261203"></script>
@@ -1328,9 +1329,10 @@ function updateScriptPreview() {
         clir_a: document.getElementById('color-clir-a').value,
         clir_b: document.getElementById('color-clir-b').value,
     };
-    const pdbFilename = flyParsed.pdbUrl ? flyParsed.pdbUrl.split('/').pop() : sym1 + '___' + sym2 + '.pdb';
+    const safeA = safeFileSlug(sym1, 'protein1'), safeB = safeFileSlug(sym2, 'protein2');
+    const pdbFilename = flyParsed.pdbUrl ? flyParsed.pdbUrl.split('/').pop() : safeA + '___' + safeB + '.pdb';
     const partialFilename = pdbFilename.replace(/(\.[^.]+)$/, '_partial$1');
-    const base = sym1 + '_' + sym2 + '_' + (isAvg ? 'average' : 'rank' + flyCurrentRank);
+    const base = safeA + '_' + safeB + '_' + (isAvg ? 'average' : 'rank' + flyCurrentRank);
     const isPymol = scriptMode === 'pymol';
     const scriptExt = isPymol ? '.pml' : '.cxc';
     const gen = fn => isPymol ? generatePml(target, fn, colors) : generateCxc(target, fn, colors);
@@ -1366,9 +1368,10 @@ function flyWireDownloads(target, colors) {
     const scriptExt = isPymol ? '.pml' : '.cxc';
     const sym1 = target['Symbol 1'] || '?', sym2 = target['Symbol 2'] || '?';
     const isAvg = flyCurrentRank === 'avg';
-    const pdbFilename = flyParsed.pdbUrl ? flyParsed.pdbUrl.split('/').pop() : `${sym1}___${sym2}.pdb`;
+    const safeA = safeFileSlug(sym1, 'protein1'), safeB = safeFileSlug(sym2, 'protein2');
+    const pdbFilename = flyParsed.pdbUrl ? flyParsed.pdbUrl.split('/').pop() : `${safeA}___${safeB}.pdb`;
     const partialFilename = pdbFilename.replace(/(\.[^.]+)$/, '_partial$1');
-    const base = `${sym1}_${sym2}_${isAvg ? 'average' : 'rank' + flyCurrentRank}`;
+    const base = `${safeA}_${safeB}_${isAvg ? 'average' : 'rank' + flyCurrentRank}`;
     const gen = fn => isPymol ? generatePml(target, fn, colors) : generateCxc(target, fn, colors);
     const fullScript = gen(pdbFilename), partialScript = gen(partialFilename);
     document.getElementById('script-preview').innerHTML = highlightCxc(fullScript);
@@ -1502,11 +1505,11 @@ function generateCxc(row, pdbFilename, colors) {
         lines.push(`2dlabels create subtitle text "Partial: ${partialParts.join(', ')}" xpos 0.03 ypos ${_partialY.toFixed(3)} size 11 color gray bold false`);
     }
 
-    // ── Show cartoons (showComplete controls scope) ──
-    if (showComplete) {
+    // ── Show cartoons (showComplete controls scope; fall back to full structure if zero LIR) ──
+    if (showComplete || (!lirASpec && !lirBSpec)) {
         lines.push(
             ``,
-            `# \u2500\u2500 Show complete structure \u2500\u2500`,
+            !showComplete && !lirASpec && !lirBSpec ? `# \u2500\u2500 No LIR residues in this rank; show complete structure \u2500\u2500` : `# \u2500\u2500 Show complete structure \u2500\u2500`,
             `show cartoons`,
             ``,
         );
@@ -1542,9 +1545,10 @@ function generateCxc(row, pdbFilename, colors) {
     lines.push(`view`);
     lines.push(`lighting soft depthCue true`);
     lines.push('');
+    const fSlug = `${safeFileSlug(sym1, 'protein1')}_${safeFileSlug(sym2, 'protein2')}`;
     lines.push(`# \u2500\u2500 Save figure \u2500\u2500`);
-    lines.push(`save ${sym1}_${sym2}.png transparentBackground true`);
-    lines.push(`save ${sym1}_${sym2}_session.cxs`);
+    lines.push(`save ${fSlug}.png transparentBackground true`);
+    lines.push(`save ${fSlug}_session.cxs`);
     lines.push('');
     // Legend
     lines.push(`# \u2500\u2500 Color Legend \u2500\u2500`);
@@ -1928,7 +1932,7 @@ async function loadRank(rankNum) {
     };
 
     // PDB filename — use original from page (FlyPredictome only provides rank 1 PDB)
-    const pdbFilename = flyParsed.pdbUrl ? flyParsed.pdbUrl.split('/').pop() : `${sym1}___${sym2}.pdb`;
+    const pdbFilename = flyParsed.pdbUrl ? flyParsed.pdbUrl.split('/').pop() : `${safeFileSlug(sym1, 'protein1')}___${safeFileSlug(sym2, 'protein2')}.pdb`;
 
     // Generate script
     const isPymol = scriptMode === 'pymol';
@@ -1937,7 +1941,10 @@ async function loadRank(rankNum) {
 
     // Populate UI
     const titleLabel = isAvg ? 'Average' : `Rank ${rankNum}`;
-    document.getElementById('result-title').textContent = `${sym1} \u2014 ${sym2} (${titleLabel})`;
+    const fullTitle = `${sym1} \u2014 ${sym2} (${titleLabel})`;
+    document.getElementById('result-title').textContent = fullTitle;
+    const collapsedMeta = document.querySelector('#lookup-card .in-bar .in-meta');
+    if (collapsedMeta) collapsedMeta.textContent = fullTitle;
 
     // (Model label now shown by the per-rank selector chips via renderModelSelectors, called below.)
 
@@ -2207,7 +2214,7 @@ function downloadFlyCSV() {
     a.href = URL.createObjectURL(blob);
     const sym1 = flyParsed.rows[0]?.['Symbol 1'] || 'protein1';
     const sym2 = flyParsed.rows[0]?.['Symbol 2'] || 'protein2';
-    a.download = `${sym1}_${sym2}_all_ranks.csv`;
+    a.download = `${safeFileSlug(sym1, 'protein1')}_${safeFileSlug(sym2, 'protein2')}_all_ranks.csv`;
     a.click();
 }
 

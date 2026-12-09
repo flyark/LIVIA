@@ -80,9 +80,10 @@
   #modules{ max-height:720px; overflow:auto; }
   #modules h3{ margin:0 0 10px; font-size:15px; }
   .mod{ border:1px solid var(--line); border-radius:8px; padding:9px 11px; margin-bottom:8px; }
-  .mod .hd{ display:flex; align-items:center; gap:8px; font-weight:600; }
+  .mod .hd{ display:flex; align-items:center; gap:6px; font-weight:600; min-width:0; }
   .mod .hd input[type=color]{ flex:none; }
-  .mod .clipbtn{ margin-left:auto; font-size:11.5px; background:#eef3f8; color:var(--accent); border-radius:5px; padding:3px 7px; cursor:pointer; font-weight:600; }
+  .mod .hd .mname{ white-space:nowrap; flex:none; }
+  .mod .clipbtn{ margin-left:auto; font-size:11.5px; background:#eef3f8; color:var(--accent); border-radius:5px; padding:3px 7px; cursor:pointer; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:150px; flex-shrink:1; }
   .mod .st{ font-size:12px; color:var(--mut); margin:3px 0 4px; }
   .mod .mem{ font-size:12px; color:#556; word-break:break-word; }
   .hint{ color:var(--mut); font-size:13px; }
@@ -203,7 +204,7 @@
       </div>
     </details>
     <button id="build" disabled>Build network</button>
-    <details class="pop" id="dlmenu">
+    <details class="pop hidden" id="dlmenu">
       <summary>↓ Download</summary>
       <div class="panel menu">
         <button id="expsvg" class="ghost hidden" title="download the region currently visible (respects zoom)">SVG (current view)</button>
@@ -703,7 +704,7 @@ async function build(){
     const nComm = Math.max(...membership)+1;
     $('stats').innerHTML = [['proteins',nodes.length],['edges',edges.length],['communities',nComm],['iLIS &ge;',cut.toFixed(3)], useUser?['clusters','user-defined']:['Leiden',Math.round(performance.now()-t0)+' ms'], dup?['duplicate pairs',dup+' → max iLIS']:null, (useUser&&dropped)?['dropped',dropped+' unmapped']:null, SUBSET?['subset','on']:null]
       .filter(Boolean).map(([k,v])=>`<span class="s">${k}<br><b>${v}</b></span>`).join('');
-    $('display').classList.remove('hidden'); $('incard').classList.add('collapsed'); $('expsvg').classList.remove('hidden'); $('expsvgall').classList.remove('hidden'); $('expcsv').classList.remove('hidden'); $('expcyto').classList.remove('hidden');
+    $('display').classList.remove('hidden'); $('incard').classList.add('collapsed'); $('dlmenu').classList.remove('hidden'); $('expsvg').classList.remove('hidden'); $('expsvgall').classList.remove('hidden'); $('expcsv').classList.remove('hidden'); $('expcyto').classList.remove('hidden');
     populateNetSearch();
     setStatus('');
   } catch(e){ setStatus('Error: '+(e.message||e)); }
@@ -800,7 +801,7 @@ function renderModules({ nodes, edges, membership, degree }){
     mods.map(m=>{
       const top=m.members[0], mem=m.members.slice(0,24).map(nodeLabel).join(', ')+(m.members.length>24?` … +${m.members.length-24}`:'');
       return `<div class="mod">
-        <div class="hd"><input type="color" value="${esc(commHex(m.c))}" data-c="${Number(m.c)}" title="community color">${esc(commLabel(m.c))}
+        <div class="hd"><input type="color" value="${esc(commHex(m.c))}" data-c="${Number(m.c)}" title="community color"><span class="mname">${esc(commLabel(m.c))}</span>
           <span class="clipbtn" data-sym="${esc(top)}" title="${atlasKey(top) ? 'the hub’s predicted interaction residues on its LIVIA Atlas page (cLIP)' : 'open the hub in cLIP'}">${esc(nodeLabel(top))} → ${atlasKey(top) ? 'Atlas (cLIP)' : 'cLIP'}</span></div>
         <div class="st">${m.n} proteins · ${m.e} edges · mean iLIS ${m.mean.toFixed(3)}</div>
         <div class="mem">${esc(mem)}</div></div>`;

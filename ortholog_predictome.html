@@ -574,8 +574,8 @@
 <script src="js/livia-reported.js?v=20261208c"></script>
 <script src="js/livia-scripts.js?v=20261203"></script>
 <script src="js/livia-viewer.js?v=20261203"></script>
-<script src="js/livia-predictome.js?v=20261209"></script>
-<script src="js/livia-util.js?v=20261203"></script>
+<script src="js/livia-predictome.js?v=20261209b"></script>
+<script src="js/livia-util.js?v=20261209b"></script>
 <script src="js/livia-colors.js?v=20261203"></script>
 <script src="js/canvas2svg.js?v=20260720"></script>
 <script src="js/livia-maps.js?v=20261203"></script>
@@ -774,9 +774,10 @@ function orthoWireDownloads(target, colors) {
     const scriptExt = isPymol ? '.pml' : '.cxc';
     const sym1 = target['Symbol 1'] || '?', sym2 = target['Symbol 2'] || '?';
     const isAvg = flyCurrentRank === 'avg';
-    const pdbFilename = flyParsed.pdbUrl ? flyParsed.pdbUrl.split('/').pop() : `${sym1}___${sym2}.pdb`;
+    const safeA = safeFileSlug(sym1, 'protein1'), safeB = safeFileSlug(sym2, 'protein2');
+    const pdbFilename = flyParsed.pdbUrl ? flyParsed.pdbUrl.split('/').pop() : `${safeA}___${safeB}.pdb`;
     const partialFilename = pdbFilename.replace(/(\.[^.]+)$/, '_partial$1');
-    const base = `${sym1}_${sym2}_${isAvg ? 'average' : 'rank' + flyCurrentRank}`;
+    const base = `${safeA}_${safeB}_${isAvg ? 'average' : 'rank' + flyCurrentRank}`;
     const gen = fn => isPymol ? generatePml(target, fn, colors) : generateCxc(target, fn, colors);
     const fullScript = gen(pdbFilename), partialScript = gen(partialFilename);
     document.getElementById('script-preview').innerHTML = highlightCxc(fullScript);
@@ -910,11 +911,11 @@ function generateCxc(row, pdbFilename, colors) {
         lines.push(`2dlabels create subtitle text "Partial: ${partialParts.join(', ')}" xpos 0.03 ypos ${_partialY.toFixed(3)} size 11 color gray bold false`);
     }
 
-    // showComplete controls visibility only
-    if (showComplete) {
+    // showComplete controls visibility only (fall back to full structure if zero LIR)
+    if (showComplete || (!lirASpec && !lirBSpec)) {
         lines.push(
             ``,
-            `# ── Show complete structure ──`,
+            !showComplete && !lirASpec && !lirBSpec ? `# ── No LIR residues in this rank; show complete structure ──` : `# ── Show complete structure ──`,
             `show cartoons`,
             ``,
         );
@@ -950,9 +951,10 @@ function generateCxc(row, pdbFilename, colors) {
     lines.push(`view`);
     lines.push(`lighting soft depthCue true`);
     lines.push('');
+    const fSlug = `${safeFileSlug(sym1, 'protein1')}_${safeFileSlug(sym2, 'protein2')}`;
     lines.push(`# \u2500\u2500 Save figure \u2500\u2500`);
-    lines.push(`save ${sym1}_${sym2}.png transparentBackground true`);
-    lines.push(`save ${sym1}_${sym2}_session.cxs`);
+    lines.push(`save ${fSlug}.png transparentBackground true`);
+    lines.push(`save ${fSlug}_session.cxs`);
     lines.push('');
     lines.push(`# \u2500\u2500 Color Legend \u2500\u2500`);
     lines.push(`# LIR  = Local interaction residues (PAE <= 12)`);
@@ -1297,7 +1299,10 @@ async function loadRank(rankNum) {
     };
 
     const titleLabel = isAvg ? 'Average' : `Rank ${rankNum}`;
-    document.getElementById('result-title').textContent = `${sym1} \u2014 ${sym2} (${titleLabel})`;
+    const fullTitle = `${sym1} \u2014 ${sym2} (${titleLabel})`;
+    document.getElementById('result-title').textContent = fullTitle;
+    const collapsedMeta = document.querySelector('#lookup-card .in-bar .in-meta');
+    if (collapsedMeta) collapsedMeta.textContent = fullTitle;
     // (Model label now shown by the per-rank selector chips via renderModelSelectors, called below.)
 
     document.querySelectorAll('#ranks-tbody tr').forEach(tr => {
@@ -1545,7 +1550,7 @@ function downloadCSV() {
     a.href = URL.createObjectURL(blob);
     const sym1 = flyParsed.rows[0]?.['Symbol 1'] || 'protein1';
     const sym2 = flyParsed.rows[0]?.['Symbol 2'] || 'protein2';
-    a.download = `${sym1}_${sym2}_all_ranks.csv`;
+    a.download = `${safeFileSlug(sym1, 'protein1')}_${safeFileSlug(sym2, 'protein2')}_all_ranks.csv`;
     a.click();
 }
 

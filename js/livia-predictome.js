@@ -94,6 +94,12 @@ function LIpDockqForRank(r, pdbText) {
 
 function pdqFmt(v) { return v == null || isNaN(v) ? '—' : v.toFixed(3); }
 
+// Sanitize a protein/gene symbol for safe filenames and ChimeraX/PyMOL save commands (handles '/', ':', "'", spaces, etc.)
+function safeFileSlug(s, fallback = 'protein') {
+    const clean = String(s || '').replace(/[^A-Za-z0-9._-]+/g, '_').replace(/^_+|_+$/g, '');
+    return clean || fallback;
+}
+
 function ranksHint() {   // the summary table is wider than a phone: say so, as the Atlas does
     const w = document.getElementById('ranks-wrap'), h = document.getElementById('ranks-hint'); if (!w || !h) return;
     if (!w._ro && window.ResizeObserver) { w._ro = new ResizeObserver(ranksHint); w._ro.observe(w); const t = document.getElementById('ranks-table'); if (t) w._ro.observe(t); }   // also when the card first shows
@@ -803,8 +809,9 @@ function buildFlyColorComponents(row, colors, pdbText) {
     let lirAFilled = fillGaps(LIR_A_filtered);
     let lirBFilled = fillGaps(LIR_B_filtered);
 
-    // When showComplete, expand to all residues so color mode applies to full chains
-    if (showComplete) {
+    // When showComplete, or when LIR-only has zero LIR residues (avoid blank white Mol* canvas), expand to full chains
+    const noLirFallback = !showComplete && lirAFilled.size === 0 && lirBFilled.size === 0;
+    if (showComplete || noLirFallback) {
         const lenA = parseInt(row['Len A'] || row['protein_1_size']) || 0;
         const lenB = parseInt(row['Len B'] || row['protein_2_size']) || 0;
         lirAFilled = new Set(); for (let i = 1; i <= lenA; i++) lirAFilled.add(i);
@@ -878,7 +885,19 @@ function updateViewer3d(row, colors, pdbText) {
 
     card.style.display = '';
 
-    // Build separate components per colored group (non-LIR = hidden)
+    // Show a clear note when LIR-only mode falls back to complete chains on a zero-LIR rank
+    const noLirFallback = !showComplete && filterSmallSegments(row._LIR_A).size === 0 && filterSmallSegments(row._LIR_B).size === 0;
+    let noLirNote = document.getElementById('viewer3d-nolir-note');
+    if (!noLirNote && frame.parentNode) {
+        noLirNote = document.createElement('div');
+        noLirNote.id = 'viewer3d-nolir-note';
+        noLirNote.style.cssText = 'display:none; font-size:0.78rem; color:#7A5200; background:#FFF7E6; border:1px solid #F3DCAA; border-radius:6px; padding:0.3rem 0.65rem; margin-bottom:0.45rem;';
+        noLirNote.textContent = 'No LIR residues in this rank (PAE \u2264 12 \u00C5) \u2014 showing complete chains.';
+        frame.parentNode.insertBefore(noLirNote, frame);
+    }
+    if (noLirNote) noLirNote.style.display = noLirFallback ? '' : 'none';
+
+    // Build separate components per colored group (non-LIR = hidden unless zero-LIR fallback)
     const colorComponents = applyViewer3dDomains(buildFlyColorComponents(row, colors, pdbText), pdbText, 'pdb', ['A', 'B'].map((c, k) => ({ chain: c, label: (row && row[`Symbol ${k + 1}`]) || c, uniprot: flyDomains[c], ted: flyTedDomains[c] })));   // domain coloring (the 3D color bar), else the page's colors
 
     // Fast path: same structure → only colors changed → postMessage (no iframe reload)
@@ -1742,8 +1761,9 @@ function generatePml(row, pdbFilename, colors) {
         `hide everything, all`,
     ];
 
-    // ── Show cartoons (showComplete controls scope) ──
-    if (showComplete) {
+    // ── Show cartoons (showComplete controls scope; fall back to full structure if zero LIR) ──
+    if (showComplete || (!lirASpec && !lirBSpec)) {
+        if (!showComplete && !lirASpec && !lirBSpec) lines.push('# No LIR residues in this rank; showing complete chains');
         lines.push('show cartoon, all');
     } else {
         if (lirASpec) lines.push(`show cartoon, ${lirASpec}`);
@@ -1776,12 +1796,13 @@ function generatePml(row, pdbFilename, colors) {
     lines.push('');
     lines.push('orient');
     lines.push('');
+    const fSlug = `${safeFileSlug(sym1, 'protein1')}_${safeFileSlug(sym2, 'protein2')}`;
     lines.push('# Save commands (uncomment to use):');
     lines.push(`# bg_color white`);
     lines.push(`# set ray_opaque_background, 0`);
     lines.push(`# ray 2400, 2400`);
-    lines.push(`# png ${sym1}_${sym2}.png, dpi=300`);
-    lines.push(`# save ${sym1}_${sym2}_session.pse`);
+    lines.push(`# png ${fSlug}.png, dpi=300`);
+    lines.push(`# save ${fSlug}_session.pse`);
 
     return lines.join('\n');
 }
