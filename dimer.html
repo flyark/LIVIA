@@ -344,6 +344,12 @@
             <div id="seq-viewer" style="font-family:'SF Mono','Fira Code',monospace; overflow-x:auto;"></div>
         </div>
 
+        <!-- AlphaFold Kinome (Ser/Thr kinase-substrate predictions & interface phosphosites, CC BY-NC 4.0) -->
+        <div class="card result-card" id="afk-card" style="display:none;">
+            <h2 data-nav="p-sites" style="margin-bottom:0.35rem;">AlphaFold Kinome &middot; Phosphosites</h2>
+            <div id="afk-content"></div>
+        </div>
+
         <!-- Linear Contact Map -->
         <div class="card result-card" id="contact-map-card" style="display:none;">
             <h2 data-nav="Linear map">Linear Contact Map</h2>
@@ -354,6 +360,7 @@
                 <label style="display:inline-flex; align-items:center; gap:4px; cursor:pointer; white-space:nowrap;"><input type="checkbox" id="contact-show-domains" checked onchange="window.__redrawDimerContact&&window.__redrawDimerContact()"> UniProt/Pfam</label>
                 <label style="display:inline-flex; align-items:center; gap:4px; cursor:pointer; white-space:nowrap;"><input type="checkbox" id="contact-show-ted" checked onchange="window.__redrawDimerContact&&window.__redrawDimerContact()"> TED</label>
                 <label style="display:inline-flex; align-items:center; gap:4px; cursor:pointer; white-space:nowrap;" title="Per-residue pLDDT confidence strip beside each chain bar (AlphaFold color scale)"><input type="checkbox" id="contact-show-plddt" checked onchange="window.__redrawDimerContact&&window.__redrawDimerContact()"> pLDDT</label>
+                <label id="contact-ps-wrap" style="display:none; align-items:center; gap:4px; cursor:pointer; white-space:nowrap;" title="Overlay AlphaFold Kinome Ser/Thr phosphosites outside domain tracks (ETD@10 trust tier colors; CC BY-NC 4.0)"><input type="checkbox" id="contact-show-ps" onchange="window.__redrawDimerContact&&window.__redrawDimerContact()"> p-sites</label>
                 <label style="display:inline-flex; align-items:center; gap:4px; cursor:pointer; white-space:nowrap;"><input type="checkbox" id="contact-show-ids" checked onchange="window.showConnIDs=this.checked; window.__redrawDimerContact&&window.__redrawDimerContact()"> chain IDs</label>
                 <label style="display:inline-flex; align-items:center; gap:4px; cursor:pointer; white-space:nowrap;"><input type="checkbox" id="contact-swap-ab" onchange="window.__redrawDimerContact&&window.__redrawDimerContact()"> swap chains (top&harr;bottom)</label>
                 <label style="display:inline-flex; align-items:center; gap:4px; white-space:nowrap;">x-ticks <input type="number" id="contact-xticks" aria-label="Linear contact map x-axis tick count" min="2" max="30" value="5" style="width:48px; font-size:0.8rem; padding:1px 3px;" onchange="window.__redrawDimerContact&&window.__redrawDimerContact()"></label>
@@ -370,16 +377,17 @@
                 Arcs represent chains (proportional to length). Lines connect cLIR residue pairs in physical contact.
             </div>
             <div id="chord-plddt-legend" style="display:none; align-items:center; gap:0.6rem; flex-wrap:wrap; font-size:0.72rem; color:#666; margin-bottom:0.5rem;"></div>
-            <div style="margin-bottom:0.5rem; display:flex; gap:0.9rem; flex-wrap:wrap;">
-                <label style="font-size:0.8rem; color:#555; display:inline-flex; align-items:center; gap:0.3rem; cursor:pointer;"><input type="checkbox" id="chord-show-labels" checked onchange="dimerShowChordLabels=this.checked; buildChordDiagram();"> labels</label>
-                <label style="font-size:0.8rem; color:#555; display:inline-flex; align-items:center; gap:0.3rem; cursor:pointer;"><input type="checkbox" id="chord-show-ids" checked onchange="dimerShowChordIDs=this.checked; buildChordDiagram();"> chain IDs</label>
-                <label style="font-size:0.8rem; color:#555; display:inline-flex; align-items:center; gap:0.3rem; cursor:pointer;"><input type="checkbox" id="chord-show-length" checked onchange="dimerShowChordLength=this.checked; buildChordDiagram();"> length</label>
-                <label style="font-size:0.8rem; color:#555; display:inline-flex; align-items:center; gap:0.3rem; cursor:pointer;" title="Circos-style residue-position ruler around each arc"><input type="checkbox" id="chord-show-ticks" checked onchange="dimerShowChordTicks=this.checked; buildChordDiagram();"> ticks</label>
-                <label style="font-size:0.8rem; color:#555; display:inline-flex; align-items:center; gap:0.3rem; cursor:pointer;" title="Per-residue pLDDT confidence ring, between the arc and the domain rings (AlphaFold color scale)"><input type="checkbox" id="chord-show-plddt" checked onchange="dimerShowChordPlddt=this.checked; buildChordDiagram();"> pLDDT</label>
-                <span style="font-size:0.8rem; color:#555; display:inline-flex; align-items:center; position:relative; top:-3px;">domains:</span>
-                <label style="font-size:0.8rem; color:#555; display:inline-flex; align-items:center; gap:0.3rem; cursor:pointer;"><input type="checkbox" id="chord-show-dom" checked onchange="dimerShowChordDom=this.checked; buildChordDiagram();"> UniProt/Pfam</label>
-                <label style="font-size:0.8rem; color:#555; display:inline-flex; align-items:center; gap:0.3rem; cursor:pointer;"><input type="checkbox" id="chord-show-ted" checked onchange="dimerShowChordTed=this.checked; buildChordDiagram();"> TED</label>
-                <span style="display:inline-flex; align-items:center; gap:5px; margin-bottom:0.4rem; font-size:0.8rem; color:#555;" title="Direction of the arc labels: along the arc, or pointing outward"><span style="font-weight:600;">label direction</span><span style="display:inline-flex; align-items:center; border:1px solid #ccd; border-radius:5px; overflow:hidden; font-size:0.78rem;"><button type="button" onclick="dimerShowChordRadial=false; LiviaMaps.segPick(this); buildChordDiagram();" style="border:0; padding:2px 8px; cursor:pointer; background:#2471A3; color:#fff; font:inherit;">along arc</button><button type="button" onclick="dimerShowChordRadial=true; LiviaMaps.segPick(this); buildChordDiagram();" style="border:0; padding:2px 8px; cursor:pointer; background:transparent; color:#555; font:inherit;">outward</button></span></span>
+            <div style="margin-bottom:0.5rem; display:flex; align-items:center; gap:0.45rem 0.9rem; flex-wrap:wrap;">
+                <label style="font-size:0.8rem; line-height:1.2; color:#555; display:inline-flex; align-items:center; gap:0.3rem; cursor:pointer;"><input type="checkbox" id="chord-show-labels" checked onchange="dimerShowChordLabels=this.checked; buildChordDiagram();"> labels</label>
+                <label style="font-size:0.8rem; line-height:1.2; color:#555; display:inline-flex; align-items:center; gap:0.3rem; cursor:pointer;"><input type="checkbox" id="chord-show-ids" checked onchange="dimerShowChordIDs=this.checked; buildChordDiagram();"> chain IDs</label>
+                <label style="font-size:0.8rem; line-height:1.2; color:#555; display:inline-flex; align-items:center; gap:0.3rem; cursor:pointer;"><input type="checkbox" id="chord-show-length" checked onchange="dimerShowChordLength=this.checked; buildChordDiagram();"> length</label>
+                <label style="font-size:0.8rem; line-height:1.2; color:#555; display:inline-flex; align-items:center; gap:0.3rem; cursor:pointer;" title="Circos-style residue-position ruler around each arc"><input type="checkbox" id="chord-show-ticks" checked onchange="dimerShowChordTicks=this.checked; buildChordDiagram();"> ticks</label>
+                <label style="font-size:0.8rem; line-height:1.2; color:#555; display:inline-flex; align-items:center; gap:0.3rem; cursor:pointer;" title="Per-residue pLDDT confidence ring, between the arc and the domain rings (AlphaFold color scale)"><input type="checkbox" id="chord-show-plddt" checked onchange="dimerShowChordPlddt=this.checked; buildChordDiagram();"> pLDDT</label>
+                <span style="font-size:0.8rem; line-height:1.2; color:#555; display:inline-flex; align-items:center;">domains:</span>
+                <label style="font-size:0.8rem; line-height:1.2; color:#555; display:inline-flex; align-items:center; gap:0.3rem; cursor:pointer;"><input type="checkbox" id="chord-show-dom" checked onchange="dimerShowChordDom=this.checked; buildChordDiagram();"> UniProt/Pfam</label>
+                <label style="font-size:0.8rem; line-height:1.2; color:#555; display:inline-flex; align-items:center; gap:0.3rem; cursor:pointer;"><input type="checkbox" id="chord-show-ted" checked onchange="dimerShowChordTed=this.checked; buildChordDiagram();"> TED</label>
+                <label id="chord-ps-wrap" style="font-size:0.8rem; line-height:1.2; color:#555; display:none; align-items:center; gap:0.3rem; cursor:pointer;" title="AlphaFold Kinome Ser/Thr phosphosite pins outside the domain rings (CC BY-NC 4.0)"><input type="checkbox" id="chord-show-ps" onchange="dimerShowChordPs=this.checked; buildChordDiagram();"> p-sites</label>
+                <span style="display:inline-flex; align-items:center; gap:5px; font-size:0.8rem; line-height:1.2; color:#555;" title="Direction of the arc labels: along the arc, or pointing outward"><span style="font-weight:600;">label direction</span><span style="display:inline-flex; align-items:center; border:1px solid #ccd; border-radius:5px; overflow:hidden; font-size:0.78rem;"><button type="button" onclick="dimerShowChordRadial=false; LiviaMaps.segPick(this); buildChordDiagram();" style="border:0; padding:2px 8px; cursor:pointer; background:#2471A3; color:#fff; font:inherit;">along arc</button><button type="button" onclick="dimerShowChordRadial=true; LiviaMaps.segPick(this); buildChordDiagram();" style="border:0; padding:2px 8px; cursor:pointer; background:transparent; color:#555; font:inherit;">outward</button></span></span>
             </div>
             <div style="text-align:center;">
                 <canvas id="chord-canvas"></canvas>
@@ -584,6 +592,7 @@
 
 <script src="js/livia-core.js?v=20261208c"></script>
 <script src="js/livia-reported.js?v=20261208c"></script>
+<script src="js/livia-afk.js?v=20261210"></script>
 <script src="js/livia-scripts.js?v=20260627"></script>
 <script src="js/livia-viewer.js?v=20261203"></script>
 <script src="js/livia-util.js?v=20261209b"></script>
@@ -1287,6 +1296,7 @@ function buildDimerContactMap() {
     const showDom = document.getElementById('contact-show-domains') ? document.getElementById('contact-show-domains').checked : true;   // UniProt/Pfam
     const showTed = document.getElementById('contact-show-ted') ? document.getElementById('contact-show-ted').checked : true;           // TED
     const showPlddt = document.getElementById('contact-show-plddt') ? document.getElementById('contact-show-plddt').checked : true;   // per-residue pLDDT strip
+    const showPs = !!(document.getElementById('contact-show-ps') && document.getElementById('contact-show-ps').checked);
     window.__redrawDimerContact = () => buildDimerContactMap();
     // Real filtered sets (chain i=A / j=B) — used for contact detection (never swapped)
     const lirI_real = filterSmallSegments(v.lirI), lirJ_real = filterSmallSegments(v.lirJ);
@@ -1348,6 +1358,10 @@ function buildDimerContactMap() {
     const plStripH = 5, plBarGap = 2, plGap = 2;
     const plOnA = showPlddt && plddtA.some(x => x != null), plOnB = showPlddt && plddtB.some(x => x != null);
     const plBlockA = plOnA ? (plBarGap + plStripH + plGap) : 0, plBlockB = plOnB ? (plBarGap + plStripH + plGap) : 0;
+    const psA = (window.LiviaAFK && LiviaAFK.getSitesForChain) ? LiviaAFK.getSitesForChain(_plTopChain) : [];
+    const psB = (window.LiviaAFK && LiviaAFK.getSitesForChain) ? LiviaAFK.getSitesForChain(_plBotChain) : [];
+    const psBlockA = (showPs && psA.length) ? 15 : 0;
+    const psBlockB = (showPs && psB.length) ? 15 : 0;
 
     const S = 2;
     const hasDomains = (_dmA.length > 0 || _dmB.length > 0);
@@ -1359,9 +1373,9 @@ function buildDimerContactMap() {
     const tickH = 14;                                    // room for residue-number ticks (kept off the ribbons)
     const width = Math.min(900, (card.clientWidth || 900) - 32);
     const barH = 12;                                     // compact bars (was 14)
-    const barY_A = 10 + topAnno + plBlockA + tickH;                 // [margin][chain-A domains][ticks][bar]
+    const barY_A = 10 + psBlockA + topAnno + plBlockA + tickH;       // [margin][p-sites][domains][ticks][bar]
     const barY_B = barY_A + barH + 60;                   // compact ribbon gap — ribbons only (was ~186)
-    const height = barY_B + barH + tickH + plBlockB + botAnno + 8; // count text now lives in the HTML below, not the canvas
+    const height = barY_B + barH + tickH + plBlockB + botAnno + psBlockB + 8; // count text now lives in the HTML below, not the canvas
     const barRight = width - 20;
 
     canvas.width = width * S;
@@ -1602,6 +1616,11 @@ function buildDimerContactMap() {
         }
     }
 
+    if (showPs && window.LiviaAFK && LiviaAFK.drawLinearPsTrack) {
+        if (psA.length) LiviaAFK.drawLinearPsTrack(ctx, psA, xA, barY_A - plBlockA - tickH - topAnno, -1);
+        if (psB.length) LiviaAFK.drawLinearPsTrack(ctx, psB, xB, barY_B + barH + tickH + plBlockB + botAnno, 1);
+    }
+
     ctx.restore();
 
     // Domain legend below the contact map canvas
@@ -1673,6 +1692,16 @@ let dimerShowChordLength = true;   // Circular Contact Map: show the residue-cou
 let dimerShowChordDom = true;   // Circular Contact Map: UniProt/Pfam domain ring (outside the arc)
 let dimerShowChordTed = true;   // Circular Contact Map: TED domain ring
 let dimerShowChordPlddt = true;   // Circular Contact Map: per-residue pLDDT ring (between the arc and the domain rings)
+let dimerShowChordPs = false;     // Circular Contact Map: optional AFK Ser/Thr phosphosite ring (default OFF)
+window.addEventListener('livia-afk-sites', (e) => {
+    const has = !!(e && e.detail && e.detail.hasSites);
+    const cw = document.getElementById('contact-ps-wrap');
+    const kw = document.getElementById('chord-ps-wrap');
+    if (cw) cw.style.display = has ? 'inline-flex' : 'none';
+    if (kw) kw.style.display = has ? 'inline-flex' : 'none';
+    if (document.getElementById('contact-show-ps')?.checked && window.__redrawDimerContact) window.__redrawDimerContact();
+    if (dimerShowChordPs && typeof buildChordDiagram === 'function') buildChordDiagram();
+});
 const CHORD_DOM_FILL = ['#8FA9C4', '#7593B3'];   // UniProt/Pfam
 const CHORD_TED_FILL = ['#A898C8', '#8E7DB8'];   // TED
 // Combine gene name + chain ID per the "labels"/"chain IDs" toggles (mirrors universal's chordArcLabel).
@@ -1701,6 +1730,31 @@ function queryDimerMist() {
     const subs = accB === accA ? [{ key: accA, acc: accA, sym: symA, copies: 2 }]
         : [{ key: accA, acc: accA, sym: symA }, { key: accB, acc: accB, sym: symB }];
     return LiviaReported.query({ subs, content, linkEl, isStale: () => token !== _dimerMistToken });
+}
+let _dimerAfkToken = 0;
+function queryDimerAfk() {
+    const cardEl = document.getElementById('afk-card'), contentEl = document.getElementById('afk-content');
+    if (!cardEl || !contentEl || !window.LiviaAFK || !selectedDimer || !dimerPairResult) {
+        if (cardEl) cardEl.style.display = 'none';
+        return;
+    }
+    const v = dimerPairResult;
+    const accs = selectedDimer.uniprotAccession || [], genes = selectedDimer.gene || [];
+    const accA = accs[0], accB = accs[1] || accs[0];
+    if (!accA) { cardEl.style.display = 'none'; return; }
+    const symA = genes[0] || accA, symB = genes[1] || genes[0] || accB;
+    const colA = document.getElementById('color-clir-a')?.value || '#00897B';
+    const lightA = document.getElementById('color-lir-a')?.value || '#80CBC4';
+    const colB = document.getElementById('color-clir-b')?.value || '#E64A19';
+    const lightB = document.getElementById('color-lir-b')?.value || '#FFAB91';
+    const token = ++_dimerAfkToken;
+    const chains = [
+        { chainId: v.ci, sym: symA, acc: accA, len: v.lenI, offset: 0, lirSet: v.lirI, clirSet: v.clirI, color: colA, lightColor: lightA },
+    ];
+    if (v.cj && v.cj !== v.ci) {
+        chains.push({ chainId: v.cj, sym: symB, acc: accB, len: v.lenJ, offset: 0, lirSet: v.lirJ, clirSet: v.clirJ, color: colB, lightColor: lightB });
+    }
+    return LiviaAFK.mount({ cardEl, contentEl, chains, frameId: 'viewer3d-frame', isStale: () => token !== _dimerAfkToken });
 }
 function buildChordDiagram() {
     const v = dimerPairResult;
@@ -1779,7 +1833,8 @@ function buildChordDiagram() {
         { name: dimerChordLabel(geneA, v.ci), length: dimerShowChordLength ? `${lenA}` : '' },
         { name: dimerChordLabel(geneB, v.cj), length: dimerShowChordLength ? `${lenB}` : '' },
     ], { ticks: dimerShowChordTicks, radial: dimerShowChordRadial });
-    const _nDomRings = (_plddtOn ? 1 : 0) + (dimerShowChordDom ? 1 : 0) + (dimerShowChordTed ? 1 : 0), _domSpace = _nDomRings ? (_nDomRings * 7 + 3) : 0, _domHits = [];   // pLDDT + domain rings sit OUTSIDE the arc; reserve adaptive outer space
+    const _psOn = dimerShowChordPs && window.LiviaAFK && LiviaAFK.hasAnySites && LiviaAFK.hasAnySites();
+    const _nDomRings = (_plddtOn ? 1 : 0) + (dimerShowChordDom ? 1 : 0) + (dimerShowChordTed ? 1 : 0), _ringH = (_nDomRings ? _nDomRings * 7 : 0) + (_psOn ? 10 : 0), _domSpace = _ringH ? (_ringH + 3) : 0, _domHits = [];   // pLDDT + domain + p-sites rings sit OUTSIDE the arc
     const outerR = Math.max(40, Math.min(size / 2 - (dimerShowChordTicks ? 62 : 48) - _domSpace, size / 2 - 4 - _labelExt - _domSpace)), innerR = outerR - 12, chordR = innerR - 4;
     ctx.canvas._domHits = _domHits; ctx.canvas._domGeom = { cx, cy, size };   // hover
     const gap = 0.04;
@@ -1826,8 +1881,12 @@ function buildChordDiagram() {
             for (const _h of LiviaMaps.paintChordDomainRing(ctx, cx, cy, _rB, _rB + 6, startB, endB, lenB, chainDomains.B, CHORD_DOM_FILL, false)) _domHits.push(Object.assign({ chain: dimerChordLabel(geneB, v.cj), src: 'UniProt/Pfam' }, _h)); _rB += 7;
         }
         if (dimerShowChordTed) {
-            for (const _h of LiviaMaps.paintChordDomainRing(ctx, cx, cy, _rA, _rA + 6, startA, endA, lenA, chainTedDomains.A, CHORD_TED_FILL, false)) _domHits.push(Object.assign({ chain: dimerChordLabel(geneA, v.ci), src: 'TED' }, _h));
-            for (const _h of LiviaMaps.paintChordDomainRing(ctx, cx, cy, _rB, _rB + 6, startB, endB, lenB, chainTedDomains.B, CHORD_TED_FILL, false)) _domHits.push(Object.assign({ chain: dimerChordLabel(geneB, v.cj), src: 'TED' }, _h));
+            for (const _h of LiviaMaps.paintChordDomainRing(ctx, cx, cy, _rA, _rA + 6, startA, endA, lenA, chainTedDomains.A, CHORD_TED_FILL, false)) _domHits.push(Object.assign({ chain: dimerChordLabel(geneA, v.ci), src: 'TED' }, _h)); _rA += 7;
+            for (const _h of LiviaMaps.paintChordDomainRing(ctx, cx, cy, _rB, _rB + 6, startB, endB, lenB, chainTedDomains.B, CHORD_TED_FILL, false)) _domHits.push(Object.assign({ chain: dimerChordLabel(geneB, v.cj), src: 'TED' }, _h)); _rB += 7;
+        }
+        if (_psOn && window.LiviaAFK && LiviaAFK.drawChordPsRing) {
+            for (const _h of LiviaAFK.drawChordPsRing(ctx, cx, cy, _rA, _rA + 9, startA, endA, lenA, LiviaAFK.getSitesForChain(v.ci), false)) _domHits.push(Object.assign({ chain: dimerChordLabel(geneA, v.ci), src: _h.src }, _h));
+            for (const _h of LiviaAFK.drawChordPsRing(ctx, cx, cy, _rB, _rB + 9, startB, endB, lenB, LiviaAFK.getSitesForChain(v.cj), false)) _domHits.push(Object.assign({ chain: dimerChordLabel(geneB, v.cj), src: _h.src }, _h));
         }
         if (dimerShowChordTicks) {   // Circos-style residue ruler around each arc
             LiviaMaps.drawChordRuler(ctx, cx, cy, outerR + _domSpace, startA, endA, lenA, {});
@@ -2965,6 +3024,9 @@ function displayDimerResults() {
 
     // Generate script
     generateAndDisplayScript();
+
+    // AlphaFold Kinome phosphosites
+    queryDimerAfk();
 
     makeSortable(document.getElementById('pairs-table'));
 }

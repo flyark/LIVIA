@@ -1136,6 +1136,7 @@ function buildConnectionDiagram(row, sym1, sym2, colors, pdbText) {
     const showDom = document.getElementById('contact-show-domains') ? document.getElementById('contact-show-domains').checked : true;   // UniProt/Pfam
     const showTed = document.getElementById('contact-show-ted') ? document.getElementById('contact-show-ted').checked : true;           // TED
     const showPlddt = document.getElementById('contact-show-plddt') ? document.getElementById('contact-show-plddt').checked : true;   // per-residue pLDDT strip
+    const showPs = !!(document.getElementById('contact-show-ps') && document.getElementById('contact-show-ps').checked);
     // The export closure re-runs this function; hand it the ORIGINAL args so the swap isn't applied twice.
     const _xp = { row, sym1, sym2, colors, pdbText };
     LiviaMaps.attachExportBar('connection-canvas', { name: 'linear_contact_map', svg: () => buildConnectionDiagram(_xp.row, _xp.sym1, _xp.sym2, _xp.colors, _xp.pdbText), png: true });
@@ -1168,6 +1169,10 @@ function buildConnectionDiagram(row, sym1, sym2, colors, pdbText) {
     const plStripH = 5, plBarGap = 2, plGap = 2;
     const plOnA = showPlddt && plddtA.some(x => x != null), plOnB = showPlddt && plddtB.some(x => x != null);
     const plBlockA = plOnA ? (plBarGap + plStripH + plGap) : 0, plBlockB = plOnB ? (plBarGap + plStripH + plGap) : 0;
+    const psA = (window.LiviaAFK && LiviaAFK.getSitesForChain) ? LiviaAFK.getSitesForChain(swap ? 'B' : 'A') : [];
+    const psB = (window.LiviaAFK && LiviaAFK.getSitesForChain) ? LiviaAFK.getSitesForChain(swap ? 'A' : 'B') : [];
+    const psBlockA = (showPs && psA.length) ? 15 : 0;
+    const psBlockB = (showPs && psB.length) ? 15 : 0;
 
     // Find cLIR-cLIR contact pairs (Cβ distance ≤ 8 Å)
     const contactDist = 8;
@@ -1200,9 +1205,9 @@ function buildConnectionDiagram(row, sym1, sym2, colors, pdbText) {
     const tickH = 14;                                    // room for residue-number ticks (kept off the ribbons)
     const width = Math.min(900, (card.clientWidth || 900) - 32);
     const barH = 12;                                     // compact bars (was 14)
-    const barY_A = 10 + topAnno + plBlockA + tickH;                   // [margin][domains][ticks][bar]
+    const barY_A = 10 + psBlockA + topAnno + plBlockA + tickH;                   // [margin][p-sites][domains][ticks][bar]
     const barY_B = barY_A + barH + 60;                   // compact ribbon gap — ribbons only (was ~186)
-    const height = barY_B + barH + tickH + plBlockB + botAnno + 8;   // count text now lives in the HTML below, not the canvas
+    const height = barY_B + barH + tickH + plBlockB + botAnno + psBlockB + 8;   // count text now lives in the HTML below, not the canvas
     const barRight = width - 20;
 
     canvas.width = width * S;
@@ -1413,6 +1418,11 @@ function buildConnectionDiagram(row, sym1, sym2, colors, pdbText) {
         }
     }
 
+    if (showPs && window.LiviaAFK && LiviaAFK.drawLinearPsTrack) {
+        if (psA.length) LiviaAFK.drawLinearPsTrack(ctx, psA, xA, barY_A - plBlockA - tickH - topAnno, -1);
+        if (psB.length) LiviaAFK.drawLinearPsTrack(ctx, psB, xB, barY_B + barH + tickH + plBlockB + botAnno, 1);
+    }
+
     ctx.restore();
 
     // Domain legend — each chain on its own row, with partial protein note
@@ -1495,7 +1505,8 @@ function drawFlyChord(canvas, cLIR_A, cLIR_B, lenA, lenB, sym1, sym2, colors, co
 
     const cx = size / 2, cy = size / 2;
     const _plddtOn = flyShowChordPlddt && ((flyPlddt.A && flyPlddt.A.some(x => x != null)) || (flyPlddt.B && flyPlddt.B.some(x => x != null)));   // pLDDT ring only when data present
-    const _nDomRings = (_plddtOn ? 1 : 0) + (flyShowChordDom ? 1 : 0) + (flyShowChordTed ? 1 : 0), _domSpace = _nDomRings ? (_nDomRings * 7 + 3) : 0, _domHits = [];   // pLDDT + domain rings sit OUTSIDE the arc; reserve adaptive outer space
+    const _psOn = (typeof flyShowChordPs !== 'undefined' && flyShowChordPs) && window.LiviaAFK && LiviaAFK.hasAnySites && LiviaAFK.hasAnySites();
+    const _nDomRings = (_plddtOn ? 1 : 0) + (flyShowChordDom ? 1 : 0) + (flyShowChordTed ? 1 : 0), _ringH = (_nDomRings ? _nDomRings * 7 : 0) + (_psOn ? 10 : 0), _domSpace = _ringH ? (_ringH + 3) : 0, _domHits = [];   // pLDDT + domain + p-sites rings sit OUTSIDE the arc
     const outerR = Math.max(40, Math.min(size / 2 - (flyShowChordTicks ? 62 : 48) - _domSpace, size / 2 - 4 - _domSpace - LiviaMaps.chordLabelExtent(ctx, [
         { name: flyChordLabel(sym1, 'A'), length: flyShowChordLength ? `${lenA}` : '' },
         { name: flyChordLabel(sym2, 'B'), length: flyShowChordLength ? `${lenB}` : '' },
@@ -1564,8 +1575,12 @@ function drawFlyChord(canvas, cLIR_A, cLIR_B, lenA, lenB, sym1, sym2, colors, co
                      for (const _h of LiviaMaps.paintChordPlddtRing(ctx, cx, cy, _rB, _rB + 6, startB, endB, lenB, flyPlddt.B, false)) _domHits.push(Object.assign({ chain: flyChordLabel(sym2, 'B'), src: 'pLDDT' }, _h)); _rB += 7; }
       if (flyShowChordDom) { for (const _h of LiviaMaps.paintChordDomainRing(ctx, cx, cy, _rA, _rA + 6, startA, endA, lenA, flyDomains.A, CHORD_DOM_FILL, false)) _domHits.push(Object.assign({ chain: flyChordLabel(sym1, 'A'), src: 'UniProt/Pfam' }, _h)); _rA += 7;
                              for (const _h of LiviaMaps.paintChordDomainRing(ctx, cx, cy, _rB, _rB + 6, startB, endB, lenB, flyDomains.B, CHORD_DOM_FILL, false)) _domHits.push(Object.assign({ chain: flyChordLabel(sym2, 'B'), src: 'UniProt/Pfam' }, _h)); _rB += 7; }
-      if (flyShowChordTed) { for (const _h of LiviaMaps.paintChordDomainRing(ctx, cx, cy, _rA, _rA + 6, startA, endA, lenA, flyTedDomains.A, CHORD_TED_FILL, false)) _domHits.push(Object.assign({ chain: flyChordLabel(sym1, 'A'), src: 'TED' }, _h));
-                             for (const _h of LiviaMaps.paintChordDomainRing(ctx, cx, cy, _rB, _rB + 6, startB, endB, lenB, flyTedDomains.B, CHORD_TED_FILL, false)) _domHits.push(Object.assign({ chain: flyChordLabel(sym2, 'B'), src: 'TED' }, _h)); } }
+      if (flyShowChordTed) { for (const _h of LiviaMaps.paintChordDomainRing(ctx, cx, cy, _rA, _rA + 6, startA, endA, lenA, flyTedDomains.A, CHORD_TED_FILL, false)) _domHits.push(Object.assign({ chain: flyChordLabel(sym1, 'A'), src: 'TED' }, _h)); _rA += 7;
+                             for (const _h of LiviaMaps.paintChordDomainRing(ctx, cx, cy, _rB, _rB + 6, startB, endB, lenB, flyTedDomains.B, CHORD_TED_FILL, false)) _domHits.push(Object.assign({ chain: flyChordLabel(sym2, 'B'), src: 'TED' }, _h)); _rB += 7; }
+      if (_psOn && window.LiviaAFK && LiviaAFK.drawChordPsRing) {
+        for (const _h of LiviaAFK.drawChordPsRing(ctx, cx, cy, _rA, _rA + 9, startA, endA, lenA, LiviaAFK.getSitesForChain('A'), false)) _domHits.push(Object.assign({ chain: flyChordLabel(sym1, 'A'), src: _h.src }, _h));
+        for (const _h of LiviaAFK.drawChordPsRing(ctx, cx, cy, _rB, _rB + 9, startB, endB, lenB, LiviaAFK.getSitesForChain('B'), false)) _domHits.push(Object.assign({ chain: flyChordLabel(sym2, 'B'), src: _h.src }, _h));
+      } }
     if (flyShowChordTicks) { LiviaMaps.drawChordRuler(ctx, cx, cy, outerR + _domSpace, startA, endA, lenA, {}); LiviaMaps.drawChordRuler(ctx, cx, cy, outerR + _domSpace, startB, endB, lenB, {}); }
 
     // Labels
@@ -1592,7 +1607,8 @@ function drawFlyChordFromContacts(canvas, contacts, lenA, lenB, sym1, sym2, colo
 
     const cx = size/2, cy = size/2;
     const _plddtOn = flyShowChordPlddt && ((flyPlddt.A && flyPlddt.A.some(x => x != null)) || (flyPlddt.B && flyPlddt.B.some(x => x != null)));   // pLDDT ring only when data present
-    const _nDomRings = (_plddtOn ? 1 : 0) + (flyShowChordDom ? 1 : 0) + (flyShowChordTed ? 1 : 0), _domSpace = _nDomRings ? (_nDomRings * 7 + 3) : 0, _domHits = [];   // pLDDT + domain rings sit OUTSIDE the arc; reserve adaptive outer space
+    const _psOn = (typeof flyShowChordPs !== 'undefined' && flyShowChordPs) && window.LiviaAFK && LiviaAFK.hasAnySites && LiviaAFK.hasAnySites();
+    const _nDomRings = (_plddtOn ? 1 : 0) + (flyShowChordDom ? 1 : 0) + (flyShowChordTed ? 1 : 0), _ringH = (_nDomRings ? _nDomRings * 7 : 0) + (_psOn ? 10 : 0), _domSpace = _ringH ? (_ringH + 3) : 0, _domHits = [];   // pLDDT + domain + p-sites rings sit OUTSIDE the arc
     const outerR = Math.max(40, Math.min(size/2 - (flyShowChordTicks ? 62 : 48) - _domSpace, size/2 - 4 - _domSpace - LiviaMaps.chordLabelExtent(ctx, [
         { name: flyChordLabel(sym1, 'A'), length: flyShowChordLength ? `${lenA}` : '' },
         { name: flyChordLabel(sym2, 'B'), length: flyShowChordLength ? `${lenB}` : '' },
@@ -1628,8 +1644,12 @@ function drawFlyChordFromContacts(canvas, contacts, lenA, lenB, sym1, sym2, colo
                      for (const _h of LiviaMaps.paintChordPlddtRing(ctx, cx, cy, _rB, _rB + 6, startB, endB, lenB, flyPlddt.B, false)) _domHits.push(Object.assign({ chain: flyChordLabel(sym2, 'B'), src: 'pLDDT' }, _h)); _rB += 7; }
       if (flyShowChordDom) { for (const _h of LiviaMaps.paintChordDomainRing(ctx, cx, cy, _rA, _rA + 6, startA, endA, lenA, flyDomains.A, CHORD_DOM_FILL, false)) _domHits.push(Object.assign({ chain: flyChordLabel(sym1, 'A'), src: 'UniProt/Pfam' }, _h)); _rA += 7;
                              for (const _h of LiviaMaps.paintChordDomainRing(ctx, cx, cy, _rB, _rB + 6, startB, endB, lenB, flyDomains.B, CHORD_DOM_FILL, false)) _domHits.push(Object.assign({ chain: flyChordLabel(sym2, 'B'), src: 'UniProt/Pfam' }, _h)); _rB += 7; }
-      if (flyShowChordTed) { for (const _h of LiviaMaps.paintChordDomainRing(ctx, cx, cy, _rA, _rA + 6, startA, endA, lenA, flyTedDomains.A, CHORD_TED_FILL, false)) _domHits.push(Object.assign({ chain: flyChordLabel(sym1, 'A'), src: 'TED' }, _h));
-                             for (const _h of LiviaMaps.paintChordDomainRing(ctx, cx, cy, _rB, _rB + 6, startB, endB, lenB, flyTedDomains.B, CHORD_TED_FILL, false)) _domHits.push(Object.assign({ chain: flyChordLabel(sym2, 'B'), src: 'TED' }, _h)); } }
+      if (flyShowChordTed) { for (const _h of LiviaMaps.paintChordDomainRing(ctx, cx, cy, _rA, _rA + 6, startA, endA, lenA, flyTedDomains.A, CHORD_TED_FILL, false)) _domHits.push(Object.assign({ chain: flyChordLabel(sym1, 'A'), src: 'TED' }, _h)); _rA += 7;
+                             for (const _h of LiviaMaps.paintChordDomainRing(ctx, cx, cy, _rB, _rB + 6, startB, endB, lenB, flyTedDomains.B, CHORD_TED_FILL, false)) _domHits.push(Object.assign({ chain: flyChordLabel(sym2, 'B'), src: 'TED' }, _h)); _rB += 7; }
+      if (_psOn && window.LiviaAFK && LiviaAFK.drawChordPsRing) {
+        for (const _h of LiviaAFK.drawChordPsRing(ctx, cx, cy, _rA, _rA + 9, startA, endA, lenA, LiviaAFK.getSitesForChain('A'), false)) _domHits.push(Object.assign({ chain: flyChordLabel(sym1, 'A'), src: _h.src }, _h));
+        for (const _h of LiviaAFK.drawChordPsRing(ctx, cx, cy, _rB, _rB + 9, startB, endB, lenB, LiviaAFK.getSitesForChain('B'), false)) _domHits.push(Object.assign({ chain: flyChordLabel(sym2, 'B'), src: _h.src }, _h));
+      } }
     if (flyShowChordTicks) { LiviaMaps.drawChordRuler(ctx, cx, cy, outerR + _domSpace, startA, endA, lenA, {}); LiviaMaps.drawChordRuler(ctx, cx, cy, outerR + _domSpace, startB, endB, lenB, {}); }
 
     // Labels

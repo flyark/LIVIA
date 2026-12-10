@@ -14,6 +14,7 @@
 <script src="js/clip-resolver.js?v=20261203"></script>
 <script src="js/livia-viewer.js?v=20261203"></script>
 <script src="js/livia-subnav.js?v=20261203"></script>
+<script src="js/livia-afk.js?v=20261210"></script>
 <link rel="icon" type="image/svg+xml" href="favicon.svg">
 <link rel="stylesheet" href="css/livia.css?v=20261203">
 <style>
@@ -310,7 +311,7 @@
 
     <div class="card">
       <h2 data-nav="Frequency" style="display:flex; justify-content:space-between; align-items:baseline; gap:1rem; flex-wrap:wrap">Contact residue frequency
-        <span style="font-weight:400; font-size:.76rem; color:#667; display:inline-flex; align-items:center; gap:.4rem; flex-wrap:wrap">style<select class="clip-style freq-style" title="by cluster: each cluster over all models; all models: combined total only; classic: bars colored by the dominant cluster" onchange="setClipStyle(this.value)"><option value="cluster">by cluster</option><option value="total">all models</option><option value="classic">classic</option></select><label class="clip-rlab" style="display:inline-flex;align-items:center;gap:3px;cursor:pointer" title="show cluster names at the right"><input type="checkbox" class="clip-rlabels" checked onchange="setClipLabels(this.checked)">right labels</label> &middot; x-ticks<input id="clip-xticks" type="number" value="15" min="2" max="40" step="1" title="residue x-tick count (frequency + fingerprint)" style="width:44px" onchange="if(LAST){renderFreq(LAST);renderHeatmap(LAST);}"> <button type="button" class="clip-sz-btn" onclick="const b=this.nextElementSibling;b.hidden=!b.hidden;this.textContent=b.hidden?'SVG size ▸':'SVG size ▾'">SVG size ▸</button><span class="clip-sz-box" hidden>w<input id="svg-w" type="number" value="900" step="50" title="width (px)" style="width:62px"> &middot; h<input id="svg-h" type="number" placeholder="auto" step="20" title="height (px; blank = auto)" style="width:56px"> &middot; font<input id="svg-fs" type="number" value="9" step="1" title="font size (pt)" style="width:44px"></span> <button class="ghost" id="svg-freq">&#8595; SVG</button></span>
+        <span style="font-weight:400; font-size:.76rem; color:#667; display:inline-flex; align-items:center; gap:.4rem; flex-wrap:wrap">style<select class="clip-style freq-style" title="by cluster: each cluster over all models; all models: combined total only; classic: bars colored by the dominant cluster" onchange="setClipStyle(this.value)"><option value="cluster">by cluster</option><option value="total">all models</option><option value="classic">classic</option></select><label class="clip-rlab" style="display:inline-flex;align-items:center;gap:3px;cursor:pointer" title="show cluster names at the right"><input type="checkbox" class="clip-rlabels" checked onchange="setClipLabels(this.checked)">right labels</label><label id="clip-freq-ps-wrap" class="hidden" style="display:inline-flex;align-items:center;gap:3px;cursor:pointer" title="Overlay AlphaFold Kinome Ser/Thr phosphosites (CC BY-NC 4.0); click a pin to inspect candidate kinases"><input type="checkbox" id="clip-freq-ps" checked onchange="if(LAST)renderFreq(LAST)">p-sites</label> &middot; x-ticks<input id="clip-xticks" type="number" value="15" min="2" max="40" step="1" title="residue x-tick count (frequency + fingerprint)" style="width:44px" onchange="if(LAST){renderFreq(LAST);renderHeatmap(LAST);}"> <button type="button" class="clip-sz-btn" onclick="const b=this.nextElementSibling;b.hidden=!b.hidden;this.textContent=b.hidden?'SVG size ▸':'SVG size ▾'">SVG size ▸</button><span class="clip-sz-box" hidden>w<input id="svg-w" type="number" value="900" step="50" title="width (px)" style="width:62px"> &middot; h<input id="svg-h" type="number" placeholder="auto" step="20" title="height (px; blank = auto)" style="width:56px"> &middot; font<input id="svg-fs" type="number" value="9" step="1" title="font size (pt)" style="width:44px"></span> <button class="ghost" id="svg-freq">&#8595; SVG</button></span>
       </h2>
       <div class="card-sub">
         <span>cLIR frequency (<span id="freq-style-note">one line per cluster over total</span>) &middot; click chips to filter &middot; pLDDT:</span>
@@ -327,7 +328,7 @@
 
     <div class="card">
       <h2 data-nav="Fingerprint" style="display:flex; justify-content:space-between; align-items:baseline; gap:1rem; flex-wrap:wrap">Clustered interaction fingerprint
-        <span style="font-weight:400; font-size:.76rem; color:#667; display:inline-flex; align-items:center; gap:.4rem; flex-wrap:wrap">style<select class="clip-style" title="by cluster: each cluster in its own color; classic: one color for every contact" onchange="setClipStyle(this.value)"><option value="cluster">by cluster</option><option value="classic">classic</option></select><label class="clip-rlab" style="display:inline-flex;align-items:center;gap:3px;cursor:pointer" title="show cluster names at the right"><input type="checkbox" class="clip-rlabels" checked onchange="setClipLabels(this.checked)">right labels</label> <button type="button" class="clip-sz-btn" onclick="const b=this.nextElementSibling;b.hidden=!b.hidden;this.textContent=b.hidden?'SVG size ▸':'SVG size ▾'">SVG size ▸</button><span class="clip-sz-box" hidden>w<input id="hm-w" type="number" value="900" step="50" title="width (px)" style="width:62px"> &middot; h<input id="hm-h" type="number" placeholder="auto" step="20" title="height (px; blank = auto)" style="width:56px"> &middot; font<input id="hm-fs" type="number" value="9" step="1" title="font size (pt)" style="width:44px"></span> <button class="ghost" id="svg-heatmap">&#8595; SVG</button></span>
+        <span style="font-weight:400; font-size:.76rem; color:#667; display:inline-flex; align-items:center; gap:.4rem; flex-wrap:wrap">style<select class="clip-style" title="by cluster: each cluster in its own color; classic: one color for every contact" onchange="setClipStyle(this.value)"><option value="cluster">by cluster</option><option value="classic">classic</option></select><label class="clip-rlab" style="display:inline-flex;align-items:center;gap:3px;cursor:pointer" title="show cluster names at the right"><input type="checkbox" class="clip-rlabels" checked onchange="setClipLabels(this.checked)">right labels</label><label id="clip-fp-ps-wrap" class="hidden" style="display:inline-flex;align-items:center;gap:3px;cursor:pointer" title="Overlay AlphaFold Kinome Ser/Thr phosphosites (CC BY-NC 4.0) above the fingerprint"><input type="checkbox" id="clip-fp-ps" onchange="if(LAST)renderHeatmap(LAST)">p-sites</label> <button type="button" class="clip-sz-btn" onclick="const b=this.nextElementSibling;b.hidden=!b.hidden;this.textContent=b.hidden?'SVG size ▸':'SVG size ▾'">SVG size ▸</button><span class="clip-sz-box" hidden>w<input id="hm-w" type="number" value="900" step="50" title="width (px)" style="width:62px"> &middot; h<input id="hm-h" type="number" placeholder="auto" step="20" title="height (px; blank = auto)" style="width:56px"> &middot; font<input id="hm-fs" type="number" value="9" step="1" title="font size (pt)" style="width:44px"></span> <button class="ghost" id="svg-heatmap">&#8595; SVG</button></span>
       </h2>
       <div class="card-sub"><span id="fp-note">Rows = partners (dendrogram order) &middot; columns = query residues &middot; colored = cLIR contact.</span><button type="button" class="qi" data-tip="Each row is a passing prediction ordered by hierarchical clustering (cosine + average linkage); columns are query residues. Left: dendrogram + cluster strip. Right: each cluster's prediction count and top partners." aria-label="About interaction fingerprint">?</button></div>
       <div id="fp-chips" class="chips" style="margin:.4rem 0"></div>
@@ -338,6 +339,11 @@
       <h2 data-nav="Clusters">Cluster info</h2>
       <div class="card-sub">Partners per cluster in dendrogram order — <b>(proteins / predictions)</b>.<button type="button" class="qi" data-tip="A partner can have several AlphaFold ranks (ranked by predictor ipTM, not iLIS), so it may appear across multiple rows or clusters. When 'one prediction per partner' is checked, each partner is clustered once on its highest-iLIS passing model." aria-label="About cluster membership counts">?</button></div>
       <div id="cluster-info" style="margin-top:.45rem; font-size:.85rem; line-height:1.55"></div>
+    </div>
+
+    <div class="card hidden" id="afk-card">
+      <h2 data-nav="p-sites" style="margin-bottom:.35rem">AlphaFold Kinome &middot; Phosphosites</h2>
+      <div id="afk-content"></div>
     </div>
 
 
@@ -1398,6 +1404,51 @@ function mergeRuns(fp){
 function clipXTicks(){ return Math.max(2, Math.min(40, parseInt((document.getElementById('clip-xticks')||{}).value) || 15)); }
 function pairXTicks(){ return Math.max(2, Math.min(40, parseInt((document.getElementById('pair-xticks')||{}).value) || 10)); }
 
+function drawClipPsTrack(ctx, plen, xc, yTop, PSH, W, padR, guideY0, guideY1, psList) {
+  if (!psList || !psList.length || !PSH) return;
+  if (guideY1 > guideY0) {
+    const wantAll = psList.length <= 25;
+    ctx.save();
+    ctx.setLineDash([2, 2]);
+    ctx.lineWidth = 1;
+    ctx.globalAlpha = 0.16;
+    for (const s of psList) {
+      if (s.tier !== 'very high' && s.tier !== 'high' && (!wantAll || s.tier !== 'medium')) continue;
+      const x = xc(s.localPos);
+      ctx.strokeStyle = s.col;
+      ctx.beginPath(); ctx.moveTo(x, guideY0); ctx.lineTo(x, guideY1); ctx.stroke();
+    }
+    ctx.restore();
+  }
+  const yBase = yTop + PSH - 4, maxEtd = Math.max(2.8, ...psList.map(s => s.etd || 0));
+  ctx.fillStyle = '#e2e8f0'; ctx.fillRect(AX_L, yBase, W - AX_L - padR, 1.5);
+  ctx.fillStyle = '#581c87'; ctx.font = '600 9px sans-serif'; ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+  ctx.fillText('p-sites', AX_L - 4, yTop + PSH / 2);
+  if (padR > AX_R) {
+    ctx.fillStyle = '#5a697c'; ctx.font = '9px sans-serif'; ctx.textAlign = 'left';
+    ctx.fillText(`${psList.length} sites (AFK)`, W - padR + 8, yTop + PSH / 2);
+  }
+  for (const s of psList) {
+    const x = xc(s.localPos), h = 4 + Math.min(1, Math.max(0, (s.etd || 0) / maxEtd)) * (PSH - 10), yPin = yBase - h;
+    ctx.strokeStyle = s.col; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(x, yBase); ctx.lineTo(x, yPin); ctx.stroke();
+    const rad = (s.tier === 'very high' || s.tier === 'high') ? 3.0 : 2.2;
+    ctx.fillStyle = s.col; ctx.beginPath(); ctx.arc(x, yPin, rad, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#fff'; ctx.lineWidth = 0.8; ctx.stroke();
+  }
+}
+function hitClipPs(psList, x, xc) {
+  let best = null, bestD = 6.5;
+  for (const s of psList) {
+    const d = Math.abs(xc(s.localPos) - x);
+    if (d < bestD || (d === bestD && best && (s.etd || 0) > (best.etd || 0))) { bestD = d; best = s; }
+  }
+  return best;
+}
+function jumpClipAfkSite(pos) {
+  if (LAST && LAST._afkCtrl && LAST._afkCtrl.selectSite) LAST._afkCtrl.selectSite(pos);
+  const c = $('afk-card'); if (c && !c.classList.contains('hidden')) c.scrollIntoView({ behavior: 'auto', block: 'start' });
+}
+
 function renderHeatmap(A){
   const { pipe, cl } = A, plen = pipe.proteinLen, k = cl.optimalK;
   const showAll = !ACTIVE || ACTIVE.size === k;
@@ -1407,8 +1458,10 @@ function renderHeatmap(A){
   // binary contact matrix in Blues (non-cLIR = Blues min, cLIR = Blues max), rows in dendrogram
   // order, residue-number x-ticks. Integer buffer px → no seams. AX_L holds the dendrogram + strip
   // and is shared with the frequency plot, so residue columns stay aligned.
-  const S = 2, W = PLOT_W, AXB = 22, H = 238 + AXB;               // AXB = bottom tick strip; rows 30% shorter
-  const rowsHb = (H - AXB) * S;
+  const psList = ($('clip-fp-ps') && $('clip-fp-ps').checked && Array.isArray(A._afkSites))
+    ? A._afkSites.filter(s => s.localPos >= 1 && s.localPos <= plen) : [];
+  const S = 2, W = PLOT_W, AXB = 22, PSH = psList.length ? 22 : 0, yOff = PSH, H = yOff + 238 + AXB;
+  const yOffb = yOff * S, rowsHb = 238 * S;
   const BW = W * S, BH = H * S;
   const cv = $('heatmap'); cv.width = BW; cv.height = BH;
   cv.style.width = '100%'; cv.style.height = 'auto';
@@ -1417,7 +1470,7 @@ function renderHeatmap(A){
   const R = clipAXR(), byCl = CLIP_STYLE === 'cluster';
   const step = (W - AX_L - R) / plen;
   const edge = (r) => Math.round((AX_L + (r - 1) * step) * S);
-  const rowTop = (row) => Math.round(row * rowsHb / n);
+  const rowTop = (row) => yOffb + Math.round(row * rowsHb / n);
   const rowMid = (row) => (rowTop(row) + rowTop(row + 1)) / 2;
   const dendroX0 = 2 * S, dendroX1 = 28 * S;                      // dendrogram area (left)
   const stripX0 = 31 * S, stripX1 = Math.round((AX_L - 8) * S);   // cluster row_colors strip
@@ -1434,7 +1487,7 @@ function renderHeatmap(A){
       ctx.fillRect(x0, y0, x1 - x0, hh);
     }
   }
-  if (byCl) { ctx.strokeStyle = '#d5dde6'; ctx.lineWidth = S; ctx.strokeRect(resX0 + 0.5 * S, 0.5 * S, resX1 - resX0 - S, rowsHb - S); }
+  if (byCl) { ctx.strokeStyle = '#d5dde6'; ctx.lineWidth = S; ctx.strokeRect(resX0 + 0.5 * S, yOffb + 0.5 * S, resX1 - resX0 - S, rowsHb - S); }
   // row dendrogram — leaves at the right edge of the dendro area, root at the left; x ∝ merge distance
   if (Z.length === n - 1 && n >= 2){
     const yv = {}, xv = {};
@@ -1455,19 +1508,26 @@ function renderHeatmap(A){
       ctx.fillStyle = clusterColor(b.c, k); ctx.fillRect(resX1 + 2 * S, (y0 + y1) / 2 - S / 2, 4 * S, S);
       ctx.fillText(fitLabel(b.label, (R - 12) * S, (t) => ctx.measureText(t).width), resX1 + 8 * S, (y0 + y1) / 2); }
   }
+  if (PSH){
+    ctx.save(); ctx.scale(S, S);
+    drawClipPsTrack(ctx, plen, (r) => AX_L + (r - 1) * step + step / 2, 0, PSH, W, R, yOff, yOff + 238, psList);
+    ctx.restore();
+  }
   // residue-number x-axis ticks (~15 evenly spaced; centered on the cell, aligned with frequency)
   ctx.fillStyle = '#333'; ctx.strokeStyle = '#ccc'; ctx.lineWidth = 1;
   ctx.font = `${9 * S}px sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
   const nT = clipXTicks(), ticks = [];
   for (let i = 0; i < nT; i++){ const r = Math.round(1 + i * (plen - 1) / (nT - 1)); if (!ticks.includes(r)) ticks.push(r); }
-  for (const r of ticks){ const x = edge(r) + step * S / 2; ctx.beginPath(); ctx.moveTo(x, rowsHb); ctx.lineTo(x, rowsHb + 3 * S); ctx.stroke(); ctx.fillText(String(r + (A._fragOffset||0)), x, rowsHb + 5 * S); }
+  for (const r of ticks){ const x = edge(r) + step * S / 2; ctx.beginPath(); ctx.moveTo(x, yOffb + rowsHb); ctx.lineTo(x, yOffb + rowsHb + 3 * S); ctx.stroke(); ctx.fillText(String(r + (A._fragOffset||0)), x, yOffb + rowsHb + 5 * S); }
   const at = (e) => {                                   // the row (prediction) and residue under the pointer
     const b = cv.getBoundingClientRect(), x = (e.clientX - b.left) * W / b.width, y = (e.clientY - b.top) * H / b.height;
-    if (y < 0 || y >= H - AXB || x < 31) return null;
-    const idx = order[Math.min(n - 1, Math.floor(y / (H - AXB) * n))];
+    if (y < yOff || y >= H - AXB || x < 31) return null;
+    const idx = order[Math.min(n - 1, Math.floor((y - yOff) / (H - AXB - yOff) * n))];
     return idx == null ? null : { idx, r: Math.floor((x - AX_L) / step) + 1 };
   };
   cv.onmousemove = (e) => {
+    const b = cv.getBoundingClientRect(), px = (e.clientX - b.left) * W / b.width, py = (e.clientY - b.top) * H / b.height;
+    if (PSH && py >= 0 && py < yOff){ const s = hitClipPs(psList, px, (r) => AX_L + (r - 1) * step + step / 2); if (s){ cv.style.cursor = 'pointer'; return showTip(`<b>${_esc(s.res + s.pos)}</b> · AFK ETD@10 = ${Number(s.etd).toFixed(2)} (${_esc(s.label)})<br><span style="color:#b9c6d6">click: inspect kinases ↓</span>`, e.clientX, e.clientY); } }
     const h = at(e); if (!h){ cv.style.cursor = ''; return hideTip(); }
     cv.style.cursor = 'pointer';
     const row = pipe.rows[h.idx], c = cl.labels[h.idx];
@@ -1477,6 +1537,8 @@ function renderHeatmap(A){
   };
   cv.onmouseleave = () => { cv.style.cursor = ''; hideTip(); };
   cv.onclick = (e) => {                                 // open that partner in the Interaction residues panel
+    if (PSH){ const b = cv.getBoundingClientRect(), px = (e.clientX - b.left) * W / b.width, py = (e.clientY - b.top) * H / b.height;
+      if (py >= 0 && py < yOff){ const s = hitClipPs(psList, px, (r) => AX_L + (r - 1) * step + step / 2); if (s){ hideTip(); jumpClipAfkSite(s.pos); return; } } }
     const h = at(e); if (!h) return; hideTip();
     const sel = $('pair-partner'), p = pipe.rows[h.idx].Symbol_2;
     if (!sel || ![...sel.options].some((o) => o.value === p)) return;
@@ -2060,8 +2122,11 @@ function renderFreq(A){
   const laneEnd=[];
   for (const d of doms){ let l=0; while(l<laneEnd.length && laneEnd[l] > d.x0+0.5) l++; d.lane=l; laneEnd[l]=d.x1; }
   const nL=laneEnd.length, DRH=13, domBoxH=11, domTop=2, domTotal=nL*DRH;
-  // vertical layout: domains | # predictions | (pLDDT) | x-ticks
-  const padT = domTop + domTotal + (nL?4:14);
+  const psList = ($('clip-freq-ps') && $('clip-freq-ps').checked && Array.isArray(A._afkSites))
+    ? A._afkSites.filter(s => s.localPos >= 1 && s.localPos <= plen) : [];
+  const psY = domTop + domTotal + (nL ? 4 : 2), PSH = psList.length ? 22 : 0;
+  // vertical layout: domains | p-sites | # predictions | (pLDDT) | x-ticks
+  const padT = psY + PSH + (PSH ? 6 : (nL ? 2 : 12));
   const freqH = 108, freqBase = padT + freqH;
   const gap=15, plddtH=48;
   const plddtTop = hasP ? freqBase+gap : freqBase, plddtBase = hasP ? plddtTop+plddtH : freqBase;
@@ -2115,8 +2180,11 @@ function renderFreq(A){
   for (const d of doms){ const y=domTop + d.lane*DRH, w=d.x1-d.x0;
     ctx.fillStyle='#e3e9f1'; ctx.fillRect(d.x0, y, w, domBoxH); ctx.strokeStyle='#9fb0c4'; ctx.lineWidth=.5; ctx.strokeRect(d.x0, y, w, domBoxH);
     ctx.fillStyle='#333'; ctx.textAlign='center'; const _lbl='D'+d.idx; if (ctx.measureText(_lbl).width < w-2) ctx.fillText(_lbl, d.x0+w/2, y+domBoxH/2); }   // short D1/D2/... labels (always fit); full names in the legend below
+  if (PSH) drawClipPsTrack(ctx, plen, (r)=>xOf(r)+bw/2, psY, PSH, W, padR, padT, freqBase, psList);
   cv.onmousemove = (e) => {                             // residue under the pointer: predictions by cluster, domain, pLDDT, AlphaMissense
-    const b = cv.getBoundingClientRect(), r = Math.floor(((e.clientX - b.left) * W / b.width - padL) / bw) + 1;
+    const b = cv.getBoundingClientRect(), px = (e.clientX - b.left) * W / b.width, py = (e.clientY - b.top) * H / b.height, r = Math.floor((px - padL) / bw) + 1;
+    if (PSH && py >= psY && py < padT){ const s = hitClipPs(psList, px, (r0)=>xOf(r0)+bw/2); if (s){ cv.style.cursor='pointer'; return showTip(`<b>${_esc(s.res + s.pos)}</b> · AFK ETD@10 = ${Number(s.etd).toFixed(2)} (${_esc(s.label)})<br><span style="color:#b9c6d6">click: inspect kinases ↓</span>`, e.clientX, e.clientY); } }
+    cv.style.cursor = '';
     if (r < 1 || r > plen) return hideTip();
     const cc = byC[r] || {}, parts = Object.keys(cc).map(Number).sort((a, z) => cc[z] - cc[a])
       .map((c) => `<span style="color:${clusterColor(c, k)}">\u25cf</span> ${clusterName(c)} ${cc[c]}`).join(' \u00b7 ');
@@ -2126,7 +2194,9 @@ function renderFreq(A){
     showTip(`<b>${_esc(residueLabel(A, r))}</b> \u00b7 ${tot[r]} prediction${tot[r] === 1 ? '' : 's'}${parts ? '<br>' + parts : ''}`
       + `${dom ? '<br>' + _esc(dom) : ''}${pl != null ? '<br>pLDDT ' + pl.toFixed(0) : ''}${am != null ? (pl != null ? ' \u00b7 ' : '<br>') + 'AlphaMissense ' + am.toFixed(2) : ''}`, e.clientX, e.clientY);
   };
-  cv.onmouseleave = hideTip;
+  cv.onmouseleave = () => { cv.style.cursor = ''; hideTip(); };
+  cv.onclick = (e) => { if (!PSH) return; const b = cv.getBoundingClientRect(), px = (e.clientX - b.left) * W / b.width, py = (e.clientY - b.top) * H / b.height;
+    if (py >= psY && py < padT){ const s = hitClipPs(psList, px, (r0)=>xOf(r0)+bw/2); if (s){ hideTip(); jumpClipAfkSite(s.pos); } } };
   { const hot = $('freq-hot'), top = [];
     for (let r = 1; r <= plen; r++) if (tot[r]) top.push(r);
     top.sort((a, z) => tot[z] - tot[a] || a - z);
@@ -2754,6 +2824,30 @@ async function resolve3D(A){
   const _atlasHref = _atlasSp && res.accession ? LiviaMaps.atlasProteinUrl(_atlasSp, res.accession) : null;
   A._uniprotMeta = { accession: res.accession, atlasHref: _atlasHref, gene: res.gene || '', organism: res.organism || '', taxonId: res.taxonId || null, matchedBy: res.matchedBy || '', fragment: res.fragment || null };
   renderQueryUniprot(A._uniprotMeta);
+  if (window.LiviaAFK && window.LiviaAFK.mountMonomer) {
+    A._afkSites = [];
+    const afCard = $('afk-card'), afContent = $('afk-content');
+    if (afCard && afContent) {
+      LiviaAFK.mountMonomer({
+        cardEl: afCard,
+        contentEl: afContent,
+        acc: res.accession,
+        sym: res.gene || gene,
+        taxId: res.taxonId || null,
+        len: plen,
+        offset: A._fragOffset || 0,
+        frameId: 'viewer3d-frame',
+        chainId: A._queryChain || 'A',
+        isStale: () => LAST !== A,
+        onSites: (list) => {
+          if (LAST !== A || !list || !list.length) return;
+          A._afkSites = list;
+          for (const id of ['clip-freq-ps-wrap', 'clip-fp-ps-wrap']) { const el = $(id); if (el) el.classList.remove('hidden'); }
+          renderFreq(A); renderHeatmap(A);
+        },
+      }).then((c) => { if (LAST === A) A._afkCtrl = c; });
+    }
+  }
   if (A.bg && A.bg.status === 'nogene' && !window.__CLIP_DATA__) loadReported(A);
   // Align predicted → structure (canonical) sequence and remap cLIR coordinates (isoform/len diffs).
   let note;

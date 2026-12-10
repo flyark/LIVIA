@@ -312,6 +312,12 @@
             <div id="seq-viewer" style="overflow-x:auto;"></div>
         </div>
 
+        <!-- AlphaFold Kinome (Ser/Thr kinase-substrate predictions & interface phosphosites, CC BY-NC 4.0) -->
+        <div class="card result-card" id="afk-card" style="display:none;">
+            <h2 data-nav="p-sites" style="margin-bottom:0.35rem;">AlphaFold Kinome &middot; Phosphosites</h2>
+            <div id="afk-content"></div>
+        </div>
+
         <!-- Interaction Connection Diagram -->
         <div class="card result-card" id="connection-diagram-card" style="display:none;">
             <div style="display:flex; align-items:center; gap:0.9rem; flex-wrap:wrap; margin-bottom:0.5rem;">
@@ -325,6 +331,7 @@
                 <label style="display:inline-flex; align-items:center; gap:4px; cursor:pointer; white-space:nowrap;"><input type="checkbox" id="contact-show-domains" checked onchange="window.__redrawConn&&window.__redrawConn()"> UniProt/Pfam</label>
                 <label style="display:inline-flex; align-items:center; gap:4px; cursor:pointer; white-space:nowrap;"><input type="checkbox" id="contact-show-ted" checked onchange="window.__redrawConn&&window.__redrawConn()"> TED</label>
                 <label style="display:inline-flex; align-items:center; gap:4px; cursor:pointer; white-space:nowrap;" title="Per-residue pLDDT confidence strip beside each chain bar (AlphaFold color scale)"><input type="checkbox" id="contact-show-plddt" checked onchange="window.__redrawConn&&window.__redrawConn()"> pLDDT</label>
+                <label id="contact-ps-wrap" style="display:none; align-items:center; gap:4px; cursor:pointer; white-space:nowrap;" title="Overlay AlphaFold Kinome Ser/Thr phosphosites outside domain tracks (ETD@10 trust tier colors; CC BY-NC 4.0)"><input type="checkbox" id="contact-show-ps" onchange="window.__redrawConn&&window.__redrawConn()"> p-sites</label>
                 <label style="display:inline-flex; align-items:center; gap:4px; cursor:pointer; white-space:nowrap;"><input type="checkbox" id="contact-show-ids" checked onchange="window.showConnIDs=this.checked; window.__redrawConn&&window.__redrawConn()"> chain IDs</label>
                 <label style="display:inline-flex; align-items:center; gap:4px; cursor:pointer; white-space:nowrap;"><input type="checkbox" id="contact-swap-ab" onchange="window.__redrawConn&&window.__redrawConn()"> swap chains (top&harr;bottom)</label>
                 <label style="display:inline-flex; align-items:center; gap:4px; white-space:nowrap;">x-ticks <input type="number" id="contact-xticks" min="2" max="30" value="5" style="width:48px; font-size:0.8rem; padding:1px 3px;" onchange="window.__redrawConn&&window.__redrawConn()"></label>
@@ -336,19 +343,20 @@
 
         <!-- Circular Contact Map (circular) -->
         <div class="card result-card" id="chord-card" style="display:none;">
-            <div style="display:flex; align-items:center; gap:0.9rem; flex-wrap:wrap; margin-bottom:0.5rem;">
+            <div style="display:flex; align-items:center; gap:0.45rem 0.9rem; flex-wrap:wrap; margin-bottom:0.5rem;">
                 <h2 data-nav="Circular map" style="margin-bottom:0;">Circular Contact Map</h2>
                 <div class="model-selector" id="chord-model-selector"></div>
                 <div style="flex-basis:100%; height:0; margin:0;"></div><!-- force the toggles onto their own line, below the model selector -->
-                <label style="font-size:0.8rem; color:#555; display:inline-flex; align-items:center; gap:0.3rem; cursor:pointer;"><input type="checkbox" id="chord-show-labels" checked onchange="flyShowChordLabels=this.checked; window.__redrawFlyChord&&window.__redrawFlyChord();"> labels</label>
-                <label style="font-size:0.8rem; color:#555; display:inline-flex; align-items:center; gap:0.3rem; cursor:pointer;"><input type="checkbox" id="chord-show-ids" checked onchange="flyShowChordIDs=this.checked; window.__redrawFlyChord&&window.__redrawFlyChord();"> chain IDs</label>
-                <label style="font-size:0.8rem; color:#555; display:inline-flex; align-items:center; gap:0.3rem; cursor:pointer;"><input type="checkbox" id="chord-show-length" checked onchange="flyShowChordLength=this.checked; window.__redrawFlyChord&&window.__redrawFlyChord();"> length</label>
-                <label style="font-size:0.8rem; color:#555; display:inline-flex; align-items:center; gap:0.3rem; cursor:pointer;" title="Circos-style residue-position ruler around each arc"><input type="checkbox" id="chord-show-ticks" checked onchange="flyShowChordTicks=this.checked; window.__redrawFlyChord&&window.__redrawFlyChord();"> ticks</label>
-                <label style="font-size:0.8rem; color:#555; display:inline-flex; align-items:center; gap:0.3rem; cursor:pointer;" title="Per-residue pLDDT confidence ring, between the arc and the domain rings (AlphaFold color scale)"><input type="checkbox" id="chord-show-plddt" checked onchange="flyShowChordPlddt=this.checked; window.__redrawFlyChord&&window.__redrawFlyChord();"> pLDDT</label>
-                <span style="font-size:0.8rem; color:#555; display:inline-flex; align-items:center; position:relative; top:-3px;">domains:</span>
-                <label style="font-size:0.8rem; color:#555; display:inline-flex; align-items:center; gap:0.3rem; cursor:pointer;"><input type="checkbox" id="chord-show-dom" checked onchange="flyShowChordDom=this.checked; window.__redrawFlyChord&&window.__redrawFlyChord();"> UniProt/Pfam</label>
-                <label style="font-size:0.8rem; color:#555; display:inline-flex; align-items:center; gap:0.3rem; cursor:pointer;"><input type="checkbox" id="chord-show-ted" checked onchange="flyShowChordTed=this.checked; window.__redrawFlyChord&&window.__redrawFlyChord();"> TED</label>
-                <span style="display:inline-flex; align-items:center; gap:5px; margin-bottom:0.4rem; font-size:0.8rem; color:#555;" title="Direction of the arc labels: along the arc, or pointing outward"><span style="font-weight:600;">label direction</span><span style="display:inline-flex; align-items:center; border:1px solid #ccd; border-radius:5px; overflow:hidden; font-size:0.78rem;"><button type="button" onclick="flyShowChordRadial=false; LiviaMaps.segPick(this); window.__redrawFlyChord&&window.__redrawFlyChord();" style="border:0; padding:2px 8px; cursor:pointer; background:#2471A3; color:#fff; font:inherit;">along arc</button><button type="button" onclick="flyShowChordRadial=true; LiviaMaps.segPick(this); window.__redrawFlyChord&&window.__redrawFlyChord();" style="border:0; padding:2px 8px; cursor:pointer; background:transparent; color:#555; font:inherit;">outward</button></span></span>
+                <label style="font-size:0.8rem; line-height:1.2; color:#555; display:inline-flex; align-items:center; gap:0.3rem; cursor:pointer;"><input type="checkbox" id="chord-show-labels" checked onchange="flyShowChordLabels=this.checked; window.__redrawFlyChord&&window.__redrawFlyChord();"> labels</label>
+                <label style="font-size:0.8rem; line-height:1.2; color:#555; display:inline-flex; align-items:center; gap:0.3rem; cursor:pointer;"><input type="checkbox" id="chord-show-ids" checked onchange="flyShowChordIDs=this.checked; window.__redrawFlyChord&&window.__redrawFlyChord();"> chain IDs</label>
+                <label style="font-size:0.8rem; line-height:1.2; color:#555; display:inline-flex; align-items:center; gap:0.3rem; cursor:pointer;"><input type="checkbox" id="chord-show-length" checked onchange="flyShowChordLength=this.checked; window.__redrawFlyChord&&window.__redrawFlyChord();"> length</label>
+                <label style="font-size:0.8rem; line-height:1.2; color:#555; display:inline-flex; align-items:center; gap:0.3rem; cursor:pointer;" title="Circos-style residue-position ruler around each arc"><input type="checkbox" id="chord-show-ticks" checked onchange="flyShowChordTicks=this.checked; window.__redrawFlyChord&&window.__redrawFlyChord();"> ticks</label>
+                <label style="font-size:0.8rem; line-height:1.2; color:#555; display:inline-flex; align-items:center; gap:0.3rem; cursor:pointer;" title="Per-residue pLDDT confidence ring, between the arc and the domain rings (AlphaFold color scale)"><input type="checkbox" id="chord-show-plddt" checked onchange="flyShowChordPlddt=this.checked; window.__redrawFlyChord&&window.__redrawFlyChord();"> pLDDT</label>
+                <span style="font-size:0.8rem; line-height:1.2; color:#555; display:inline-flex; align-items:center;">domains:</span>
+                <label style="font-size:0.8rem; line-height:1.2; color:#555; display:inline-flex; align-items:center; gap:0.3rem; cursor:pointer;"><input type="checkbox" id="chord-show-dom" checked onchange="flyShowChordDom=this.checked; window.__redrawFlyChord&&window.__redrawFlyChord();"> UniProt/Pfam</label>
+                <label style="font-size:0.8rem; line-height:1.2; color:#555; display:inline-flex; align-items:center; gap:0.3rem; cursor:pointer;"><input type="checkbox" id="chord-show-ted" checked onchange="flyShowChordTed=this.checked; window.__redrawFlyChord&&window.__redrawFlyChord();"> TED</label>
+                <label id="chord-ps-wrap" style="font-size:0.8rem; line-height:1.2; color:#555; display:none; align-items:center; gap:0.3rem; cursor:pointer;" title="AlphaFold Kinome Ser/Thr phosphosite pins outside the domain rings (CC BY-NC 4.0)"><input type="checkbox" id="chord-show-ps" onchange="flyShowChordPs=this.checked; window.__redrawFlyChord&&window.__redrawFlyChord();"> p-sites</label>
+                <span style="display:inline-flex; align-items:center; gap:5px; font-size:0.8rem; line-height:1.2; color:#555;" title="Direction of the arc labels: along the arc, or pointing outward"><span style="font-weight:600;">label direction</span><span style="display:inline-flex; align-items:center; border:1px solid #ccd; border-radius:5px; overflow:hidden; font-size:0.78rem;"><button type="button" onclick="flyShowChordRadial=false; LiviaMaps.segPick(this); window.__redrawFlyChord&&window.__redrawFlyChord();" style="border:0; padding:2px 8px; cursor:pointer; background:#2471A3; color:#fff; font:inherit;">along arc</button><button type="button" onclick="flyShowChordRadial=true; LiviaMaps.segPick(this); window.__redrawFlyChord&&window.__redrawFlyChord();" style="border:0; padding:2px 8px; cursor:pointer; background:transparent; color:#555; font:inherit;">outward</button></span></span>
             </div>
             <div style="font-size:0.82rem; color:#6B6B6B; margin-bottom:0.5rem;">
                 Arcs represent chains (proportional to length). Lines connect cLIR residue pairs in physical contact.
@@ -579,6 +587,7 @@
 
 <script src="js/livia-core.js?v=20261208c"></script>
 <script src="js/livia-reported.js?v=20261208c"></script>
+<script src="js/livia-afk.js?v=20261210"></script>
 <script src="js/livia-scripts.js?v=20261203"></script>
 <script src="js/livia-viewer.js?v=20261203"></script>
 <script src="js/livia-predictome.js?v=20261209b"></script>
@@ -1702,6 +1711,7 @@ async function generate() {
                 // Rebuild sequence viewer to show partial protein info and UniProt links
                 buildFlySeqViewer(target, sym1, sym2, colors, flyChainSeqs);
             }
+            if (typeof queryFlyAfk === 'function') queryFlyAfk();
         });
     }
 
@@ -1974,6 +1984,34 @@ async function loadRank(rankNum) {
 
     // Per-rank selector chips (label + iLIS, selected highlighted) on every viewer card
     renderModelSelectors();
+    if (typeof queryFlyAfk === 'function') queryFlyAfk();
+}
+
+let _fpAfkToken = 0;
+function queryFlyAfk() {
+    const cardEl = document.getElementById('afk-card'), contentEl = document.getElementById('afk-content');
+    if (!cardEl || !contentEl || !window.LiviaAFK || !flyParsed || !flyDomainInfo) {
+        if (cardEl) cardEl.style.display = 'none';
+        return;
+    }
+    const target = (flyCurrentRank === 'avg' ? flyAverageRow : flyParsed.rows.find((r) => parseInt(r['Rank'], 10) === flyCurrentRank)) || flyParsed.rows[0];
+    const infA = flyDomainInfo.A, infB = flyDomainInfo.B;
+    if (!target || (!infA?.accession && !infB?.accession)) {
+        cardEl.style.display = 'none';
+        return;
+    }
+    const seqA = flyChainSeqs && flyChainSeqs.get('A') ? flyChainSeqs.get('A').map((r) => r.aa).join('') : '';
+    const seqB = flyChainSeqs && flyChainSeqs.get('B') ? flyChainSeqs.get('B').map((r) => r.aa).join('') : '';
+    const colA = document.getElementById('color-clir-a')?.value || '#00897B';
+    const lightA = document.getElementById('color-lir-a')?.value || '#80CBC4';
+    const colB = document.getElementById('color-clir-b')?.value || '#E64A19';
+    const lightB = document.getElementById('color-lir-b')?.value || '#FFAB91';
+    const gSeq = _fpGenSeq, token = ++_fpAfkToken;
+    const chains = [];
+    if (infA?.accession) chains.push({ chainId: 'A', sym: target['Symbol 1'] || 'Protein 1', acc: infA.accession, taxId: '7227', len: seqA.length || infA.predLength || 0, offset: infA.offset || 0, seq: seqA, lirSet: target._LIR_A, clirSet: target._cLIR_A, color: colA, lightColor: lightA });
+    if (infB?.accession) chains.push({ chainId: 'B', sym: target['Symbol 2'] || 'Protein 2', acc: infB.accession, taxId: '7227', len: seqB.length || infB.predLength || 0, offset: infB.offset || 0, seq: seqB, lirSet: target._LIR_B, clirSet: target._cLIR_B, color: colB, lightColor: lightB });
+    if (!chains.length) { cardEl.style.display = 'none'; return; }
+    return LiviaAFK.mount({ cardEl, contentEl, chains, frameId: 'viewer3d-frame', isStale: () => token !== _fpAfkToken || gSeq !== _fpGenSeq });
 }
 
 // ── Domain lookup for FlyPredictome ──
@@ -2141,6 +2179,16 @@ let flyShowChordRadial = false;   // Circular Contact Map: arc labels along the 
 let flyShowChordDom = true;   // Circular Contact Map: UniProt/Pfam domain ring (outside the arc)
 let flyShowChordTed = true;   // Circular Contact Map: TED domain ring
 let flyShowChordPlddt = true;   // Circular Contact Map: per-residue pLDDT ring (between the arc and the domain rings)
+let flyShowChordPs = false;     // Circular Contact Map: optional AFK Ser/Thr phosphosite ring (default OFF)
+window.addEventListener('livia-afk-sites', (e) => {
+    const has = !!(e && e.detail && e.detail.hasSites);
+    const cw = document.getElementById('contact-ps-wrap');
+    const kw = document.getElementById('chord-ps-wrap');
+    if (cw) cw.style.display = has ? 'inline-flex' : 'none';
+    if (kw) kw.style.display = has ? 'inline-flex' : 'none';
+    if (document.getElementById('contact-show-ps')?.checked && window.__redrawConn) window.__redrawConn();
+    if (flyShowChordPs && window.__redrawFlyChord) window.__redrawFlyChord();
+});
 const CHORD_DOM_FILL = ['#8FA9C4', '#7593B3'];   // UniProt/Pfam
 const CHORD_TED_FILL = ['#A898C8', '#8E7DB8'];   // TED
 let flyShowChordLabels = true;   // Circular Contact Map: show the gene name

@@ -292,6 +292,7 @@
             if (!cv || cv._domHoverAttached) continue;
             cv._domHoverAttached = true;
             cv.addEventListener('mousemove', (ev) => {
+                if (cv._chordDragging) { if (_cdTip) _cdTip.style.display = 'none'; return; }
                 const h = _cdAt(cv, ev);
                 if (h) {
                     if (!_cdTip) { _cdTip = document.createElement('div'); _cdTip.style.cssText = 'position:fixed;z-index:9999;pointer-events:none;background:rgba(30,30,30,0.92);color:#fff;padding:5px 9px;border-radius:5px;font-size:0.78rem;line-height:1.45;max-width:280px;box-shadow:0 2px 10px rgba(0,0,0,0.35)'; document.body.appendChild(_cdTip); }

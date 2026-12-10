@@ -774,6 +774,12 @@
             <div id="seq-viewer" style="font-family:'SF Mono','Fira Code',monospace; overflow-x:auto;"></div>
         </div>
 
+        <!-- AlphaFold Kinome (Ser/Thr kinase-substrate predictions & interface phosphosites, CC BY-NC 4.0) -->
+        <div class="card result-card" id="afk-card" style="display:none;">
+            <h2 data-nav="p-sites" style="margin-bottom:0.35rem;">AlphaFold Kinome &middot; Phosphosites</h2>
+            <div id="afk-content"></div>
+        </div>
+
         <!-- Linear Contact Map (2-chain linear) -->
         <div class="card result-card" id="contact-map-card" style="display:none;">
             <div style="display:flex; align-items:center; gap:0.9rem; flex-wrap:wrap; margin-bottom:0.5rem;">
@@ -787,6 +793,7 @@
                 <label style="display:inline-flex; align-items:center; gap:4px; cursor:pointer; white-space:nowrap;"><input type="checkbox" id="contact-show-domains" checked onchange="if(uniState.currentPairKey) buildContactMap(uniState.currentPairKey);"> UniProt/Pfam</label>
                 <label style="display:inline-flex; align-items:center; gap:4px; cursor:pointer; white-space:nowrap;"><input type="checkbox" id="contact-show-ted" onchange="if(uniState.currentPairKey) buildContactMap(uniState.currentPairKey);"> TED</label>
                 <label style="display:inline-flex; align-items:center; gap:4px; cursor:pointer; white-space:nowrap;" title="Per-residue pLDDT confidence strip beside each chain bar (AlphaFold color scale)"><input type="checkbox" id="contact-show-plddt" checked onchange="if(uniState.currentPairKey) buildContactMap(uniState.currentPairKey);"> pLDDT</label>
+                <label id="contact-ps-wrap" style="display:none; align-items:center; gap:4px; cursor:pointer; white-space:nowrap;" title="Overlay AlphaFold Kinome Ser/Thr phosphosites outside domain tracks (ETD@10 trust tier colors; CC BY-NC 4.0)"><input type="checkbox" id="contact-show-ps" onchange="if(uniState.currentPairKey) buildLinearContactMaps();"> p-sites</label>
                 <label style="display:inline-flex; align-items:center; gap:4px; cursor:pointer; white-space:nowrap;"><input type="checkbox" id="contact-show-ids" checked onchange="uniShowLinearIDs=this.checked; buildLinearContactMaps();"> chain IDs</label>
                 <label style="display:inline-flex; align-items:center; gap:4px; cursor:pointer; white-space:nowrap;" title="Draw chain labels in black instead of each chain's color (linear map, circular map, and PAE/LIS/cLIS maps)"><input type="checkbox" id="label-black" onchange="setLabelBlack(this.checked)"> black labels</label>
                 <label style="display:inline-flex; align-items:center; gap:4px; cursor:pointer; white-space:nowrap;"><input type="checkbox" id="contact-swap-ab" onchange="if(uniState.currentPairKey) buildContactMap(uniState.currentPairKey);"> swap chains (top&harr;bottom)</label>
@@ -798,22 +805,24 @@
 
         <!-- Circular Contact Map (multi-chain) -->
         <div class="card result-card" id="chord-card" style="display:none;">
-            <div style="display:flex; align-items:center; gap:0.9rem; flex-wrap:wrap; margin-bottom:0.5rem;">
+            <div style="display:flex; align-items:center; gap:0.45rem 0.9rem; flex-wrap:wrap; margin-bottom:0.5rem;">
                 <h2 data-nav="Circular map" style="margin-bottom:0;">Circular Contact Map</h2>
                 <div class="model-selector" id="chord-model-selector"></div>
                 <div style="flex-basis:100%; height:0; margin:0;"></div><!-- force the toggles onto their own line, below the model selector -->
-                <label style="font-size:0.8rem; color:#555; display:inline-flex; align-items:center; gap:0.3rem; cursor:pointer;"><input type="checkbox" id="chord-show-labels" checked onchange="uniShowChordLabels=this.checked; if(typeof buildChordDiagram==='function') buildChordDiagram();"> labels</label>
-                <label style="font-size:0.8rem; color:#555; display:inline-flex; align-items:center; gap:0.3rem; cursor:pointer;"><input type="checkbox" id="chord-show-ids" checked onchange="uniShowChordIDs=this.checked; if(typeof buildChordDiagram==='function') buildChordDiagram();"> chain IDs</label>
-                <label style="font-size:0.8rem; color:#555; display:inline-flex; align-items:center; gap:0.3rem; cursor:pointer;"><input type="checkbox" id="chord-show-length" checked onchange="uniShowChordLength=this.checked; if(typeof buildChordDiagram==='function') buildChordDiagram();"> length</label>
-                <label style="font-size:0.8rem; color:#555; display:inline-flex; align-items:center; gap:0.3rem; cursor:pointer;" title="Circos-style residue-position ruler around each arc"><input type="checkbox" id="chord-show-ticks" checked onchange="uniShowChordTicks=this.checked; if(typeof buildChordDiagram==='function') buildChordDiagram();"> ticks</label>
-                <label style="font-size:0.8rem; color:#555; display:inline-flex; align-items:center; gap:0.3rem; cursor:pointer;" title="Per-residue pLDDT confidence ring, between the arc and the domain rings (AlphaFold color scale)"><input type="checkbox" id="chord-show-plddt" checked onchange="uniShowChordPlddt=this.checked; if(typeof buildChordDiagram==='function') buildChordDiagram();"> pLDDT</label>
-                <span style="font-size:0.8rem; color:#555; display:inline-flex; align-items:center; position:relative; top:-3px;">domains:</span>
-                <label style="font-size:0.8rem; color:#555; display:inline-flex; align-items:center; gap:0.3rem; cursor:pointer;" title="UniProt/Pfam domain ring on each arc"><input type="checkbox" id="chord-show-dom" checked onchange="uniShowChordDom=this.checked; if(typeof buildChordDiagram==='function') buildChordDiagram();"> UniProt/Pfam</label>
-                <label style="font-size:0.8rem; color:#555; display:inline-flex; align-items:center; gap:0.3rem; cursor:pointer;" title="TED domain ring on each arc"><input type="checkbox" id="chord-show-ted" onchange="uniShowChordTed=this.checked; if(typeof buildChordDiagram==='function') buildChordDiagram();"> TED</label>
-                <span style="display:inline-flex; align-items:center; gap:5px; margin-bottom:0.4rem; font-size:0.8rem; color:#555;" title="Direction of the arc labels: along the arc, or pointing outward (outward avoids overlap when there are many subunits)"><span style="font-weight:600;">label direction</span><span style="display:inline-flex; align-items:center; border:1px solid #ccd; border-radius:5px; overflow:hidden; font-size:0.78rem;"><button type="button" onclick="uniShowChordRadial=false; LiviaMaps.segPick(this); if(typeof buildChordDiagram==='function') buildChordDiagram();" style="border:0; padding:2px 8px; cursor:pointer; background:#2471A3; color:#fff; font:inherit;">along arc</button><button type="button" onclick="uniShowChordRadial=true; LiviaMaps.segPick(this); if(typeof buildChordDiagram==='function') buildChordDiagram();" style="border:0; padding:2px 8px; cursor:pointer; background:transparent; color:#555; font:inherit;">outward</button></span></span>
+                <label style="font-size:0.8rem; line-height:1.2; color:#555; display:inline-flex; align-items:center; gap:0.3rem; cursor:pointer;"><input type="checkbox" id="chord-show-labels" checked onchange="uniShowChordLabels=this.checked; if(typeof buildChordDiagram==='function') buildChordDiagram();"> labels</label>
+                <label style="font-size:0.8rem; line-height:1.2; color:#555; display:inline-flex; align-items:center; gap:0.3rem; cursor:pointer;"><input type="checkbox" id="chord-show-ids" checked onchange="uniShowChordIDs=this.checked; if(typeof buildChordDiagram==='function') buildChordDiagram();"> chain IDs</label>
+                <label style="font-size:0.8rem; line-height:1.2; color:#555; display:inline-flex; align-items:center; gap:0.3rem; cursor:pointer;"><input type="checkbox" id="chord-show-length" checked onchange="uniShowChordLength=this.checked; if(typeof buildChordDiagram==='function') buildChordDiagram();"> length</label>
+                <label style="font-size:0.8rem; line-height:1.2; color:#555; display:inline-flex; align-items:center; gap:0.3rem; cursor:pointer;" title="Circos-style residue-position ruler around each arc"><input type="checkbox" id="chord-show-ticks" checked onchange="uniShowChordTicks=this.checked; if(typeof buildChordDiagram==='function') buildChordDiagram();"> ticks</label>
+                <label style="font-size:0.8rem; line-height:1.2; color:#555; display:inline-flex; align-items:center; gap:0.3rem; cursor:pointer;" title="Per-residue pLDDT confidence ring, between the arc and the domain rings (AlphaFold color scale)"><input type="checkbox" id="chord-show-plddt" checked onchange="uniShowChordPlddt=this.checked; if(typeof buildChordDiagram==='function') buildChordDiagram();"> pLDDT</label>
+                <span style="font-size:0.8rem; line-height:1.2; color:#555; display:inline-flex; align-items:center;">domains:</span>
+                <label style="font-size:0.8rem; line-height:1.2; color:#555; display:inline-flex; align-items:center; gap:0.3rem; cursor:pointer;" title="UniProt/Pfam domain ring on each arc"><input type="checkbox" id="chord-show-dom" checked onchange="uniShowChordDom=this.checked; if(typeof buildChordDiagram==='function') buildChordDiagram();"> UniProt/Pfam</label>
+                <label style="font-size:0.8rem; line-height:1.2; color:#555; display:inline-flex; align-items:center; gap:0.3rem; cursor:pointer;" title="TED domain ring on each arc"><input type="checkbox" id="chord-show-ted" onchange="uniShowChordTed=this.checked; if(typeof buildChordDiagram==='function') buildChordDiagram();"> TED</label>
+                <label id="chord-ps-wrap" style="font-size:0.8rem; line-height:1.2; color:#555; display:none; align-items:center; gap:0.3rem; cursor:pointer;" title="AlphaFold Kinome Ser/Thr phosphosite pins outside the domain rings (CC BY-NC 4.0)"><input type="checkbox" id="chord-show-ps" onchange="uniShowChordPs=this.checked; if(typeof buildChordDiagram==='function') buildChordDiagram();"> p-sites</label>
+                <span style="display:inline-flex; align-items:center; gap:5px; font-size:0.8rem; line-height:1.2; color:#555;" title="Direction of the arc labels: along the arc, or pointing outward (outward avoids overlap when there are many subunits)"><span style="font-weight:600;">label direction</span><span style="display:inline-flex; align-items:center; border:1px solid #ccd; border-radius:5px; overflow:hidden; font-size:0.78rem;"><button type="button" onclick="uniShowChordRadial=false; LiviaMaps.segPick(this); if(typeof buildChordDiagram==='function') buildChordDiagram();" style="border:0; padding:2px 8px; cursor:pointer; background:#2471A3; color:#fff; font:inherit;">along arc</button><button type="button" onclick="uniShowChordRadial=true; LiviaMaps.segPick(this); if(typeof buildChordDiagram==='function') buildChordDiagram();" style="border:0; padding:2px 8px; cursor:pointer; background:transparent; color:#555; font:inherit;">outward</button></span></span>
+                <span style="display:inline-flex; align-items:center; gap:5px; font-size:0.8rem; line-height:1.2; color:#555;" title="Rotate the circular map (or drag directly on the circle)"><span style="font-weight:600;">rotate</span><input type="range" id="chord-rot-slider" min="0" max="360" step="1" value="0" aria-label="Rotate circular contact map" oninput="setChordRotation(+this.value)" style="width:88px; accent-color:#2471A3; cursor:pointer;"><span id="chord-rot-val" style="min-width:28px; text-align:right; font-variant-numeric:tabular-nums;">0°</span><button type="button" id="chord-rot-reset" onclick="resetChordLayout()" title="Reset rotation and chain order" style="padding:1px 7px; border:1px solid #ccd; border-radius:5px; background:#fff; color:#555; font-size:0.75rem; cursor:pointer;">Reset</button></span>
             </div>
             <div style="font-size:0.82rem; color:#6B6B6B; margin-bottom:0.5rem;">
-                Arcs represent chains. Lines connect cLIR residue pairs in physical contact across all chain pairs.
+                Arcs represent chains. Lines connect cLIR residue pairs in physical contact across all chain pairs. Drag circle to rotate &middot; drag chain chips to reorder.
             </div>
             <div id="chord-plddt-legend" style="display:none; align-items:center; gap:0.6rem; flex-wrap:wrap; font-size:0.72rem; color:#666; margin-bottom:0.5rem;"></div>
             <div id="chord-chain-chips" style="display:none; align-items:center; gap:0.25rem; flex-wrap:wrap; margin-bottom:0.6rem;"></div>
@@ -1050,6 +1059,7 @@
 
 <script src="js/livia-core.js?v=20261203"></script>
 <script src="js/livia-reported.js?v=20261203"></script>
+<script src="js/livia-afk.js?v=20261210"></script>
 <script src="js/livia-scripts.js?v=20260627"></script>
 <script src="js/livia-viewer.js?v=20261203"></script>
 <script src="js/livia-util.js?v=20261203"></script>
@@ -2919,17 +2929,55 @@ function makeChainVisChip(name) {
 // synced with it: both drive hiddenChains, so toggling on either updates both bars,
 // the 3D viewer, and the chord together. (This is separate from the Linear map's own
 // #contact-chain-chips, which drives the independent linearChains.)
+let _dragChordChain = null;
 function renderChordChainBar() {
     const holder = document.getElementById('chord-chain-chips');
     if (!holder) return;
-    const chainNames = uniState.chainNames || [];
+    const { chainNames } = getOrderedChordChains();
     holder.innerHTML = '';
     if (chainNames.length < 2) { holder.style.display = 'none'; return; }
     holder.style.display = 'flex';
     const lbl = document.createElement('span');
     lbl.textContent = 'Chains shown:'; lbl.style.cssText = 'font-size:0.8rem; color:#555; margin-right:0.15rem;';
     holder.appendChild(lbl);
-    for (const name of chainNames) holder.appendChild(makeChainVisChip(name));
+    for (const name of chainNames) {
+        const btn = makeChainVisChip(name);
+        btn.draggable = true;
+        btn.title = 'Click to show/hide · drag to reorder around circle';
+        btn.addEventListener('dragstart', (e) => {
+            _dragChordChain = name;
+            btn.style.opacity = '0.45';
+            if (e.dataTransfer) { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', name); }
+        });
+        btn.addEventListener('dragover', (e) => {
+            if (!_dragChordChain || _dragChordChain === name) return;
+            e.preventDefault();
+            const r = btn.getBoundingClientRect();
+            const after = (e.clientX - r.left) > r.width / 2;
+            btn.style.boxShadow = after ? 'inset -3px 0 0 #2471A3' : 'inset 3px 0 0 #2471A3';
+        });
+        btn.addEventListener('dragleave', () => { btn.style.boxShadow = ''; });
+        btn.addEventListener('dragend', () => { _dragChordChain = null; btn.style.opacity = ''; holder.querySelectorAll('button[data-chain]').forEach(b => b.style.boxShadow = ''); });
+        btn.addEventListener('drop', (e) => {
+            e.preventDefault();
+            btn.style.boxShadow = '';
+            const src = _dragChordChain || (e.dataTransfer && e.dataTransfer.getData('text/plain'));
+            _dragChordChain = null;
+            if (!src || src === name) return;
+            const r = btn.getBoundingClientRect();
+            const after = (e.clientX - r.left) > r.width / 2;
+            moveChordChain(src, name, after);
+        });
+        holder.appendChild(btn);
+    }
+    const swapBtn = document.createElement('button');
+    swapBtn.id = 'chord-swap-order';
+    swapBtn.type = 'button';
+    swapBtn.textContent = '\u21c4';
+    swapBtn.title = 'Reverse / swap chain order around circle';
+    swapBtn.style.cssText = 'padding:0.2rem 0.5rem; border:1px solid #cbd5e1; border-radius:4px; background:#fff; cursor:pointer; font-size:0.78rem; color:#475569; font-weight:600; margin-left:0.15rem;';
+    swapBtn.onclick = swapChordChainOrder;
+    holder.appendChild(swapBtn);
     if (chainNames.length > 2) {
         const isoBtn = document.createElement('button');
         isoBtn.id = 'chord-isolate-pair'; isoBtn.type = 'button';
@@ -7079,6 +7127,7 @@ function selectPair(key) {
     // Refresh chain toggle button colors — preset chips / swap / Tab10 chip all funnel
     // through here via selectedRow.click(), and the picker hex may have just changed.
     renderChainToggleBar();
+    if (typeof queryUniversalAfk === 'function') queryUniversalAfk();
     if (typeof _renderAtlasComplexBar === 'function') _renderAtlasComplexBar();
 
     const colors = getColorsForPair(v.ci, v.cj);
@@ -7879,6 +7928,59 @@ async function identifyChains(){
     const mistStatus = document.getElementById('mist-check-status');
     if (mistStatus) mistStatus.textContent = 'Checking MIST for reported interactions…';
     Promise.resolve(queryMistForPair()).finally(() => { if (mistStatus) mistStatus.textContent = ''; });   // now that accessions are resolved, ask MIST whether this pair is experimentally reported
+    queryUniversalAfk();
+}
+
+let _uniAfkToken = 0;
+function queryUniversalAfk() {
+    const cardEl = document.getElementById('afk-card'), contentEl = document.getElementById('afk-content');
+    const pk = uniState.currentPairKey, v = pk && uniState.results && uniState.results[pk];
+    const allNames = uniState.chainNames || [];
+    if (!cardEl || !contentEl || !window.LiviaAFK || (!v && !allNames.length)) {
+        if (cardEl) cardEl.style.display = 'none';
+        return;
+    }
+    const info = uniState.chainDomainInfo || {}, genes = uniState.chainGenes || {}, sizes = uniState.chainSizes || [];
+    const results = Object.values(uniState.results || {});
+    const arcRes = (allNames.length && typeof collectArcResidues === 'function')
+        ? collectArcResidues(results, allNames)
+        : { lir: {}, clir: {} };
+    const orderedNames = [];
+    const seenCh = new Set();
+    if (v && v.ci) { seenCh.add(v.ci); orderedNames.push(v.ci); }
+    if (v && v.cj && !seenCh.has(v.cj)) { seenCh.add(v.cj); orderedNames.push(v.cj); }
+    for (const ch of allNames) { if (ch && !seenCh.has(ch)) { seenCh.add(ch); orderedNames.push(ch); } }
+    const chains = [];
+    for (const ch of orderedNames) {
+        const inf = info[ch] || {};
+        if (!inf.accession) continue;
+        const seq = typeof seqOf === 'function' ? seqOf(ch) : '';
+        const idx = allNames.indexOf(ch);
+        const len = (v && ch === v.ci ? v.lenI : v && ch === v.cj ? v.lenJ : 0) || seq.length || (idx >= 0 ? sizes[idx] : 0) || 0;
+        const lirSet = (arcRes.lir && arcRes.lir[ch]) || (v && ch === v.ci ? v.lirI : v && ch === v.cj ? v.lirJ : new Set());
+        const clirSet = (arcRes.clir && arcRes.clir[ch]) || (v && ch === v.ci ? v.clirI : v && ch === v.cj ? v.clirJ : new Set());
+        const col = typeof chainColor === 'function' ? chainColor(ch) : (ch === (v && v.cj) ? '#E64A19' : '#00897B');
+        const lightCol = typeof lightenColor === 'function' ? lightenColor(col.replace('#', ''), 0.5) : '#80CBC4';
+        chains.push({
+            chainId: ch,
+            sym: genes[ch] || ch,
+            acc: inf.accession,
+            taxId: inf.taxonId || null,
+            len,
+            offset: inf.offset || 0,
+            seq,
+            lirSet,
+            clirSet,
+            color: col,
+            lightColor: lightCol,
+        });
+    }
+    if (!chains.length) {
+        cardEl.style.display = 'none';
+        return;
+    }
+    const epoch = uniState.loadEpoch, token = ++_uniAfkToken;
+    return LiviaAFK.mount({ cardEl, contentEl, chains, frameId: 'viewer3d-frame', isStale: () => token !== _uniAfkToken || uniState.loadEpoch !== epoch || uniState.currentPairKey !== pk });
 }
 
 // ── Reported interactions (MIST + BioGRID, js/livia-reported.js). Once Identify has resolved the chains to
@@ -8454,7 +8556,7 @@ function _syncSequenceSelectionUi(hits) {
             try {
                 target = seqEl.querySelector(`.seq-flow[data-chain="${CSS.escape(h.chain)}"] .seq-res[data-r="${h.start}"]`);
             } catch (_e) {}
-            if (target) target.scrollIntoView({ block: 'center', behavior: 'smooth' });
+            if (target) target.scrollIntoView({ block: 'center', behavior: 'auto' });
         };
     });
     const cpBtn = bar.querySelector('[data-sqact="copy"]');
@@ -13743,6 +13845,7 @@ function drawContactMapInto(pairKey, canvas, countEl, legendEl) {
     const showDom = document.getElementById('contact-show-domains') ? document.getElementById('contact-show-domains').checked : true;   // UniProt/Pfam track
     const showTed = document.getElementById('contact-show-ted') ? document.getElementById('contact-show-ted').checked : true;           // TED track
     const showPlddt = document.getElementById('contact-show-plddt') ? document.getElementById('contact-show-plddt').checked : true;      // per-residue pLDDT strip
+    const showPs = !!(document.getElementById('contact-show-ps') && document.getElementById('contact-show-ps').checked);
     const colors = getColorsForPair(v.ci, v.cj);
 
     // Domain tracks in soft tints (DOM_GRAYS / TED_GRAYS, top of the script); the chain colors stay for contacts
@@ -13752,6 +13855,7 @@ function drawContactMapInto(pairKey, canvas, countEl, legendEl) {
         doms: (uniState.chainDomains && uniState.chainDomains[name]) || [],
         ted:  (uniState.chainTedDomains && uniState.chainTedDomains[name]) || [],
         plddt: (uniState.chainPlddt && uniState.chainPlddt[name]) || [],
+        ps:   (window.LiviaAFK && LiviaAFK.getSitesForChain ? LiviaAFK.getSitesForChain(name) : []),
         info: (uniState.chainDomainInfo && uniState.chainDomainInfo[name]) || null });
     const roleI = mkRole(v.ci, lirI_f, clirI_f, v.lenI, colors.lir_a, colors.clir_a);
     const roleJ = mkRole(v.cj, lirJ_f, clirJ_f, v.lenJ, colors.lir_b, colors.clir_b);
@@ -13760,13 +13864,14 @@ function drawContactMapInto(pairKey, canvas, countEl, legendEl) {
     const plStripH = 5, plGap = 2, plBarGap = 2;   // strip height, gap to ticks, and gap to the cLIR/LIR contact bar
     const plOn = (role) => showPlddt && role.plddt && role.plddt.some(v => v != null);
     const plH = (role) => plOn(role) ? (plBarGap + plStripH + plGap) : 0;
+    const psH = (role) => (showPs && role.ps && role.ps.length) ? 15 : 0;
 
     // ── Layout: reserve vertical space for domain tracks (UniProt/Pfam inner row + TED outer row) ──
     const S = 2, laneH = 16, boxH = 13, trackGap = 4, tickBand = 15;   // tickBand reserves room for the residue-number ticks beside each bar
     const assignLanes = (items) => { const s = items.slice().sort((a, b) => a.start - b.start); const ends = []; for (const d of s){ let k = 0; while (k < ends.length && ends[k] >= d.start) k++; d._lane = k; ends[k] = d.end; } return { list: s, n: Math.max(1, ends.length) }; };
     const tracksOf = (role) => ({ dom: showDom && role.doms.length ? assignLanes(role.doms) : null, ted: showTed && role.ted.length ? assignLanes(role.ted) : null });
-    // Space beside a bar = the tick band (always) + stacked domain/TED lanes so nothing overlaps the ticks.
-    const spaceOf = (role, t) => { let h = tickBand + plH(role); if (t.dom) h += t.dom.n * laneH; if (t.ted) h += t.ted.n * laneH; if (t.dom && t.ted) h += trackGap; return h; };
+    // Space beside a bar = the tick band (always) + stacked domain/TED lanes + optional AFK p-sites track.
+    const spaceOf = (role, t) => { let h = tickBand + plH(role); if (t.dom) h += t.dom.n * laneH; if (t.ted) h += t.ted.n * laneH; if (t.dom && t.ted) h += trackGap; h += psH(role); return h; };
     const topT = tracksOf(top), botT = tracksOf(bot), topSpace = spaceOf(top, topT), botSpace = spaceOf(bot, botT);
 
     const width = Math.min(900, ((canvas.parentElement && canvas.parentElement.clientWidth) || 900) - 32);
@@ -13836,6 +13941,11 @@ function drawContactMapInto(pairKey, canvas, countEl, legendEl) {
                 const mx0 = xFn(Math.max(1, main.start)), mx1 = xFn(Math.min(role.len, main.end)), mw = mx1 - mx0;
                 if (mw > 18){ ctx.fillStyle = '#1f2937'; ctx.font = 'bold 9px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; const lab = d.cath || ('D' + d.tedNo); const cap = Math.max(3, Math.floor(mw / 6)); ctx.fillText(lab.length > cap ? lab.slice(0, cap - 1) + '\u2026' : lab, (mx0 + mx1) / 2, laneY + boxH / 2 + 0.5); }
             }
+        }
+        if (showPs && role.ps && role.ps.length && window.LiviaAFK && LiviaAFK.drawLinearPsTrack) {
+            const annoH = (tr.dom ? tr.dom.n * laneH : 0) + (tr.ted ? tr.ted.n * laneH : 0) + (tr.dom && tr.ted ? trackGap : 0);
+            const psBaseY = dir < 0 ? baseY - off - annoH : baseY + off + annoH;
+            LiviaAFK.drawLinearPsTrack(ctx, role.ps, xFn, psBaseY, dir);
         }
     };
     drawTracks(top, topT, xTop, barYtop, -1);            // base = top edge of top bar, tracks go up
@@ -14183,8 +14293,83 @@ let uniShowChordRadial = false;   // Circular Contact Map: arc labels along the 
 let uniShowChordDom = true;   // Circular Contact Map: UniProt/Pfam domain ring (just inside the arc)
 let uniShowChordTed = false;   // Circular Contact Map: TED domain ring (off by default — TED clutters the view)
 let uniShowChordPlddt = true;   // Circular Contact Map: per-residue pLDDT ring (between the arc and the domain rings)
+let uniShowChordPs = false;     // Circular Contact Map: optional AFK Ser/Thr phosphosite ring (default OFF)
+let uniChordRotationDeg = 0;      // Circular Contact Map rotation in degrees (0-360)
+window.addEventListener('livia-afk-sites', (e) => {
+    const has = !!(e && e.detail && e.detail.hasSites);
+    const cw = document.getElementById('contact-ps-wrap');
+    const kw = document.getElementById('chord-ps-wrap');
+    if (cw) cw.style.display = has ? 'inline-flex' : 'none';
+    if (kw) kw.style.display = has ? 'inline-flex' : 'none';
+    if (document.getElementById('contact-show-ps')?.checked && uniState.currentPairKey && typeof buildLinearContactMaps === 'function') buildLinearContactMaps();
+    if (uniShowChordPs && typeof buildChordDiagram === 'function') buildChordDiagram();
+});
+let uniChordChainOrder = [];      // User-chosen chain order around the circle
+let uniChordOrderEpoch = -1;      // Tracks uniState.loadEpoch to reset on new structure load
 const CHORD_DOM_FILL = DOM_GRAYS;   // UniProt/Pfam — matches the linear map
 const CHORD_TED_FILL = TED_GRAYS;   // TED — matches the linear map
+function syncChordRotationUi() {
+    const deg = ((Math.round(uniChordRotationDeg) % 360) + 360) % 360;
+    const sl = document.getElementById('chord-rot-slider');
+    const vl = document.getElementById('chord-rot-val');
+    if (sl && +sl.value !== deg) sl.value = String(deg);
+    if (vl) vl.textContent = deg + '\u00b0';
+}
+function getOrderedChordChains() {
+    const rawNames = uniState.chainNames || [];
+    const rawSizes = uniState.chainSizes || [];
+    const rawTypes = uniState.chainTypes || rawNames.map(() => 'protein');
+    const ep = uniState.loadEpoch || 0;
+    if (ep !== uniChordOrderEpoch) {
+        uniChordOrderEpoch = ep;
+        uniChordRotationDeg = 0;
+        uniChordChainOrder = rawNames.slice();
+        syncChordRotationUi();
+    }
+    const rawSet = new Set(rawNames);
+    const seen = new Set();
+    const ord = [];
+    for (const n of uniChordChainOrder) {
+        if (rawSet.has(n) && !seen.has(n)) { seen.add(n); ord.push(n); }
+    }
+    for (const n of rawNames) {
+        if (!seen.has(n)) { seen.add(n); ord.push(n); }
+    }
+    uniChordChainOrder = ord;
+    const idxOf = new Map(rawNames.map((n, i) => [n, i]));
+    return {
+        chainNames: ord,
+        chainSizes: ord.map(n => rawSizes[idxOf.get(n)]),
+        chainTypes: ord.map(n => rawTypes[idxOf.get(n)] || 'protein'),
+    };
+}
+function setChordRotation(deg) {
+    uniChordRotationDeg = ((Number(deg) || 0) % 360 + 360) % 360;
+    syncChordRotationUi();
+    if (typeof buildChordDiagram === 'function') buildChordDiagram();
+}
+function resetChordLayout() {
+    uniChordRotationDeg = 0;
+    uniChordChainOrder = (uniState.chainNames || []).slice();
+    syncChordRotationUi();
+    if (typeof buildChordDiagram === 'function') buildChordDiagram();
+}
+function swapChordChainOrder() {
+    getOrderedChordChains();
+    uniChordChainOrder = uniChordChainOrder.slice().reverse();
+    if (typeof buildChordDiagram === 'function') buildChordDiagram();
+}
+function moveChordChain(fromName, toName, insertAfter) {
+    getOrderedChordChains();
+    if (!fromName || !toName || fromName === toName) return;
+    const arr = uniChordChainOrder.filter(n => n !== fromName);
+    let idx = arr.indexOf(toName);
+    if (idx < 0) return;
+    if (insertAfter) idx += 1;
+    arr.splice(idx, 0, fromName);
+    uniChordChainOrder = arr;
+    if (typeof buildChordDiagram === 'function') buildChordDiagram();
+}
 // The ruler itself lives in the shared module (LiviaMaps.drawChordRuler) so every chord page uses one implementation.
 function chordArcLabel(arc) {
     if (arc.type === 'ion') return arc.displayName;
@@ -14211,7 +14396,8 @@ function drawChordFromContacts(ctx, size, chainNames, chainSizes, chainTypes, ch
     })), { ticks: uniShowChordTicks, radial: uniShowChordRadial });
     // shrink the ring if needed so long radial labels never clip the canvas edge
     const _plddtOn = uniShowChordPlddt && uniState.chainPlddt && Object.values(uniState.chainPlddt).some(a => a && a.some(v => v != null));   // pLDDT ring only when B-factor/pLDDT data is present
-    const _nDomRings = (_plddtOn ? 1 : 0) + (uniShowChordDom ? 1 : 0) + (uniShowChordTed ? 1 : 0), _domSpace = _nDomRings ? (_nDomRings * 7 + 3) : 0, _domHits = [];   // pLDDT + domain rings sit OUTSIDE the arc; reserve outer space, adaptive
+    const _psOn = uniShowChordPs && window.LiviaAFK && LiviaAFK.hasAnySites && LiviaAFK.hasAnySites();
+    const _nDomRings = (_plddtOn ? 1 : 0) + (uniShowChordDom ? 1 : 0) + (uniShowChordTed ? 1 : 0), _ringH = (_nDomRings ? _nDomRings * 7 : 0) + (_psOn ? 10 : 0), _domSpace = _ringH ? (_ringH + 3) : 0, _domHits = [];   // pLDDT + domain + p-sites rings sit OUTSIDE the arc
     ctx.canvas._domHits = _domHits; ctx.canvas._domGeom = { cx: cxC, cy: cyC, size };   // hover: hit-regions + geometry per canvas
     const outerR = Math.max(40, Math.min(size / 2 - (uniShowChordTicks ? 62 : 48) - _domSpace, size / 2 - 4 - _labelExt - _domSpace)), innerR = outerR - 12, chordR = innerR - 4;   // chord lines unaffected by domains (they're outside)
 
@@ -14219,7 +14405,8 @@ function drawChordFromContacts(ctx, size, chainNames, chainSizes, chainTypes, ch
     const gapAngle = 0.04, totalGap = gapAngle * nc;
     const availAngle = 2 * Math.PI - totalGap;
     const arcs = [];
-    let angle = -Math.PI / 2;
+    const startBase = -Math.PI / 2 + (uniChordRotationDeg * Math.PI / 180);
+    let angle = startBase;
     for (let i = 0; i < nc; i++) {
         const sweep = (chainSizes[i] / totalRes) * availAngle;
         let displayName = chainNames[i];
@@ -14255,7 +14442,7 @@ function drawChordFromContacts(ctx, size, chainNames, chainSizes, chainTypes, ch
         drawnLines.push({ xA, yA, xB, yB, ci: c.ci, cj: c.cj, resA: c.resA, resB: c.resB, dist: c.dist || 0 });
     }
     if (ctx.canvas && !ctx.getSerializedSvg) {
-        ctx.canvas._chordMeta = { cx: cxC, cy: cyC, innerR, outerR, chordR, size, arcs, lines: drawnLines };
+        ctx.canvas._chordMeta = { cx: cxC, cy: cyC, innerR, outerR, chordR, size, arcs, lines: drawnLines, startBase };
     }
 
     // Draw arcs and labels (same as drawChord; hidden chains drawn as muted placeholder)
@@ -14267,6 +14454,7 @@ function drawChordFromContacts(ctx, size, chainNames, chainSizes, chainTypes, ch
             if (_plddtOn) { for (const _h of LiviaMaps.paintChordPlddtRing(ctx, cxC, cyC, _rr, _rr + 6, arc.start, arc.end, arc.size, (uniState.chainPlddt || {})[arc.name] || [], hidden)) _domHits.push(Object.assign({ chain: chordArcLabel(arc), src: 'pLDDT' }, _h)); _rr += 7; }
             if (uniShowChordDom) { for (const _h of LiviaMaps.paintChordDomainRing(ctx, cxC, cyC, _rr, _rr + 6, arc.start, arc.end, arc.size, (uniState.chainDomains || {})[arc.name] || [], CHORD_DOM_FILL, hidden)) _domHits.push(Object.assign({ chain: chordArcLabel(arc), src: 'UniProt/Pfam' }, _h)); _rr += 7; }
             if (uniShowChordTed) { for (const _h of LiviaMaps.paintChordDomainRing(ctx, cxC, cyC, _rr, _rr + 6, arc.start, arc.end, arc.size, (uniState.chainTedDomains || {})[arc.name] || [], CHORD_TED_FILL, hidden)) _domHits.push(Object.assign({ chain: chordArcLabel(arc), src: 'TED' }, _h)); _rr += 7; }
+            if (_psOn) { for (const _h of LiviaAFK.drawChordPsRing(ctx, cxC, cyC, _rr, _rr + 9, arc.start, arc.end, arc.size, LiviaAFK.getSitesForChain(arc.name), hidden)) _domHits.push(Object.assign({ chain: chordArcLabel(arc), src: _h.src }, _h)); _rr += 10; }
         }
         if (uniShowChordTicks) LiviaMaps.drawChordRuler(ctx, cxC, cyC, outerR + _domSpace, arc.start, arc.end, arc.size, { muted: hidden, type: arc.type });
         LiviaMaps.drawChordArcLabel(ctx, {
@@ -14293,7 +14481,8 @@ function drawChord(ctx, size, chainNames, chainSizes, chainTypes, chainSeqs, cha
     })), { ticks: uniShowChordTicks, radial: uniShowChordRadial });
     // shrink the ring if needed so long radial labels never clip the canvas edge
     const _plddtOn = uniShowChordPlddt && uniState.chainPlddt && Object.values(uniState.chainPlddt).some(a => a && a.some(v => v != null));   // pLDDT ring only when B-factor/pLDDT data is present
-    const _nDomRings = (_plddtOn ? 1 : 0) + (uniShowChordDom ? 1 : 0) + (uniShowChordTed ? 1 : 0), _domSpace = _nDomRings ? (_nDomRings * 7 + 3) : 0, _domHits = [];   // pLDDT + domain rings sit OUTSIDE the arc; reserve outer space, adaptive
+    const _psOn = uniShowChordPs && window.LiviaAFK && LiviaAFK.hasAnySites && LiviaAFK.hasAnySites();
+    const _nDomRings = (_plddtOn ? 1 : 0) + (uniShowChordDom ? 1 : 0) + (uniShowChordTed ? 1 : 0), _ringH = (_nDomRings ? _nDomRings * 7 : 0) + (_psOn ? 10 : 0), _domSpace = _ringH ? (_ringH + 3) : 0, _domHits = [];   // pLDDT + domain + p-sites rings sit OUTSIDE the arc
     ctx.canvas._domHits = _domHits; ctx.canvas._domGeom = { cx: cxC, cy: cyC, size };   // hover: hit-regions + geometry per canvas
     const outerR = Math.max(40, Math.min(size / 2 - (uniShowChordTicks ? 62 : 48) - _domSpace, size / 2 - 4 - _labelExt - _domSpace));
     const innerR = outerR - 12;
@@ -14306,7 +14495,8 @@ function drawChord(ctx, size, chainNames, chainSizes, chainTypes, chainSeqs, cha
     const availAngle = 2 * Math.PI - totalGap;
 
     const arcs = [];
-    let angle = -Math.PI / 2;
+    const startBase = -Math.PI / 2 + (uniChordRotationDeg * Math.PI / 180);
+    let angle = startBase;
     for (let i = 0; i < nc; i++) {
         const sweep = (chainSizes[i] / totalRes) * availAngle;
         let displayName = chainNames[i];
@@ -14331,6 +14521,7 @@ function drawChord(ctx, size, chainNames, chainSizes, chainTypes, chainSeqs, cha
             if (_plddtOn) { for (const _h of LiviaMaps.paintChordPlddtRing(ctx, cxC, cyC, _rr, _rr + 6, arc.start, arc.end, arc.size, (uniState.chainPlddt || {})[arc.name] || [], hidden)) _domHits.push(Object.assign({ chain: chordArcLabel(arc), src: 'pLDDT' }, _h)); _rr += 7; }
             if (uniShowChordDom) { for (const _h of LiviaMaps.paintChordDomainRing(ctx, cxC, cyC, _rr, _rr + 6, arc.start, arc.end, arc.size, (uniState.chainDomains || {})[arc.name] || [], CHORD_DOM_FILL, hidden)) _domHits.push(Object.assign({ chain: chordArcLabel(arc), src: 'UniProt/Pfam' }, _h)); _rr += 7; }
             if (uniShowChordTed) { for (const _h of LiviaMaps.paintChordDomainRing(ctx, cxC, cyC, _rr, _rr + 6, arc.start, arc.end, arc.size, (uniState.chainTedDomains || {})[arc.name] || [], CHORD_TED_FILL, hidden)) _domHits.push(Object.assign({ chain: chordArcLabel(arc), src: 'TED' }, _h)); _rr += 7; }
+            if (_psOn) { for (const _h of LiviaAFK.drawChordPsRing(ctx, cxC, cyC, _rr, _rr + 9, arc.start, arc.end, arc.size, LiviaAFK.getSitesForChain(arc.name), hidden)) _domHits.push(Object.assign({ chain: chordArcLabel(arc), src: _h.src }, _h)); _rr += 10; }
         }
         if (uniShowChordTicks) LiviaMaps.drawChordRuler(ctx, cxC, cyC, outerR + _domSpace, arc.start, arc.end, arc.size, { muted: hidden, type: arc.type });
 
@@ -14403,7 +14594,7 @@ function drawChord(ctx, size, chainNames, chainSizes, chainTypes, chainSeqs, cha
         }
     }
     if (ctx.canvas && !ctx.getSerializedSvg) {
-        ctx.canvas._chordMeta = { cx: cxC, cy: cyC, innerR, outerR, chordR, size, arcs, lines: drawnLines };
+        ctx.canvas._chordMeta = { cx: cxC, cy: cyC, innerR, outerR, chordR, size, arcs, lines: drawnLines, startBase };
     }
 
     ctx.restore();
@@ -14422,8 +14613,10 @@ function attachChordInteractive(ids) {
             const y = (ev.clientY - rect.top) * (m.size / Math.max(1, rect.height));
             const dx = x - m.cx, dy = y - m.cy, r = Math.hypot(dx, dy);
             if (r >= m.innerR - 3 && r <= m.outerR + 2) {
+                const base = (m.startBase != null) ? m.startBase : -Math.PI / 2;
                 let ang = Math.atan2(dy, dx);
-                if (ang < -Math.PI / 2) ang += 2 * Math.PI;
+                while (ang < base) ang += 2 * Math.PI;
+                while (ang >= base + 2 * Math.PI) ang -= 2 * Math.PI;
                 for (const arc of m.arcs) {
                     if (ang >= arc.start && ang <= arc.end) {
                         const frac = Math.min(1, Math.max(0, (ang - arc.start) / Math.max(1e-6, arc.end - arc.start)));
@@ -14446,13 +14639,75 @@ function attachChordInteractive(ids) {
             }
             return null;
         };
+        let dragState = null;
+        let dragRaf = 0;
+        canvas.addEventListener('mousedown', (ev) => {
+            if (ev.button !== 0) return;
+            const m = canvas._chordMeta;
+            if (!m) return;
+            const rect = canvas.getBoundingClientRect();
+            const x = (ev.clientX - rect.left) * (m.size / Math.max(1, rect.width));
+            const y = (ev.clientY - rect.top) * (m.size / Math.max(1, rect.height));
+            dragState = {
+                sx: ev.clientX, sy: ev.clientY,
+                startAng: Math.atan2(y - m.cy, x - m.cx),
+                startDeg: uniChordRotationDeg,
+                moved: false,
+            };
+        });
+        window.addEventListener('mousemove', (ev) => {
+            if (!dragState) return;
+            const m = canvas._chordMeta;
+            if (!m) return;
+            if (!dragState.moved && Math.hypot(ev.clientX - dragState.sx, ev.clientY - dragState.sy) > 3) {
+                dragState.moved = true;
+                canvas._chordDragging = true;
+                canvas.style.cursor = 'grabbing';
+                _hideMapTip();
+            }
+            if (!dragState.moved) return;
+            const rect = canvas.getBoundingClientRect();
+            const x = (ev.clientX - rect.left) * (m.size / Math.max(1, rect.width));
+            const y = (ev.clientY - rect.top) * (m.size / Math.max(1, rect.height));
+            const curAng = Math.atan2(y - m.cy, x - m.cx);
+            const deltaDeg = (curAng - dragState.startAng) * 180 / Math.PI;
+            const nextDeg = ((dragState.startDeg + deltaDeg) % 360 + 360) % 360;
+            if (!dragRaf) {
+                dragRaf = requestAnimationFrame(() => {
+                    dragRaf = 0;
+                    setChordRotation(nextDeg);
+                });
+            }
+        });
+        window.addEventListener('mouseup', () => {
+            if (!dragState) return;
+            const wasMoved = dragState.moved;
+            dragState = null;
+            canvas._chordDragging = false;
+            canvas.style.cursor = '';
+            if (wasMoved) {
+                canvas._suppressNextClick = true;
+                setTimeout(() => { canvas._suppressNextClick = false; }, 0);
+            }
+        });
         canvas.addEventListener('mousemove', (ev) => {
+            if (canvas._chordDragging) return;
             const hit = hitChord(ev);
             if (!hit) {
                 if (canvas._chordTipActive) {
                     canvas._chordTipActive = false;
-                    canvas.style.cursor = '';
                     _hideMapTip();
+                }
+                if (canvas.style.cursor !== 'help') {
+                    const m = canvas._chordMeta;
+                    let inCircle = false;
+                    if (m) {
+                        const rect = canvas.getBoundingClientRect();
+                        const x = (ev.clientX - rect.left) * (m.size / Math.max(1, rect.width));
+                        const y = (ev.clientY - rect.top) * (m.size / Math.max(1, rect.height));
+                        inCircle = Math.hypot(x - m.cx, y - m.cy) <= m.outerR + 30;
+                    }
+                    canvas.style.cursor = inCircle ? 'grab' : '';
                 }
                 if (canvas._lastChordHi && typeof highlightMolstarResidue === 'function') {
                     canvas._lastChordHi = false;
@@ -14492,6 +14747,7 @@ function attachChordInteractive(ids) {
             }
         });
         canvas.addEventListener('click', (ev) => {
+            if (canvas._suppressNextClick) { canvas._suppressNextClick = false; return; }
             const hit = hitChord(ev);
             if (!hit) return;
             const append = !!(ev.shiftKey || ev.metaKey || ev.ctrlKey);
@@ -14532,8 +14788,8 @@ function buildChordDiagram() {
     if (!card || !canvas) return;
     renderChordChainBar();   // synced chain-visibility chips on the chord card
 
-    const chainNames = uniState.chainNames || [];
-    const chainSizes = uniState.chainSizes || [];
+    const rawNames = uniState.chainNames || [];
+    const { chainNames, chainSizes, chainTypes } = getOrderedChordChains();
     const nc = chainNames.length;
     if (nc < 2) { card.style.display = 'none'; return; }
 
@@ -14563,15 +14819,13 @@ function buildChordDiagram() {
 
     card.style.display = '';
 
-    const chainTypes = uniState.chainTypes || chainNames.map(() => 'protein');
-
     // Get chain colors — read from pickers for selected pair, palette for others
     const chainColors = {};
     const selPair = uniState.currentPairKey ? (results[uniState.currentPairKey] || null) : null;
 
     if (nc === 2) {
-        chainColors[chainNames[0]] = document.getElementById('color-clir-a')?.value || '#00897B';
-        chainColors[chainNames[1]] = document.getElementById('color-clir-b')?.value || '#E64A19';
+        chainColors[rawNames[0]] = document.getElementById('color-clir-a')?.value || '#00897B';
+        chainColors[rawNames[1]] = document.getElementById('color-clir-b')?.value || '#E64A19';
     } else {
         // Multi-chain: selected pair uses picker colors, others use palette
         const colors = selPair ? getColorsForPair(selPair.ci, selPair.cj) : null;
@@ -14587,8 +14841,8 @@ function buildChordDiagram() {
     // the chord-ring arcs (LIR light, cLIR dark) like the seq viewer / linear map.
     const chainLightColors = {};
     if (nc === 2) {
-        chainLightColors[chainNames[0]] = document.getElementById('color-lir-a')?.value || '#B2DFDB';
-        chainLightColors[chainNames[1]] = document.getElementById('color-lir-b')?.value || '#FFCCBC';
+        chainLightColors[rawNames[0]] = document.getElementById('color-lir-a')?.value || '#B2DFDB';
+        chainLightColors[rawNames[1]] = document.getElementById('color-lir-b')?.value || '#FFCCBC';
     } else {
         // The chord is a data-visualization: it must ALWAYS distinguish LIR (light) from
         // cLIR (dark), independent of the Tab10 Solid/Gradient (_gradient) flag — that flag
@@ -14622,7 +14876,7 @@ function buildChordDiagram() {
     if (hasMultipleModels && canvasAll) {
         const contactDist = parseFloat((document.getElementById('cb-cutoff') || {}).value) || 8;
         const minSegVal = parseInt((document.getElementById('min-segment-input') || {}).value, 10) || 3;
-        const allKey = `${uniState.loadEpoch || 0}|${contactDist}|${minSegVal}|${uniState.modelPairs.length}|${chainNames.join(',')}`;
+        const allKey = `${uniState.loadEpoch || 0}|${contactDist}|${minSegVal}|${uniState.modelPairs.length}|${rawNames.join(',')}`;
         if (!uniState._allChordCache || uniState._allChordCache.key !== allKey) {
             const allContactsByPair = {};
             const allLIR = {}, allCLIR = {};
@@ -14679,9 +14933,12 @@ function buildChordDiagram() {
         const { allContacts, allLIR, allCLIR } = uniState._allChordCache;
         const allDrawSig = JSON.stringify([
             allKey,
+            uniChordRotationDeg,
+            chainNames.join(','),
             chainNames.map(n => chainColors[n] || ''),
             [...(uniState.hiddenChains || [])].sort(),
-            uniShowChordLabels, uniShowChordIDs, uniShowChordLength, uniShowChordTicks, uniShowChordRadial, uniShowChordDom, uniShowChordTed, uniShowChordPlddt, uniLabelBlack,
+            uniShowChordLabels, uniShowChordIDs, uniShowChordLength, uniShowChordTicks, uniShowChordRadial, uniShowChordDom, uniShowChordTed, uniShowChordPlddt, uniShowChordPs, uniLabelBlack,
+            chainNames.map(n => (window.LiviaAFK && LiviaAFK.getSitesForChain ? LiviaAFK.getSitesForChain(n).length : 0)),
             chainNames.map(n => chainGeneName(n)),
             Object.keys(uniState.chainDomains || {}).map(k => (uniState.chainDomains[k] || []).length)
         ]);
