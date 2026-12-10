@@ -754,7 +754,7 @@
         <span style="color:#64748B">· Top candidate ${esc(sp.label)} Ser/Thr kinases (out of ${selData.kinases.length})</span>
       </div>
       <div class="lafk-tw"><table class="lafk-tbl">
-        <thead><tr><th class="c">Rank</th><th>Kinase</th><th>Group / Family</th><th class="n">AFK P(k,s)</th><th class="n">LIVIA Atlas iLIS</th><th>Atlas</th></tr></thead>
+        <thead><tr><th class="c">Rank</th><th>Kinase</th><th>Group / Family</th><th class="n">AFK P(k,s)</th><th class="n">iLIS</th><th>LIVIA Atlas</th></tr></thead>
         <tbody>${top.map((k, i) => {
           const hit = atlasPairCache.get(`${sp.id}:${subAcc}:${k.kinase_accession}`);
           let ilisCell = '<span style="color:#94A3B8">Checking…</span>';
@@ -769,7 +769,7 @@
               linkCell = `<a class="lafk-link" href="${base}#/${sp.id}/${encodeURIComponent(hit.row.key)}" target="_blank" rel="noopener" title="Open ${esc(k.kinase_name || k.kinase_accession)} in LIVIA Atlas">Kinase ↗</a>`;
             } else {
               ilisCell = '<span style="color:#64748B">Not in Atlas</span>';
-              linkCell = `<a class="lafk-link" href="https://alphafold.ebi.ac.uk/entry/${esc(k.kinase_accession)}" target="_blank" rel="noopener">AFDB ↗</a>`;
+              linkCell = '<span style="color:#94A3B8">—</span>';
             }
           }
           return `<tr>
