@@ -77,6 +77,10 @@
 .lafk-panel-hd{display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:13px;margin-bottom:8px}
 .lafk-lic{margin-top:10px;font-size:11.5px;color:#64748B;line-height:1.5}
 .lafk-lic a{color:#2471A3}
+.lafk-b1{background:#F3EAFB;color:#6B21A8}.lafk-b5{background:#E1F1EB;color:#0C735C}
+.lafk-b10{background:#F6EEDC;color:#875F00}.lafk-b0{background:#F1F3F6;color:#5F6771}
+.lafk-link{color:#2471A3;text-decoration:none;font-weight:500;white-space:nowrap}
+.lafk-link:hover{text-decoration:underline}
 .lafk-flag{display:inline-block;font-size:11px;background:#fef2f2;color:#991b1b;padding:0 5px;border-radius:4px;font-weight:600}
 .seq-res.seq-ps{position:relative;box-shadow:inset 0 -2px 0 0 var(--ps-col,#6B21A8)}
 .seq-res.seq-ps::after{content:'';position:absolute;left:50%;bottom:-5px;width:4px;height:4px;border-radius:50%;transform:translateX(-50%);background:var(--ps-col,#6B21A8);pointer-events:none}
@@ -440,6 +444,347 @@
     return best;
   }
 
+  // ── LIVIA Atlas live iLIS & pair-link lookup (lazy per inspected site) ──
+  const atlasSpCache = new Map();
+  const atlasPairCache = new Map();
+  const atlasPairPending = new Set();
+  let _atlasStoreP = null;
+
+  function atlasBaseUrl() {
+    const isLocal = location.hostname === '127.0.0.1' || location.hostname === 'localhost';
+    return isLocal ? `${location.origin}/livia-atlas/` : 'https://flyark.github.io/livia-atlas/';
+  }
+
+  function loadAtlasStore() {
+    if (_atlasStoreP) return _atlasStoreP;
+    const base = atlasBaseUrl();
+    const isLocal = location.hostname === '127.0.0.1' || location.hostname === 'localhost';
+    if (isLocal) {
+      _atlasStoreP = Promise.resolve(base);
+      return _atlasStoreP;
+    }
+    _atlasStoreP = fetch(`${base}datasets.json`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((reg) => (reg && reg.store ? new URL(reg.store, base).href : base))
+      .catch(() => base);
+    return _atlasStoreP;
+  }
+
+  function loadAtlasSpecies(spId) {
+    if (!spId) return Promise.resolve(null);
+    if (atlasSpCache.has(spId)) return atlasSpCache.get(spId);
+    const base = atlasBaseUrl();
+    const spUrl = `${base}data/species/${encodeURIComponent(spId)}/`;
+    const p = Promise.all([
+      fetch(`${spUrl}manifest.json`).then((r) => (r.ok ? r.json() : null)),
+      fetch(`${spUrl}index.json`).then((r) => (r.ok ? r.json() : null)),
+    ]).then(([manifest, idx]) => {
+      if (!manifest || !idx || !Array.isArray(idx.columns) || !Array.isArray(idx.rows)) return null;
+      const cmp = idx.format === 'livia-atlas-index/1';
+      const c = Object.fromEntries(idx.columns.map((k, i) => [k, i]));
+      const byAcc = new Map();
+      const put = (tok, row) => {
+        const k = String(tok || '').trim();
+        if (!k) return;
+        const cur = byAcc.get(k);
+        if (!cur || (row.partners > cur.partners) || (row.best > cur.best)) byAcc.set(k, row);
+      };
+      for (let i = 0; i < idx.rows.length; i++) {
+        const r = idx.rows[i];
+        const key = r[c.key];
+        const acc = (cmp && r[c.acc] === 0) ? key : (r[c.acc] || key);
+        const row = {
+          i,
+          key,
+          acc,
+          gene: (r[c.gene] && r[c.gene] !== '?') ? r[c.gene] : (acc || key),
+          partners: Number(r[c.partners] || 0),
+          best: Number(r[c.bestIlis] || 0),
+        };
+        if (acc) put(acc, row);
+        put(key, row);
+        for (const tok of String(r[c.occ] || '').split(' ')) {
+          if (!tok) continue;
+          const sep = tok.indexOf(':');
+          if (sep >= 0) put(tok.slice(sep + 1), row);
+        }
+      }
+      return {
+        spId,
+        spUrl,
+        manifest,
+        N: idx.rows.length,
+        byAcc,
+        edgeShardCache: new Map(),
+        testedHdr: null,
+        testedRowCache: new Map(),
+        edgesAllP: null,
+      };
+    }).catch(() => null);
+    atlasSpCache.set(spId, p);
+    return p;
+  }
+
+  async function lookupAtlasEdgeShards(sp, ij) {
+    const out = new Map();
+    const S = sp.manifest && sp.manifest.files && sp.manifest.files.edgesShards;
+    if (!S || !ij.length) return out;
+    const store = await loadAtlasStore();
+    const ks = [...new Set(ij.map(([a, b]) => Math.min(a, b) % S))];
+    const loadShard = (k) => {
+      if (!sp.edgeShardCache.has(k)) {
+        const rel = `data/species/${encodeURIComponent(sp.spId)}/edges/${k}.grp`;
+        const p = fetch(`${store}${rel}`)
+          .then((r) => (r.ok || store === atlasBaseUrl() ? r : fetch(`${atlasBaseUrl()}${rel}`)))
+          .then((r) => (r.ok ? r.text() : ''))
+          .then((text) => {
+            const m = new Map();
+            const L = text.split('\n');
+            if (!L[0] || !L[0].startsWith('livia-edges/1')) return m;
+            let gi = -1, gj = 0;
+            for (let n = 1; n < L.length; n++) {
+              const l = L[n];
+              if (!l) continue;
+              if (l.charCodeAt(0) === 35) { gi += +l.slice(1); gj = gi; continue; }
+              const t = l.split('\t');
+              gj += +t[0];
+              m.set(`${Math.min(gi, gj)},${Math.max(gi, gj)}`, +t[1] / 1000);
+            }
+            return m;
+          })
+          .catch(() => new Map());
+        sp.edgeShardCache.set(k, p);
+        if (sp.edgeShardCache.size > 96) sp.edgeShardCache.delete(sp.edgeShardCache.keys().next().value);
+      }
+      return sp.edgeShardCache.get(k);
+    };
+    const shards = new Map(await Promise.all(ks.map(async (k) => [k, await loadShard(k)])));
+    for (const [a, b] of ij) {
+      const kk = `${Math.min(a, b)},${Math.max(a, b)}`;
+      const m = shards.get(Math.min(a, b) % S);
+      const v = m && m.get(kk);
+      if (v != null) out.set(kk, v);
+    }
+    return out;
+  }
+
+  async function lookupAtlasEdgesTsv(sp, ij) {
+    const out = new Map();
+    const f = sp.manifest && sp.manifest.files && sp.manifest.files.edges;
+    if (!f || !ij.length) return out;
+    if (!sp.edgesAllP) {
+      sp.edgesAllP = fetch(`${sp.spUrl}${f}`)
+        .then((r) => (r.ok ? r.text() : ''))
+        .then((text) => {
+          const m = new Map();
+          const lines = text.split('\n');
+          if (lines.length < 2) return m;
+          const head = lines[0].split('\t');
+          const cb = head.indexOf('iLIS_best');
+          if (cb < 0) return m;
+          for (let n = 1; n < lines.length; n++) {
+            const l = lines[n];
+            if (!l) continue;
+            const t = l.split('\t');
+            const a = +t[0], b = +t[1], v = +t[cb];
+            if (Number.isFinite(a) && Number.isFinite(b) && Number.isFinite(v)) {
+              m.set(`${Math.min(a, b)},${Math.max(a, b)}`, v);
+            }
+          }
+          return m;
+        })
+        .catch(() => new Map());
+    }
+    const all = await sp.edgesAllP;
+    for (const [a, b] of ij) {
+      const kk = `${Math.min(a, b)},${Math.max(a, b)}`;
+      if (all.has(kk)) out.set(kk, all.get(kk));
+    }
+    return out;
+  }
+
+  async function lookupAtlasTested(sp, ij) {
+    const f = sp.manifest && sp.manifest.files && sp.manifest.files.tested;
+    if (!f || !ij.length) return null;
+    const url = `${sp.spUrl}${f}`;
+    const rng = async (s, n) => {
+      const r = await fetch(url, { cache: 'no-store', headers: { Range: `bytes=${s}-${s + n - 1}` } });
+      if (r.status !== 206) throw new Error('no range');
+      return new DataView(await r.arrayBuffer());
+    };
+    try {
+      if (!sp.testedHdr) {
+        sp.testedHdr = (async () => {
+          const h = await rng(0, 32);
+          const ver = new TextDecoder().decode(new Uint8Array(h.buffer, 0, 5));
+          if (ver !== 'LVTP1' && ver !== 'LVTP2') return null;
+          const N = h.getUint32(6, true), P = h.getUint32(10, true);
+          if (N !== sp.N) return null;
+          const NB = 32 + 4 * (N + 1), SC = NB + 2 * P;
+          return { ver, N, P, NB, SC };
+        })().catch((e) => { sp.testedHdr = null; throw e; });
+      }
+      const hdr = await sp.testedHdr;
+      if (!hdr) return null;
+      const firsts = [...new Set(ij.map(([a, b]) => Math.min(a, b)))];
+      const byFirst = new Map();
+      for (const pair of ij) {
+        const i = Math.min(pair[0], pair[1]);
+        (byFirst.get(i) || byFirst.set(i, []).get(i)).push(pair);
+      }
+      await Promise.all(firsts.map(async (i) => {
+        if (!(i >= 0 && i < sp.N)) return;
+        if (!sp.testedRowCache.has(i)) {
+          const rp = (async () => {
+            const o = await rng(32 + 4 * i, 8);
+            const lo = o.getUint32(0, true), hi = o.getUint32(4, true);
+            if (hi <= lo) return { n: 0, nb: null, sc: null };
+            const [nb, sc] = await Promise.all([
+              rng(hdr.NB + 2 * lo, 2 * (hi - lo)),
+              hdr.ver === 'LVTP2' ? rng(hdr.SC + lo, hi - lo) : Promise.resolve(null),
+            ]);
+            return { n: hi - lo, nb, sc };
+          })().catch((e) => { sp.testedRowCache.delete(i); throw e; });
+          sp.testedRowCache.set(i, rp);
+        }
+        return sp.testedRowCache.get(i);
+      }));
+      const out = new Map();
+      for (const [i, list] of byFirst) {
+        const rowData = sp.testedRowCache.get(i) ? await sp.testedRowCache.get(i) : null;
+        if (!rowData) continue;
+        const { n, nb, sc } = rowData;
+        for (const [a, b] of list) {
+          const j = Math.max(a, b);
+          let x = -1;
+          if (nb) {
+            let l = 0, r = n;
+            while (l < r) {
+              const m = (l + r) >> 1;
+              if (nb.getUint16(2 * m, true) < j) l = m + 1; else r = m;
+            }
+            if (l < n && nb.getUint16(2 * l, true) === j) x = l;
+          }
+          out.set(`${Math.min(a, b)},${j}`, x < 0 ? -1 : sc ? sc.getUint8(x) / 255 : NaN);
+        }
+      }
+      return out;
+    } catch (_e) {
+      return null;
+    }
+  }
+
+  function resolveAtlasRow(sp, acc) {
+    if (!sp || !acc) return null;
+    return sp.byAcc.get(acc) || sp.byAcc.get(String(acc).replace(/-\d+$/, '')) || null;
+  }
+
+  function ensureLiviaAtlasPairs(spId, subAcc, kinAccs, isStale, onDone) {
+    if (!spId || !subAcc || !kinAccs || !kinAccs.length) return;
+    const uncached = kinAccs.filter((ka) => !atlasPairCache.has(`${spId}:${subAcc}:${ka}`) && !atlasPairPending.has(`${spId}:${subAcc}:${ka}`));
+    if (!uncached.length) return;
+    const pendKeys = uncached.map((ka) => `${spId}:${subAcc}:${ka}`);
+    for (const pk of pendKeys) atlasPairPending.add(pk);
+    loadAtlasSpecies(spId).then(async (sp) => {
+      if (!sp) {
+        for (const ka of uncached) {
+          atlasPairPending.delete(`${spId}:${subAcc}:${ka}`);
+          atlasPairCache.set(`${spId}:${subAcc}:${ka}`, { subKey: '', row: null, tested: false, best: NaN, unavailable: true });
+        }
+        return;
+      }
+      const subRow = resolveAtlasRow(sp, subAcc);
+      const hasShards = !!(sp.manifest && sp.manifest.files && sp.manifest.files.edgesShards);
+      const hasTested = !!(sp.manifest && sp.manifest.files && sp.manifest.files.tested);
+      const pairsToCheck = [];
+      const ij = [];
+      for (const ka of uncached) {
+        const kinRow = resolveAtlasRow(sp, ka);
+        if (!subRow || !kinRow) {
+          atlasPairPending.delete(`${spId}:${subAcc}:${ka}`);
+          atlasPairCache.set(`${spId}:${subAcc}:${ka}`, { subKey: subRow ? subRow.key : '', row: kinRow || null, tested: false, best: NaN, hasTested });
+        } else {
+          pairsToCheck.push({ ka, kinRow });
+          ij.push([subRow.i, kinRow.i]);
+        }
+      }
+      if (ij.length) {
+        const [edgeMap, testedMap] = await Promise.all([
+          hasShards ? lookupAtlasEdgeShards(sp, ij) : lookupAtlasEdgesTsv(sp, ij),
+          hasTested ? lookupAtlasTested(sp, ij) : Promise.resolve(null),
+        ]);
+        for (const { ka, kinRow } of pairsToCheck) {
+          atlasPairPending.delete(`${spId}:${subAcc}:${ka}`);
+          const kk = `${Math.min(subRow.i, kinRow.i)},${Math.max(subRow.i, kinRow.i)}`;
+          const e = edgeMap && edgeMap.get(kk);
+          const t = testedMap && testedMap.get(kk);
+          const inTested = t !== undefined && t !== -1;
+          const best = e !== undefined ? e : (inTested ? t : NaN);
+          atlasPairCache.set(`${spId}:${subAcc}:${ka}`, {
+            subKey: subRow.key,
+            row: kinRow,
+            tested: e !== undefined || inTested,
+            best,
+            hasTested,
+          });
+        }
+      }
+      if (!(isStale && isStale()) && onDone) onDone();
+    }).catch(() => {
+      for (const pk of pendKeys) atlasPairPending.delete(pk);
+    });
+  }
+
+  function atlasIlisBand(v) {
+    if (v >= 0.551) return { cls: 'lafk-b1', col: '#6B21A8', fw: 700, lbl: 'High' };
+    if (v >= 0.339) return { cls: 'lafk-b5', col: '#0C735C', fw: 600, lbl: 'Medium' };
+    if (v >= 0.223) return { cls: 'lafk-b10', col: '#875F00', fw: 500, lbl: 'Acceptable' };
+    return { cls: 'lafk-b0', col: '#5F6771', fw: 400, lbl: 'Below cutoff' };
+  }
+
+  function renderKinaseDetailPanel({ sp, subLabel, subAcc, selData, limit = 5, stale, onAtlasUpdate }) {
+    const top = selData.kinases.slice(0, limit);
+    ensureLiviaAtlasPairs(sp.id, subAcc, top.map((k) => k.kinase_accession), stale, onAtlasUpdate);
+    const base = atlasBaseUrl();
+    return `<div class="lafk-panel">
+      <div class="lafk-panel-hd">
+        <b>${esc(subLabel)} ${esc(selData.unp_residue_name + selData.unp_residue_number)}</b>
+        <span>ETD@10 = <b>${Number(selData.site_prediction_confidence).toFixed(2)}</b></span>
+        ${tierPill(sp, selData.site_prediction_confidence, selData.confidence_classification)}
+        <span style="color:#64748B">· Top candidate ${esc(sp.label)} Ser/Thr kinases (out of ${selData.kinases.length})</span>
+      </div>
+      <div class="lafk-tw"><table class="lafk-tbl">
+        <thead><tr><th class="c">Rank</th><th>Kinase</th><th>Group / Family</th><th class="n">AFK P(k,s)</th><th class="n">LIVIA Atlas iLIS</th><th>Atlas</th></tr></thead>
+        <tbody>${top.map((k, i) => {
+          const hit = atlasPairCache.get(`${sp.id}:${subAcc}:${k.kinase_accession}`);
+          let ilisCell = '<span style="color:#94A3B8">Checking…</span>';
+          let linkCell = '<span style="color:#94A3B8">—</span>';
+          if (hit) {
+            if (hit.tested && Number.isFinite(hit.best)) {
+              const b = atlasIlisBand(hit.best);
+              ilisCell = `<b style="color:${b.col};font-weight:${b.fw}">${hit.best.toFixed(3)}</b> <span class="lafk-tier ${b.cls}">${b.lbl}</span>`;
+              linkCell = `<a class="lafk-link" href="${base}#/${sp.id}/${encodeURIComponent(hit.subKey)}/${encodeURIComponent(hit.row.key)}" target="_blank" rel="noopener" title="Open ${esc(subLabel)} × ${esc(k.kinase_name || k.kinase_accession)} in LIVIA Atlas (2D contacts &amp; 3D structure)">Open pair ↗</a>`;
+            } else if (hit.row) {
+              ilisCell = `<span style="color:#64748B">${hit.hasTested ? 'Not folded' : 'Below cutoff / not folded'}</span>`;
+              linkCell = `<a class="lafk-link" href="${base}#/${sp.id}/${encodeURIComponent(hit.row.key)}" target="_blank" rel="noopener" title="Open ${esc(k.kinase_name || k.kinase_accession)} in LIVIA Atlas">Kinase ↗</a>`;
+            } else {
+              ilisCell = '<span style="color:#64748B">Not in Atlas</span>';
+              linkCell = `<a class="lafk-link" href="https://alphafold.ebi.ac.uk/entry/${esc(k.kinase_accession)}" target="_blank" rel="noopener">AFDB ↗</a>`;
+            }
+          }
+          return `<tr>
+            <td class="c">#${i + 1}</td>
+            <td><b>${esc(k.kinase_name || k.kinase_accession)}</b> <span style="color:#64748B">${esc(k.kinase_accession)}</span></td>
+            <td style="color:#64748B">${esc([k.kinase_group, k.kinase_family].filter(Boolean).join(' / '))}</td>
+            <td class="n"><span class="lafk-band" style="${probStyle(k.score)}">${Number(k.score).toFixed(2)}</span></td>
+            <td class="n">${ilisCell}</td>
+            <td>${linkCell}</td>
+          </tr>`;
+        }).join('')}</tbody>
+      </table></div>
+    </div>`;
+  }
+
   function overlapOfSite(unpPos, chain) {
     const off = (chain && chain.offset) || 0;
     const localPos = unpPos - off;
@@ -457,13 +802,13 @@
     const hasIface = (clir && clir.size > 0) || (lir && lir.size > 0);
     if (!hasIface) return { localPos, cls: 'none', label: 'No 3D interface', tip: 'No LIR/cLIR contacts on this chain in the selected model' };
     const dc = minDist(localPos, clir);
-    if (dc === 0) return { localPos, cls: 'direct', label: 'Direct cLIR', tip: `Residue ${localPos} directly contacts the partner (cLIR: PAE ≤ 12 Å, Cβ ≤ 8 Å)` };
-    if (dc <= 5) return { localPos, cls: 'direct', label: `Direct cLIR (±${dc} aa)`, tip: `Residue ${localPos} sits within ${dc} aa of a cLIR contact` };
+    if (dc === 0) return { localPos, cls: 'direct', label: 'At cLIR', tip: `Residue ${localPos} is at a predicted contact residue (cLIR: PAE ≤ 12 Å, Cβ ≤ 8 Å)` };
+    if (dc <= 5) return { localPos, cls: 'direct', label: `Near cLIR (±${dc} aa)`, tip: `Residue ${localPos} is within ${dc} aa in sequence of a predicted contact residue (cLIR; 1D sequence offset, not 3D distance)` };
     const dl = minDist(localPos, lir);
-    if (dl === 0) return { localPos, cls: 'lir', label: 'In LIR', tip: `Residue ${localPos} is in the local interaction interface (PAE ≤ 12 Å)` };
-    if (dl <= 5) return { localPos, cls: 'lir', label: `LIR (±${dl} aa)`, tip: `Residue ${localPos} sits within ${dl} aa of a LIR contact` };
+    if (dl === 0) return { localPos, cls: 'lir', label: 'In LIR', tip: `Residue ${localPos} is at a local interaction interface residue (LIR: PAE ≤ 12 Å)` };
+    if (dl <= 5) return { localPos, cls: 'lir', label: `Near LIR (±${dl} aa)`, tip: `Residue ${localPos} is within ${dl} aa in sequence of a LIR residue (1D sequence offset)` };
     const dist = Math.min(dc, dl);
-    return { localPos, cls: 'distal', label: `Distal (${dist} aa)`, tip: `${dist} residues from nearest LIR/cLIR contact (distal motif / steric site)` };
+    return { localPos, cls: 'distal', label: `Distal (${dist} aa)`, tip: `${dist} aa in sequence from nearest LIR/cLIR contact` };
   }
 
   function buildAf3Json(kinName, kinSeq, subName, subSeq) {
@@ -576,7 +921,7 @@
         <span><i class="lafk-dot" style="background:#526277"></i>Low</span>
         <span style="color:#64748B">· click any site to inspect kinases</span>`
       : `<span><b>${yLabel}</b> (height)</span>
-        <span><i class="lafk-dot" style="background:#0B7A61"></i>Direct cLIR</span>
+        <span><i class="lafk-dot" style="background:#0B7A61"></i>At/near cLIR</span>
         <span><i class="lafk-dot" style="background:#2471A3"></i>In LIR</span>
         <span><i class="lafk-dot" style="background:#7C8B9E"></i>Distal</span>
         <span><i class="lafk-dot" style="background:#94A3B8"></i>No interface</span>
@@ -806,32 +1151,16 @@
           if (isLoad) {
             detailHtml = `<div class="lafk-panel" style="color:#64748B">Loading candidate upstream kinases for ${esc(cur.sub.sym || cur.sub.chainId)} residue ${selectedPos}…</div>`;
           } else if (selData && Array.isArray(selData.kinases)) {
-            detailHtml = `<div class="lafk-panel">
-              <div class="lafk-panel-hd">
-                <b>${esc(cur.sub.sym || cur.sub.chainId)} ${esc(selData.unp_residue_name + selData.unp_residue_number)}</b>
-                <span>ETD@10 = <b>${Number(selData.site_prediction_confidence).toFixed(2)}</b></span>
-                ${tierPill(cur.sp, selData.site_prediction_confidence, selData.confidence_classification)}
-                <span style="color:#64748B">· Top candidate ${esc(cur.sp.label)} Ser/Thr kinases (out of ${selData.kinases.length})</span>
-              </div>
-              <div class="lafk-tw"><table class="lafk-tbl">
-                <thead><tr><th class="c">Rank</th><th>Kinase</th><th>Group / Family</th><th class="n">AFK P(k,s)</th></tr></thead>
-                <tbody>${selData.kinases.slice(0, 5).map((k, i) => `<tr>
-                  <td class="c">#${i + 1}</td>
-                  <td><b>${esc(k.kinase_name || k.kinase_accession)}</b> <span style="color:#64748B">${esc(k.kinase_accession)}</span></td>
-                  <td style="color:#64748B">${esc([k.kinase_group, k.kinase_family].filter(Boolean).join(' / '))}</td>
-                  <td class="n"><span class="lafk-band" style="${probStyle(k.score)}">${Number(k.score).toFixed(2)}</span></td>
-                </tr>`).join('')}</tbody>
-              </table></div>
-            </div>`;
+            detailHtml = renderKinaseDetailPanel({ sp: cur.sp, subLabel: cur.sub.sym || cur.sub.chainId, subAcc: cur.subAcc, selData, limit: 5, stale, onAtlasUpdate: render });
           }
 
           contentEl.innerHTML = `<div class="lafk-head">
-              <div class="lafk-sub"><b>${esc(chLbl(cur.sub))}</b> ${cur.kinSum ? `<span class="lafk-tag">${esc(cur.kinSum.kinase_group || 'Ser/Thr')} kinase</span> ` : ''}(UniProt ${esc(cur.subAcc)}) · ${fmtInt(enr.length)} Ser/Thr sites · ${directList.length ? `<b>${directList.length}</b> near 3D cLIR` : nearList.length ? `<b>${nearList.length}</b> in 3D LIR` : 'no sites in 3D LIR/cLIR'}</div>
+              <div class="lafk-sub"><b>${esc(chLbl(cur.sub))}</b> ${cur.kinSum ? `<span class="lafk-tag">${esc(cur.kinSum.kinase_group || 'Ser/Thr')} kinase</span> ` : ''}(UniProt ${esc(cur.subAcc)}) · ${fmtInt(enr.length)} Ser/Thr sites · ${directList.length ? `<b>${directList.length}</b> at/near cLIR (±5 aa)` : nearList.length ? `<b>${nearList.length}</b> in 3D LIR` : 'no sites in 3D LIR/cLIR'}</div>
               <div class="lafk-ctl">
                 ${dirBtns}
                 <div class="lafk-seg" role="group">
                   <button type="button" data-pf="near" class="${eff === 'near' ? 'on' : ''}">Near interface (${nearList.length})</button>
-                  <button type="button" data-pf="direct" class="${eff === 'direct' ? 'on' : ''}">Direct cLIR (${directList.length})</button>
+                  <button type="button" data-pf="direct" class="${eff === 'direct' ? 'on' : ''}">At/near cLIR (${directList.length})</button>
                   <button type="button" data-pf="all" class="${eff === 'all' ? 'on' : ''}">All (${enr.length})</button>
                 </div>
               </div>
@@ -904,7 +1233,7 @@
         const subLen = cur.sub.len || Math.max(1, ...enr.map((s) => s.pos));
 
         contentEl.innerHTML = `<div class="lafk-head">
-            <div class="lafk-sub">${esc(chLbl(cur.kin))} <span class="lafk-tag">${esc(cur.kinSum.kinase_group || 'Ser/Thr')} kinase</span> → <b>${esc(chLbl(cur.sub))}</b> (UniProt ${esc(cur.subAcc)}) · ${fmtInt(enr.length)} Ser/Thr sites · ${nDirect ? `<b>${nDirect}</b> near 3D cLIR contact` : 'no displayed site within 5 aa of cLIR'}</div>
+            <div class="lafk-sub">${esc(chLbl(cur.kin))} <span class="lafk-tag">${esc(cur.kinSum.kinase_group || 'Ser/Thr')} kinase</span> → <b>${esc(chLbl(cur.sub))}</b> (UniProt ${esc(cur.subAcc)}) · ${fmtInt(enr.length)} Ser/Thr sites · ${nDirect ? `<b>${nDirect}</b> at/near cLIR (±5 aa)` : 'no displayed site within 5 aa in sequence of cLIR'}</div>
             <div class="lafk-ctl">
               ${dirBtns}
               <div class="lafk-seg" role="group">
@@ -1095,32 +1424,16 @@
       if (isLoad) {
         detailHtml = `<div class="lafk-panel" style="color:#64748B">Loading candidate Ser/Thr kinases for ${esc(cur.chain.sym || cur.chain.chainId)} residue ${selectedPos}…</div>`;
       } else if (selData && Array.isArray(selData.kinases)) {
-        detailHtml = `<div class="lafk-panel">
-          <div class="lafk-panel-hd">
-            <b>${esc(cur.chain.sym || cur.chain.chainId)} ${esc(selData.unp_residue_name + selData.unp_residue_number)}</b>
-            <span>ETD@10 = <b>${Number(selData.site_prediction_confidence).toFixed(2)}</b></span>
-            ${tierPill(cur.sp, selData.site_prediction_confidence, selData.confidence_classification)}
-            <span style="color:#64748B">· Top candidate ${esc(cur.sp.label)} Ser/Thr kinases (out of ${selData.kinases.length})</span>
-          </div>
-          <div class="lafk-tw"><table class="lafk-tbl">
-            <thead><tr><th class="c">Rank</th><th>Kinase</th><th>Group / Family</th><th class="n">AFK P(k,s)</th></tr></thead>
-            <tbody>${selData.kinases.slice(0, 5).map((k, i) => `<tr>
-              <td class="c">#${i + 1}</td>
-              <td><b>${esc(k.kinase_name || k.kinase_accession)}</b> <span style="color:#64748B">${esc(k.kinase_accession)}</span></td>
-              <td style="color:#64748B">${esc([k.kinase_group, k.kinase_family].filter(Boolean).join(' / '))}</td>
-              <td class="n"><span class="lafk-band" style="${probStyle(k.score)}">${Number(k.score).toFixed(2)}</span></td>
-            </tr>`).join('')}</tbody>
-          </table></div>
-        </div>`;
+        detailHtml = renderKinaseDetailPanel({ sp: cur.sp, subLabel: cur.chain.sym || cur.chain.chainId, subAcc: cur.ph.acc, selData, limit: 5, stale, onAtlasUpdate: renderPtm });
       }
 
       contentEl.innerHTML = `<div class="lafk-head">
-          <div class="lafk-sub"><b>${esc(sideLbl(cur))}</b> (UniProt ${esc(cur.ph.acc)}) · ${fmtInt(cur.enr.length)} Ser/Thr sites · ${cur.nDirect ? `<b>${cur.nDirect}</b> near 3D cLIR` : cur.nLir ? `<b>${cur.nLir}</b> inside 3D LIR` : 'no sites in 3D LIR/cLIR'}</div>
+          <div class="lafk-sub"><b>${esc(sideLbl(cur))}</b> (UniProt ${esc(cur.ph.acc)}) · ${fmtInt(cur.enr.length)} Ser/Thr sites · ${cur.nDirect ? `<b>${cur.nDirect}</b> at/near cLIR (±5 aa)` : cur.nLir ? `<b>${cur.nLir}</b> inside 3D LIR` : 'no sites in 3D LIR/cLIR'}</div>
           <div class="lafk-ctl">
             ${sideBtns}
             <div class="lafk-seg" role="group">
               <button type="button" data-pf="near" class="${eff === 'near' ? 'on' : ''}">Near interface (${nearList.length})</button>
-              <button type="button" data-pf="direct" class="${eff === 'direct' ? 'on' : ''}">Direct cLIR (${directList.length})</button>
+              <button type="button" data-pf="direct" class="${eff === 'direct' ? 'on' : ''}">At/near cLIR (${directList.length})</button>
               <button type="button" data-pf="all" class="${eff === 'all' ? 'on' : ''}">All (${cur.enr.length})</button>
             </div>
             <button type="button" class="lafk-btn" id="lafk-hide">Hide ▴</button>
@@ -1276,24 +1589,7 @@
       if (loadingSite) {
         panelHtml = `<div class="lafk-panel" style="color:#64748B">Loading candidate Ser/Thr kinases for ${esc(sym || subData.acc)} residue ${selectedPos}…</div>`;
       } else if (inspectedSite && Array.isArray(inspectedSite.kinases)) {
-        panelHtml = `<div class="lafk-panel">
-          <div class="lafk-panel-hd">
-            <b>${esc(inspectedSite.unp_residue_name + inspectedSite.unp_residue_number)}</b>
-            <span>ETD@10 = <b>${Number(inspectedSite.site_prediction_confidence).toFixed(2)}</b></span>
-            ${tierPill(sp, inspectedSite.site_prediction_confidence, inspectedSite.confidence_classification)}
-            <span style="color:#64748B">· Top 10 candidate ${esc(sp.label)} Ser/Thr kinases (out of ${inspectedSite.kinases.length})</span>
-          </div>
-          <div class="lafk-tw"><table class="lafk-tbl">
-            <thead><tr><th class="c">Rank</th><th>Kinase</th><th>Group / Family</th><th class="n">AFK P(k,s)</th><th>AFDB</th></tr></thead>
-            <tbody>${inspectedSite.kinases.slice(0, 10).map((k, idx) => `<tr>
-              <td class="c">#${idx + 1}</td>
-              <td><b>${esc(k.kinase_name || k.kinase_accession)}</b> <span style="color:#64748B">${esc(k.kinase_accession)}</span></td>
-              <td style="color:#64748B">${esc([k.kinase_group, k.kinase_family].filter(Boolean).join(' / '))}</td>
-              <td class="n"><span class="lafk-band" style="${probStyle(k.score)}">${Number(k.score).toFixed(2)}</span></td>
-              <td><a href="https://alphafold.ebi.ac.uk/entry/${esc(k.kinase_accession)}" target="_blank" rel="noopener" style="color:#2471A3">AFDB ↗</a></td>
-            </tr>`).join('')}</tbody>
-          </table></div>
-        </div>`;
+        panelHtml = renderKinaseDetailPanel({ sp, subLabel: sym || subData.acc, subAcc: subData.acc, selData: inspectedSite, limit: 10, stale, onAtlasUpdate: render });
       }
 
       contentEl.innerHTML = `<div class="lafk-head">
