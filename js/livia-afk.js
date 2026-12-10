@@ -32,9 +32,10 @@
     const st = document.createElement('style');
     st.id = 'livia-afk-css';
     st.textContent = `
-.lafk-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-start;gap:10px;margin-bottom:10px}
+.lafk-head{display:flex;flex-direction:column;align-items:stretch;gap:8px;margin-bottom:10px}
 .lafk-sub{font-size:13px;color:#526277;line-height:1.45;margin-top:2px}
-.lafk-ctl{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.lafk-ctl{display:flex;flex-wrap:wrap;align-items:center;gap:6px;width:100%}
+#lafk-hide,#lafk-af3{margin-left:auto}
 .lafk-subbar{display:flex;flex-wrap:wrap;align-items:center;gap:5px;margin:0 0 8px}
 .lafk-sublbl{font-size:12px;font-weight:600;color:#475569;margin-right:2px}
 .lafk-subbar button{border:1px solid #cbd5e1;background:#fff;border-radius:6px;padding:3px 9px;font:500 12px/1.3 system-ui,-apple-system,sans-serif;color:#334155;cursor:pointer;white-space:nowrap}
@@ -877,14 +878,19 @@
       .slice(0, 7);
     const labelPos = new Set();
     const placedX = [];
+    const selItem = selectedPos ? inWin.find((d) => d.pos === selectedPos) : null;
+    if (selItem) {
+      placedX.push(xOf(selItem.ovl ? selItem.ovl.localPos : selItem.pos));
+      labelPos.add(selItem.pos);
+    }
     for (const d of rankedForLabel) {
+      if (d.pos === selectedPos) continue;
       const lp = d.ovl ? d.ovl.localPos : d.pos;
       const xx = xOf(lp);
-      if (placedX.some((px) => Math.abs(px - xx) < 42) && d.pos !== selectedPos) continue;
+      if (placedX.some((px) => Math.abs(px - xx) < 42)) continue;
       placedX.push(xx);
       labelPos.add(d.pos);
     }
-    if (selectedPos) labelPos.add(selectedPos);
 
     let lollies = '';
     let labels = '';
@@ -1027,6 +1033,7 @@
             rank: rIdx >= 0 ? rIdx + 1 : sorted.length + 1,
             totalKinases: sorted.length || sp.totalKinases,
             top3: sorted.slice(0, 3),
+            kinases: sorted,
           };
         });
         return { kind: 'ks', kin: job.kin, kinSum: job.sum, sub: job.sub, subAcc: ph.acc, sp, sites };
@@ -1232,6 +1239,25 @@
         const subSeq = cur.sub.seq || '';
         const subLen = cur.sub.len || Math.max(1, ...enr.map((s) => s.pos));
 
+        const selKsSite = selectedPos ? shown.find((s) => s.pos === selectedPos) : null;
+        const ksDetailHtml = (selKsSite && Array.isArray(selKsSite.kinases))
+          ? renderKinaseDetailPanel({
+              sp: cur.sp,
+              subLabel: cur.sub.sym || cur.sub.chainId,
+              subAcc: cur.subAcc,
+              selData: {
+                unp_residue_name: selKsSite.res,
+                unp_residue_number: selKsSite.pos,
+                site_prediction_confidence: selKsSite.etd,
+                confidence_classification: selKsSite.tier,
+                kinases: selKsSite.kinases,
+              },
+              limit: 5,
+              stale,
+              onAtlasUpdate: render,
+            })
+          : '';
+
         contentEl.innerHTML = `<div class="lafk-head">
             <div class="lafk-sub">${esc(chLbl(cur.kin))} <span class="lafk-tag">${esc(cur.kinSum.kinase_group || 'Ser/Thr')} kinase</span> → <b>${esc(chLbl(cur.sub))}</b> (UniProt ${esc(cur.subAcc)}) · ${fmtInt(enr.length)} Ser/Thr sites · ${nDirect ? `<b>${nDirect}</b> at/near cLIR (±5 aa)` : 'no displayed site within 5 aa in sequence of cLIR'}</div>
             <div class="lafk-ctl">
@@ -1260,6 +1286,7 @@
               <td class="lafk-topks">${s.top3.map((k) => k.kinase_accession === cur.kinSum.kinase_accession ? `<b>${esc(k.kinase_name)} (${Number(k.score).toFixed(2)})</b>` : `${esc(k.kinase_name)} (${Number(k.score).toFixed(2)})`).join(' · ')}</td>
             </tr>`).join('')}</tbody>
           </table></div>${shown.length > 12 ? `<div class="lafk-pager"><button type="button" class="lafk-btn" id="lafk-more">${showAllRows ? `Show top 12 of ${shown.length}` : `Show all ${shown.length} sites`}</button></div>` : ''}` : '<div style="padding:8px 0;color:#64748B">No sites match this filter.</div>'}
+          ${ksDetailHtml}
           <div class="lafk-lic">Predictions from <a href="https://alphafold.ebi.ac.uk/entry/${esc(cur.subAcc)}" target="_blank" rel="noopener">AlphaFold Kinome (EMBL-EBI / Google DeepMind) ↗</a> · Basu et al. (2026) · <b>CC BY-NC 4.0 (non-commercial use only)</b>.</div>`;
 
         renderLollipopSvg(contentEl.querySelector('#lafk-svg'), {
