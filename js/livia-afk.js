@@ -35,7 +35,7 @@
 .lafk-head{display:flex;flex-direction:column;align-items:stretch;gap:8px;margin-bottom:10px}
 .lafk-sub{font-size:13px;color:#526277;line-height:1.45;margin-top:2px}
 .lafk-ctl{display:flex;flex-wrap:wrap;align-items:center;gap:6px;width:100%}
-#lafk-hide,#lafk-af3{margin-left:auto}
+#lafk-hide{margin-left:auto}
 .lafk-subbar{display:flex;flex-wrap:wrap;align-items:center;gap:5px;margin:0 0 8px}
 .lafk-sublbl{font-size:12px;font-weight:600;color:#475569;margin-right:2px}
 .lafk-subbar button{border:1px solid #cbd5e1;background:#fff;border-radius:6px;padding:3px 9px;font:500 12px/1.3 system-ui,-apple-system,sans-serif;color:#334155;cursor:pointer;white-space:nowrap}
@@ -812,22 +812,6 @@
     return { localPos, cls: 'distal', label: `Distal (${dist} aa)`, tip: `${dist} aa in sequence from nearest LIR/cLIR contact` };
   }
 
-  function buildAf3Json(kinName, kinSeq, subName, subSeq) {
-    const job = `AFK_${kinName}_${subName}_ATP_Mg`.replace(/[^\w.-]+/g, '_').slice(0, 64);
-    return JSON.stringify([{
-      name: job,
-      modelSeeds: [1],
-      sequences: [
-        { proteinChain: { sequence: kinSeq, count: 1 } },
-        { proteinChain: { sequence: subSeq, count: 1 } },
-        { ligand: { ligand: 'CCD_ADP', count: 1 } },
-        { ion: { ion: 'MG', count: 2 } },
-      ],
-      dialect: 'alphafoldserver',
-      version: 1,
-    }], null, 2);
-  }
-
   function renderLollipopSvg(svgHost, opts) {
     if (!svgHost) return;
     const {
@@ -1235,8 +1219,6 @@
         const emptyNote = (actionable.length === 0 && effMode === 'all')
           ? `<div class="lafk-note">No actionable or top-10 ranked sites for ${esc(cur.kin.sym || cur.kin.chainId)} → ${esc(cur.sub.sym || cur.sub.chainId)} (max AFK P = ${bestSite ? bestSite.prob.toFixed(2) : '0.00'}, best rank #${bestSite ? bestSite.rank : '—'} / ${bestSite ? bestSite.totalKinases : ''}); showing all ${enr.length} sites.</div>`
           : '';
-        const kinSeq = cur.kin.seq || '';
-        const subSeq = cur.sub.seq || '';
         const subLen = cur.sub.len || Math.max(1, ...enr.map((s) => s.pos));
 
         const selKsSite = selectedPos ? shown.find((s) => s.pos === selectedPos) : null;
@@ -1267,7 +1249,6 @@
                 <button type="button" data-f="top10" class="${effMode === 'top10' ? 'on' : ''}">Top-10 rank (${top10.length})</button>
                 <button type="button" data-f="all" class="${effMode === 'all' ? 'on' : ''}">All (${enr.length})</button>
               </div>
-              ${kinSeq && subSeq ? '<button type="button" class="lafk-btn" id="lafk-af3" title="Download AlphaFold 3 JSON with ADP and 2 Mg²⁺ cofactors">↓ AF3 JSON (ADP+Mg²⁺)</button>' : ''}
             </div>
           </div>
           ${multiDirBar}
@@ -1307,18 +1288,6 @@
           tr.onmouseleave = () => sync3dHover(frameId, cur.sub.chainId, 0, cur.sub.len);
           tr.onclick = () => { selectedPos = pos; render(); sync3dFocus(frameId, cur.sub.chainId, lpos, cur.sub.len); };
         });
-        const dlBtn = contentEl.querySelector('#lafk-af3');
-        if (dlBtn) {
-          dlBtn.onclick = () => {
-            const json = buildAf3Json(cur.kin.sym || cur.kin.chainId, kinSeq, cur.sub.sym || cur.sub.chainId, subSeq);
-            const u = URL.createObjectURL(new Blob([json], { type: 'application/json' }));
-            const a = document.createElement('a');
-            a.href = u;
-            a.download = `afk_${cur.kin.sym || 'K'}_${cur.sub.sym || 'S'}_af3.json`.replace(/[^\w.-]+/g, '_');
-            a.click();
-            setTimeout(() => URL.revokeObjectURL(u), 3000);
-          };
-        }
         cardEl.style.display = '';
         if (root.LiviaSubnav && root.LiviaSubnav.refresh) root.LiviaSubnav.refresh();
       };
