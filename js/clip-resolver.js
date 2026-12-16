@@ -190,7 +190,7 @@
   // seed check below and resolveStructure (a failed call is not remembered, so a retry can succeed)
   const _uniSeqMemo = new Map();
   function _uniSeq(acc) {
-    if (!_uniSeqMemo.has(acc)) _uniSeqMemo.set(acc, _json(`https://rest.uniprot.org/uniprotkb/${acc}?fields=sequence,gene_names,organism_name&format=json`)
+    if (!_uniSeqMemo.has(acc)) _uniSeqMemo.set(acc, _json(`https://rest.uniprot.org/uniprotkb/${acc}?fields=accession,sequence,gene_names,organism_name&format=json`)
       .catch(() => { _uniSeqMemo.delete(acc); return null; }));
     return _uniSeqMemo.get(acc);
   }
@@ -389,16 +389,20 @@
       } catch (e) {}
     }
     if (!chosen) chosen = found.candidates[0];
-    const acc = chosen.acc;
+    let acc = chosen.acc;
     // canonical UniProt sequence == the AFDB structure's sequence/numbering; used to align
     // the predicted (isoform/construct) sequence and remap cLIR residue coordinates.
     let structSeq = null, structLen = null, geneName = chosen.gene || null, organism = chosen.organism || null, taxonId = chosen.tax || null;
-    if (found.exact && !chosen.isoform && !chosen.viaUniParc && organism) {   // the chain IS this entry's canonical sequence: nothing to fetch
+    if (found.exact && !chosen.isoform && !chosen.viaUniParc && organism && (cifUrl || needCif === false)) {   // the chain IS this entry's canonical sequence: nothing to fetch
       structSeq = _cleanSeq(seq); structLen = structSeq.length;
-    } else if (chosen.viaSibling && organism) {                                 // same canonical sequence as the verified parent
+    } else if (chosen.viaSibling && organism && (cifUrl || needCif === false)) {                                 // same canonical sequence as the verified parent
       structSeq = found.parentSeq; structLen = structSeq.length;
     } else try {
       const sd = await _uniSeq(acc);
+      if (sd && sd.primaryAccession && sd.primaryAccession !== acc) {
+        acc = sd.primaryAccession;
+        if (!cifUrl && needCif !== false) cifUrl = await _afdbCif(acc);
+      }
       if (sd && sd.sequence) { structSeq = sd.sequence.value; structLen = sd.sequence.length; }
       if (sd && sd.genes && sd.genes[0] && sd.genes[0].geneName) geneName = sd.genes[0].geneName.value;
       if (sd && sd.organism && sd.organism.scientificName) organism = sd.organism.scientificName;
