@@ -1,0 +1,407 @@
+#!/usr/bin/env python3
+"""
+LIVIA Cross-Browser Stress, Chaos & Live Health Test Suite
+===========================================================
+Tests LIVIA across Chromium, Firefox, and WebKit (Safari engine),
+multiple viewports (desktop, small Windows laptop, mobile), offline/proxy chaos
+injection, high-load multichain/cLIP stress, and upstream endpoint health.
+
+Examples:
+  python3 tests/run_cross_browser_stress.py --target local --engines chromium,firefox,webkit
+  python3 tests/run_cross_browser_stress.py --target live --engines chromium,firefox,webkit --include-upstream-health
+"""
+from __future__ import annotations
+
+import argparse
+import functools
+import http.server
+import json
+import socketserver
+import threading
+import time
+import urllib.error
+import urllib.request
+from pathlib import Path
+from typing import Any
+
+from playwright.sync_api import sync_playwright
+
+REPO_DIR = Path(__file__).resolve().parent.parent
+LIVE_BASE_URL = "https://flyark.github.io/LIVIA/"
+UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/120.0.0.0 Safari/537.36"
+
+BENIGN_CONSOLE_SUBSTRINGS = (
+    "xr-spatial-tracking",
+    "goatcounter",
+    "favicon.ico",
+)
+
+
+class _QuietHandler(http.server.SimpleHTTPRequestHandler):
+    def log_message(self, format: str, *args: Any) -> None:
+        pass
+
+
+class _ReusableTCPServer(socketserver.ThreadingMixIn, socketserver.TCPServer):
+    allow_reuse_address = True
+    daemon_threads = True
+
+
+def start_local_server() -> tuple[_ReusableTCPServer, str]:
+    handler = functools.partial(_QuietHandler, directory=str(REPO_DIR))
+    srv = _ReusableTCPServer(("127.0.0.1", 0), handler)
+    port = srv.server_address[1]
+    t = threading.Thread(target=srv.serve_forever, daemon=True)
+    t.start()
+    return srv, f"http://127.0.0.1:{port}/"
+
+
+def probe_upstreams() -> list[dict[str, Any]]:
+    probes = [
+        ("livia_pages_root", "https://flyark.github.io/LIVIA/", {200}, {}),
+        ("livia_seqindex_shard", "https://flyark.github.io/LIVIA-seqindex/t/06.txt", {200}, {}),
+        ("afdb_api_p04412", "https://alphafold.ebi.ac.uk/api/prediction/P04412", {200}, {}),
+        (
+            "livia_proxy_pages_s3",
+            "https://livia-proxy.pages.dev/?predictome=data_split_00.tar&range=0-511",
+            {206},
+            {"Origin": "https://flyark.github.io", "Referer": "https://flyark.github.io/LIVIA/"},
+        ),
+        (
+            "livia_proxy_workers_s3",
+            "https://livia-proxy.flyark.workers.dev/?predictome=data_split_00.tar&range=0-511",
+            {206},
+            {"Origin": "https://flyark.github.io", "Referer": "https://flyark.github.io/LIVIA/"},
+        ),
+        ("flyrnai_flypredictome_web", "https://www.flyrnai.org/tools/fly_predictome/web/", {200}, {}),
+    ]
+    results: list[dict[str, Any]] = []
+    for name, url, expect_codes, extra_hdr in probes:
+        t0 = time.time()
+        try:
+            hdrs = {"User-Agent": UA, **extra_hdr}
+            req = urllib.request.Request(url, headers=hdrs)
+            with urllib.request.urlopen(req, timeout=12) as resp:
+                resp.read(256)
+                code = resp.status
+                ok = code in expect_codes
+                results.append({"name": name, "url": url, "status": code, "ok": ok, "ms": round((time.time() - t0) * 1000)})
+        except urllib.error.HTTPError as e:
+            results.append({"name": name, "url": url, "status": e.code, "ok": e.code in expect_codes, "ms": round((time.time() - t0) * 1000)})
+        except Exception as e:
+            results.append({"name": name, "url": url, "status": f"ERR:{e}", "ok": False, "ms": round((time.time() - t0) * 1000)})
+    return results
+
+
+def _attach_error_collectors(page) -> tuple[list[str], list[str]]:
+    page_errors: list[str] = []
+    console_errors: list[str] = []
+
+    def on_page_err(err):
+        page_errors.append(str(err))
+
+    def on_console(msg):
+        if msg.type == "error":
+            txt = msg.text
+            if not any(b in txt.lower() for b in BENIGN_CONSOLE_SUBSTRINGS):
+                console_errors.append(txt)
+
+    page.on("pageerror", on_page_err)
+    page.on("console", on_console)
+    return page_errors, console_errors
+
+
+def _run_case(name: str, engine_name: str, browser, base_url: str, target: str, out_dir: Path, fn) -> dict[str, Any]:
+    t0 = time.time()
+    ctx = browser.new_context(viewport={"width": 1440, "height": 900})
+    page = ctx.new_page()
+    page.set_default_timeout(45000)
+    page_errors, console_errors = _attach_error_collectors(page)
+    try:
+        detail = fn(page, base_url, target)
+        if page_errors:
+            raise AssertionError(f"Uncaught pageerror(s): {page_errors[:3]}")
+        return {
+            "engine": engine_name,
+            "case": name,
+            "status": "PASS",
+            "ms": round((time.time() - t0) * 1000),
+            "detail": detail,
+            "console_errors": console_errors[:5],
+        }
+    except Exception as exc:
+        shot_path = out_dir / f"FAIL_{engine_name}_{name}.png"
+        try:
+            page.screenshot(path=str(shot_path), full_page=False)
+        except Exception:
+            pass
+        return {
+            "engine": engine_name,
+            "case": name,
+            "status": "FAIL",
+            "ms": round((time.time() - t0) * 1000),
+            "error": str(exc),
+            "page_errors": page_errors[:5],
+            "console_errors": console_errors[:5],
+            "screenshot": str(shot_path),
+        }
+    finally:
+        ctx.close()
+
+
+def case_landing_responsive(page, base_url: str, target: str) -> str:
+    vps = [("desktop", 1440, 900), ("laptop_1366", 1366, 768), ("mobile", 390, 844)]
+    checked = []
+    for label, w, h in vps:
+        page.set_viewport_size({"width": w, "height": h})
+        resp = page.goto(base_url, wait_until="domcontentloaded")
+        assert resp is not None and resp.status == 200, f"{label}: HTTP {resp.status if resp else None}"
+        page.wait_for_selector("header, nav, .hero, main, h1", state="visible")
+        ov = page.evaluate("document.documentElement.scrollWidth - window.innerWidth")
+        if label != "mobile":
+            assert ov <= 4, f"{label} horizontal overflow {ov}px"
+        checked.append(f"{label}(ov={ov}px)")
+    return ", ".join(checked)
+
+
+def case_universal_af3_dimer(page, base_url: str, target: str) -> str:
+    page.goto(base_url + "universal.html", wait_until="domcontentloaded")
+    page.wait_for_function("typeof loadExample === 'function'")
+    page.evaluate("loadExample('alphafold3')")
+    # Wait until summary/model score cards or table rows render
+    page.wait_for_function(
+        """() => {
+            const txt = document.body.innerText || '';
+            const hasScores = /0\\.[5-9]\\d{2}/.test(txt) && /TP53|P53|MDM2/i.test(txt);
+            const canvases = Array.from(document.querySelectorAll('canvas')).filter(c => c.width > 0 && c.height > 0);
+            return hasScores && canvases.length >= 2;
+        }""",
+        timeout=60000,
+    )
+    txt = page.evaluate("document.body.innerText")
+    assert "NaN" not in txt and "undefined" not in txt, "Found NaN or undefined in universal.html text"
+    n_canvas = page.evaluate("Array.from(document.querySelectorAll('canvas')).filter(c => c.width > 0 && c.height > 0).length")
+    return f"AF3 p53-MDM2 loaded, {n_canvas} canvases"
+
+
+def case_universal_offline_airgap(page, base_url: str, target: str) -> str:
+    ex_zip = REPO_DIR / "examples" / "esmfold2_p53_mdm2.zip"
+    if target != "local" or not ex_zip.exists():
+        return "SKIPPED (offline file upload test runs on local checkout)"
+
+    import tempfile
+    import zipfile
+
+    local_origin = base_url.rstrip("/")
+
+    def intercept(route):
+        url = route.request.url
+        if url.startswith(local_origin) or url.startswith("data:") or url.startswith("blob:"):
+            route.continue_()
+        else:
+            route.abort("internetdisconnected")
+
+    page.route("**/*", intercept)
+    page.goto(base_url + "universal.html", wait_until="domcontentloaded")
+    # Extract raw model/PAE files so offline test verifies pure-local scoring without CDN zip libs
+    with tempfile.TemporaryDirectory() as tmpd:
+        with zipfile.ZipFile(ex_zip) as zf:
+            zf.extractall(tmpd)
+        raw_files = [str(p) for p in sorted(Path(tmpd).rglob("*")) if p.is_file() and not p.name.startswith(".")]
+        page.set_input_files("#file-input", raw_files)
+        page.wait_for_function(
+            """() => {
+                const txt = document.body.innerText || '';
+                return /iLIS/i.test(txt) && /0\\.\\d{2,3}/.test(txt) &&
+                       Array.from(document.querySelectorAll('canvas')).some(c => c.width > 0 && c.height > 0);
+            }""",
+            timeout=45000,
+        )
+        n_canvas = page.evaluate("Array.from(document.querySelectorAll('canvas')).filter(c => c.width > 0 && c.height > 0).length")
+    return f"Offline airgap local prediction scored cleanly ({n_canvas} canvases)"
+
+
+def case_universal_multichain_stress(page, base_url: str, target: str) -> str:
+    page.goto(base_url + "universal.html", wait_until="domcontentloaded")
+    page.wait_for_function("typeof loadExample === 'function'")
+    page.evaluate("loadExample('cct')")
+    page.wait_for_function(
+        """() => {
+            const txt = document.body.innerText || '';
+            const canvases = Array.from(document.querySelectorAll('canvas')).filter(c => c.width > 0 && c.height > 0);
+            return (/CCT|TRiC/i.test(txt) || /Chain/i.test(txt)) && canvases.length >= 2;
+        }""",
+        timeout=65000,
+    )
+    # Cycle through interactive map buttons if present without throwing errors
+    clicked = page.evaluate(
+        """() => {
+            const btns = Array.from(document.querySelectorAll('button, [role="tab"]'))
+                .filter(b => b.offsetParent !== null && /PAE|LIS|cLIS|Linear|Circular|3D/i.test(b.textContent || ''));
+            let n = 0;
+            for (const b of btns.slice(0, 6)) { try { b.click(); n++; } catch (e) {} }
+            return n;
+        }"""
+    )
+    page.wait_for_timeout(600)
+    n_canvas = page.evaluate("Array.from(document.querySelectorAll('canvas')).filter(c => c.width > 0 && c.height > 0).length")
+    return f"9-chain CCT stress loaded, {clicked} tab clicks, {n_canvas} canvases"
+
+
+def case_clip_egfr_canonical_3d(page, base_url: str, target: str) -> str:
+    if target == "local":
+        # livia-proxy restricts ACAO to https://flyark.github.io; relay locally in Playwright so WebKit allows 127.0.0.1
+        def _proxy_cors(route):
+            try:
+                resp = route.fetch(headers={**route.request.headers, "origin": "https://flyark.github.io"})
+                hdrs = dict(resp.headers)
+                hdrs["access-control-allow-origin"] = "*"
+                route.fulfill(response=resp, headers=hdrs)
+            except Exception:
+                route.abort()
+
+        page.route("https://livia-proxy.pages.dev/**", _proxy_cors)
+        page.route("https://livia-proxy.flyark.workers.dev/**", _proxy_cors)
+    page.goto(base_url + "clip.html", wait_until="domcontentloaded")
+    page.wait_for_selector('a.load-ex[data-gene="Egfr"]', state="visible")
+    page.click('a.load-ex[data-gene="Egfr"]')
+    page.wait_for_function(
+        """() => {
+            const hm = document.getElementById('heatmap');
+            const badge = document.body.innerText || '';
+            return hm && hm.width > 0 && hm.height > 0 &&
+                   (/AFDB P04412/i.test(badge) || /No 3D structure/i.test(badge));
+        }""",
+        timeout=60000,
+    )
+    txt = page.evaluate("document.body.innerText")
+    assert "No 3D structure" not in txt, f"Secondary accession 3D failure still present in clip.html for Egfr"
+    assert "P04412" in txt, "Expected resolved canonical UniProt accession P04412 in clip.html"
+    return "Egfr heatmap + canonical P04412 AFDB 3D resolved"
+
+
+def case_proxy_failover_chaos(page, base_url: str, target: str) -> str:
+    intercepted = []
+
+    def fail_pages_dev(route):
+        intercepted.append(route.request.url)
+        route.fulfill(status=500, body="chaos-injected-500")
+
+    page.route("https://livia-proxy.pages.dev/**", fail_pages_dev)
+    page.goto(base_url + "clip.html", wait_until="domcontentloaded")
+    page.wait_for_selector('a.load-ex[data-gene="Egfr"]', state="visible")
+    page.click('a.load-ex[data-gene="Egfr"]')
+    page.wait_for_function(
+        """() => {
+            const hm = document.getElementById('heatmap');
+            const cl = document.getElementById('cluster-info');
+            return hm && hm.width > 0 && hm.height > 0 && cl && /BioGRID/i.test(cl.innerText || '');
+        }""",
+        timeout=60000,
+    )
+    return f"Chaos proxy 500 survived (intercepted {len(intercepted)} pages.dev call(s))"
+
+
+def case_live_monomer_dimer(page, base_url: str, target: str) -> str:
+    page.goto(base_url + "monomer.html?id=P04637", wait_until="domcontentloaded")
+    page.wait_for_function(
+        """() => /TP53|P04637/i.test(document.body.innerText || '') &&
+                 Array.from(document.querySelectorAll('canvas, iframe')).length >= 1""",
+        timeout=45000,
+    )
+    page.goto(base_url + "dimer.html?id=AF-0000000213687609", wait_until="domcontentloaded")
+    page.wait_for_function(
+        """() => /0\\.\\d{2,3}/.test(document.body.innerText || '') &&
+                 Array.from(document.querySelectorAll('canvas')).some(c => c.width > 0)""",
+        timeout=45000,
+    )
+    return "monomer P04637 & dimer AF-0000000213687609 rendered"
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--engines", default="chromium,firefox,webkit")
+    ap.add_argument("--target", choices=("local", "live"), default="local")
+    ap.add_argument("--base-url", default=None)
+    ap.add_argument("--out-dir", default=str(REPO_DIR / "tests" / "stress_artifacts"))
+    ap.add_argument("--json-report", default=None)
+    ap.add_argument("--include-upstream-health", action="store_true")
+    ap.add_argument("--strict-upstream", action="store_true")
+    args = ap.parse_args()
+
+    out_dir = Path(args.out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    engines = [e.strip() for e in args.engines.split(",") if e.strip()]
+
+    srv = None
+    if args.base_url:
+        base_url = args.base_url if args.base_url.endswith("/") else args.base_url + "/"
+    elif args.target == "live":
+        base_url = LIVE_BASE_URL
+    else:
+        srv, base_url = start_local_server()
+
+    cases = [
+        ("landing_responsive", case_landing_responsive),
+        ("universal_af3_dimer", case_universal_af3_dimer),
+        ("universal_offline_airgap", case_universal_offline_airgap),
+        ("universal_multichain_stress", case_universal_multichain_stress),
+        ("clip_egfr_canonical_3d", case_clip_egfr_canonical_3d),
+        ("proxy_failover_chaos", case_proxy_failover_chaos),
+    ]
+    if args.target == "live" or args.include_upstream_health:
+        cases.append(("live_monomer_dimer", case_live_monomer_dimer))
+
+    report: dict[str, Any] = {
+        "target": args.target,
+        "base_url": base_url,
+        "engines": engines,
+        "results": [],
+        "upstreams": [],
+    }
+
+    try:
+        with sync_playwright() as p:
+            for eng in engines:
+                launcher = getattr(p, eng)
+                launch_kw: dict[str, Any] = {"headless": True}
+                if eng == "chromium":
+                    launch_kw["args"] = [
+                        "--enable-webgl",
+                        "--use-gl=angle",
+                        "--use-angle=swiftshader",
+                        "--enable-unsafe-swiftshader",
+                        "--ignore-gpu-blocklist",
+                    ]
+                browser = launcher.launch(**launch_kw)
+                try:
+                    for cname, cfn in cases:
+                        res = _run_case(cname, eng, browser, base_url, args.target, out_dir, cfn)
+                        report["results"].append(res)
+                        tag = "PASS" if res["status"] == "PASS" else "FAIL"
+                        msg = res.get("detail") if tag == "PASS" else res.get("error", "")
+                        print(f"[{tag}] {eng:8s} | {cname:28s} | {res['ms']:5d} ms | {msg}")
+                finally:
+                    browser.close()
+
+        if args.target == "live" or args.include_upstream_health:
+            report["upstreams"] = probe_upstreams()
+            print("\n=== Upstream Health Probes ===")
+            for u in report["upstreams"]:
+                print(f"[{'OK' if u['ok'] else 'ALERT'}] {u['name']:26s} -> {u['status']} ({u['ms']} ms)")
+    finally:
+        if srv is not None:
+            srv.shutdown()
+
+    if args.json_report:
+        Path(args.json_report).write_text(json.dumps(report, indent=2), encoding="utf-8")
+    else:
+        (out_dir / "stress_report.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
+
+    n_fail = sum(1 for r in report["results"] if r["status"] != "PASS")
+    up_fail = sum(1 for u in report["upstreams"] if not u["ok"]) if args.strict_upstream else 0
+    return 1 if (n_fail > 0 or up_fail > 0) else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

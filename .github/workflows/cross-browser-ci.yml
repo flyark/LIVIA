@@ -1,0 +1,72 @@
+name: Cross-Browser Stress CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  cross-browser:
+    name: ${{ matrix.os }} / ${{ matrix.browser }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            browser: chromium
+          - os: ubuntu-latest
+            browser: firefox
+          - os: ubuntu-latest
+            browser: webkit
+          - os: windows-latest
+            browser: chromium
+          - os: windows-latest
+            browser: firefox
+          - os: macos-latest
+            browser: chromium
+          - os: macos-latest
+            browser: webkit
+
+    steps:
+      - name: Checkout LIVIA
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Playwright
+        run: python -m pip install --upgrade pip playwright numpy scipy
+
+      - name: Install browser binary (${{ matrix.browser }})
+        shell: bash
+        run: |
+          if [ "${{ runner.os }}" = "Linux" ]; then
+            python -m playwright install --with-deps ${{ matrix.browser }}
+          else
+            python -m playwright install ${{ matrix.browser }}
+          fi
+
+      - name: Run LIVIA cross-browser stress & chaos suite
+        run: >
+          python tests/run_cross_browser_stress.py
+          --target local
+          --engines ${{ matrix.browser }}
+          --out-dir stress_out_${{ matrix.os }}_${{ matrix.browser }}
+          --json-report stress_out_${{ matrix.os }}_${{ matrix.browser }}/report.json
+
+      - name: Run multimodal edge-case invariants (Linux Chromium)
+        if: matrix.os == 'ubuntu-latest' && matrix.browser == 'chromium'
+        run: python tests/run_edge_suite.py
+
+      - name: Upload stress artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: livia-stress-${{ matrix.os }}-${{ matrix.browser }}
+          path: stress_out_${{ matrix.os }}_${{ matrix.browser }}
+          retention-days: 14

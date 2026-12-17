@@ -1,0 +1,132 @@
+name: Daily Live Health Monitor
+
+on:
+  schedule:
+    - cron: "0 9 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  live-monitor:
+    name: Live LIVIA + Upstream Health
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout LIVIA
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Playwright browsers
+        run: |
+          python -m pip install --upgrade pip playwright
+          python -m playwright install --with-deps chromium webkit
+
+      - name: Run live cross-engine + upstream probes
+        id: monitor
+        continue-on-error: true
+        run: >
+          python tests/run_cross_browser_stress.py
+          --target live
+          --engines chromium,webkit
+          --include-upstream-health
+          --strict-upstream
+          --out-dir live_out
+          --json-report live_out/live_health.json
+
+      - name: Upload live monitor report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: livia-live-health-report
+          path: live_out
+          retention-days: 14
+
+      - name: Open or resolve live-health alert issue
+        if: always()
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const label = 'live-health-alert';
+            try {
+              await github.rest.issues.createLabel({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                name: label,
+                color: 'd93f0b',
+                description: 'Automated alert from Daily Live Health Monitor'
+              });
+            } catch (_) {}
+
+            let report = { results: [], upstreams: [] };
+            try {
+              report = JSON.parse(fs.readFileSync('live_out/live_health.json', 'utf8'));
+            } catch (_) {}
+
+            const badTests = (report.results || []).filter(r => r.status !== 'PASS');
+            const badUpstreams = (report.upstreams || []).filter(u => !u.ok);
+            const failed = '${{ steps.monitor.outcome }}' !== 'success' || badTests.length > 0 || badUpstreams.length > 0;
+
+            const existing = await github.rest.issues.listForRepo({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              state: 'open',
+              labels: label
+            });
+            const runUrl = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
+
+            if (failed) {
+              const lines = [
+                `Automated live monitor detected failure(s) at ${new Date().toISOString()}.`,
+                `Workflow run: ${runUrl}`,
+                ''
+              ];
+              if (badTests.length) {
+                lines.push('### Failing Browser Checks');
+                for (const t of badTests) lines.push(`- \`${t.engine} / ${t.case}\`: ${t.error || 'failed'}`);
+                lines.push('');
+              }
+              if (badUpstreams.length) {
+                lines.push('### Failing Upstream Endpoints');
+                for (const u of badUpstreams) lines.push(`- \`${u.name}\` (${u.url}): \`${u.status}\``);
+                lines.push('');
+              }
+              const body = lines.join('\n');
+              if (existing.data.length) {
+                await github.rest.issues.createComment({
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  issue_number: existing.data[0].number,
+                  body
+                });
+              } else {
+                await github.rest.issues.create({
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  title: '[Live Health Alert] LIVIA / Upstream endpoint failure detected',
+                  body,
+                  labels: [label]
+                });
+              }
+            } else if (existing.data.length) {
+              await github.rest.issues.createComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: existing.data[0].number,
+                body: `All LIVIA live browser checks and upstream endpoints passed again in ${runUrl}. Auto-closing alert.`
+              });
+              await github.rest.issues.update({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: existing.data[0].number,
+                state: 'closed'
+              });
+            }
+
+            if (failed) core.setFailed('Live LIVIA health check reported failure(s).');
