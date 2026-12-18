@@ -410,12 +410,30 @@ def load_zip_and_process(page, port: int, zip_path: Path, disable_wasm: bool = F
     if disable_wasm:
         page.evaluate("() => { window.LiviaWasm = null; }")
     page.set_input_files("#file-input", str(zip_path))
-    page.wait_for_function("() => !document.getElementById('btn-process').disabled", timeout=60000)
-    page.click("#btn-process")
+    # universal.html may auto-process uploads and hide #btn-process.
     page.wait_for_function(
-        "() => uniState.modelPairs && uniState.modelPairs.length > 0 && document.querySelectorAll('#pairs-tbody tr').length > 0",
+        """() => {
+            const done = uniState.modelPairs && uniState.modelPairs.length > 0 && document.querySelectorAll('#pairs-tbody tr').length > 0;
+            const btn = document.getElementById('btn-process');
+            const readyBtn = btn && btn.offsetParent !== null && !btn.disabled;
+            return !!(done || readyBtn);
+        }""",
         timeout=60000,
     )
+    has_rows = page.evaluate("() => document.querySelectorAll('#pairs-tbody tr').length > 0")
+    if not has_rows:
+        btn_ready = page.evaluate(
+            """() => {
+                const btn = document.getElementById('btn-process');
+                return !!(btn && btn.offsetParent !== null && !btn.disabled);
+            }"""
+        )
+        if btn_ready:
+            page.click("#btn-process")
+        page.wait_for_function(
+            "() => uniState.modelPairs && uniState.modelPairs.length > 0 && document.querySelectorAll('#pairs-tbody tr').length > 0",
+            timeout=60000,
+        )
     page.wait_for_timeout(150)
 
     state = page.evaluate("""() => {
@@ -496,7 +514,16 @@ def main():
     with tempfile.TemporaryDirectory(prefix="livia_edge_suite_") as td:
         fixtures = build_all_fixtures(Path(td))
         with sync_playwright() as p:
-            browser = p.chromium.launch(headless=True)
+            browser = p.chromium.launch(
+                headless=True,
+                args=[
+                    "--enable-webgl",
+                    "--use-gl=angle",
+                    "--use-angle=swiftshader",
+                    "--enable-unsafe-swiftshader",
+                    "--ignore-gpu-blocklist",
+                ],
+            )
             context = browser.new_context(viewport={"width": 1400, "height": 900})
             results = {}
 
