@@ -511,7 +511,7 @@ def main():
             failures.append(f"[FAIL] {case}: {msg}")
             print(f"  [FAIL] {case}: {msg}")
 
-    with tempfile.TemporaryDirectory(prefix="livia_edge_suite_") as td:
+    with tempfile.TemporaryDirectory(prefix="livia_edge_suite_", ignore_cleanup_errors=True) as td:
         fixtures = build_all_fixtures(Path(td))
         with sync_playwright() as p:
             browser = p.chromium.launch(

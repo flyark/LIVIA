@@ -16,6 +16,7 @@ import argparse
 import functools
 import http.server
 import json
+import os
 import socketserver
 import threading
 import time
@@ -242,7 +243,7 @@ def case_universal_offline_airgap(page, base_url: str, target: str) -> str:
     page.route("**/*", intercept)
     page.goto(base_url + "universal.html", wait_until="domcontentloaded")
     # Extract raw model/PAE files so offline test verifies pure-local scoring without CDN zip libs
-    with tempfile.TemporaryDirectory() as tmpd:
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmpd:
         with zipfile.ZipFile(ex_zip) as zf:
             zf.extractall(tmpd)
         raw_files = [str(p) for p in sorted(Path(tmpd).rglob("*")) if p.is_file() and not p.name.startswith(".")]
@@ -424,6 +425,9 @@ def main() -> int:
                         tag = "PASS" if res["status"] == "PASS" else "FAIL"
                         msg = res.get("detail") if tag == "PASS" else res.get("error", "")
                         print(f"[{tag}] {eng:8s} | {cname:28s} | {res['ms']:5d} ms | {msg}")
+                        if tag == "FAIL" and os.environ.get("GITHUB_ACTIONS") == "true":
+                            clean_msg = str(msg).replace("\r", " ").replace("\n", " ")
+                            print(f"::error::[{eng}/{cname}] {clean_msg}")
                 finally:
                     browser.close()
 

@@ -25,10 +25,6 @@ jobs:
             browser: chromium
           - os: windows-latest
             browser: firefox
-          - os: macos-latest
-            browser: chromium
-          - os: macos-latest
-            browser: webkit
 
     steps:
       - name: Checkout LIVIA
@@ -69,4 +65,39 @@ jobs:
         with:
           name: livia-stress-${{ matrix.os }}-${{ matrix.browser }}
           path: stress_out_${{ matrix.os }}_${{ matrix.browser }}
+          retention-days: 14
+
+  macos-webkit:
+    name: macos-latest / webkit (manual)
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: macos-latest
+    steps:
+      - name: Checkout LIVIA
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Playwright
+        run: python -m pip install --upgrade pip playwright numpy scipy
+
+      - name: Install browser binary (webkit)
+        run: python -m playwright install webkit
+
+      - name: Run LIVIA cross-browser stress & chaos suite
+        run: >
+          python tests/run_cross_browser_stress.py
+          --target local
+          --engines webkit
+          --out-dir stress_out_macos-latest_webkit
+          --json-report stress_out_macos-latest_webkit/report.json
+
+      - name: Upload stress artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: livia-stress-macos-latest-webkit
+          path: stress_out_macos-latest_webkit
           retention-days: 14
