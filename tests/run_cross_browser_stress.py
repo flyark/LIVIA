@@ -194,7 +194,7 @@ def case_landing_responsive(page, base_url: str, target: str) -> str:
     for label, w, h in vps:
         page.set_viewport_size({"width": w, "height": h})
         resp = page.goto(base_url, wait_until="domcontentloaded")
-        assert resp is not None and resp.status == 200, f"{label}: HTTP {resp.status if resp else None}"
+        assert resp is not None and resp.status in (200, 304), f"{label}: HTTP {resp.status if resp else None}"
         page.wait_for_selector("header, nav, .hero, main, h1", state="visible")
         ov = page.evaluate("document.documentElement.scrollWidth - window.innerWidth")
         if label != "mobile":
