@@ -531,9 +531,10 @@ def main():
                 page = context.new_page()
                 st, perrs, cerrs = load_zip_and_process(page, port, zpath)
                 results[cname] = st
-                # Filter out WebGL-unavailable console messages in headless without GPU
+                # Filter out WebGL-unavailable and benign browser permission-policy / analytics console messages in headless CI
+                _benign_c = ("WebGL", "reprCount", "xr-spatial-tracking", "goatcounter", "favicon.ico")
                 non_webgl_p = [e for e in perrs if "WebGL" not in e]
-                non_webgl_c = [e for e in cerrs if "WebGL" not in e and "reprCount" not in e]
+                non_webgl_c = [e for e in cerrs if not any(b in e for b in _benign_c)]
 
                 print(f"\n=== {cname} === names={st['chainNames']} sizes={st['chainSizes']} types={st['chainTypes']} coords={st['coordsLen']} caCoords={st['caCoordsLen']} pae={st['paeLen']}")
                 check(cname, len(non_webgl_p) == 0 and len(non_webgl_c) == 0, f"JS errors: {non_webgl_p} {non_webgl_c}")
