@@ -531,8 +531,12 @@ def main():
                 page = context.new_page()
                 st, perrs, cerrs = load_zip_and_process(page, port, zpath)
                 results[cname] = st
-                # Filter out WebGL-unavailable and benign browser permission-policy / analytics console messages in headless CI
-                _benign_c = ("WebGL", "reprCount", "xr-spatial-tracking", "goatcounter", "favicon.ico")
+                # Filter out WebGL-unavailable and narrow benign headless messages, logging every exclusion
+                _benign_c = ("WebGL", "reprCount", "Permissions policy violation: xr-spatial-tracking", "gc.zgo.at", "goatcounter.com", "favicon.ico")
+                assert not any(b in "TypeError: Cannot read properties of undefined" for b in _benign_c), "Benign filter too broad!"
+                filtered_c = [e for e in cerrs if any(b in e for b in _benign_c)]
+                if filtered_c:
+                    print(f"  [filtered-benign] {cname}: {filtered_c}")
                 non_webgl_p = [e for e in perrs if "WebGL" not in e]
                 non_webgl_c = [e for e in cerrs if not any(b in e for b in _benign_c)]
 

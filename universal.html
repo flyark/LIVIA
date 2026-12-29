@@ -1061,7 +1061,7 @@
 <script src="js/livia-reported.js?v=20261203"></script>
 <script src="js/livia-afk.js?v=20261210"></script>
 <script src="js/livia-scripts.js?v=20260627"></script>
-<script src="js/livia-viewer.js?v=20261203"></script>
+<script src="js/livia-viewer.js?v=20261229"></script>
 <script src="js/livia-util.js?v=20261203"></script>
 <script src="js/livia-colors.js?v=20261010a"></script>
 <script src="js/livia-subnav.js?v=20261203"></script>
@@ -1579,6 +1579,7 @@ async function handleInputFiles(fileList, customJobName) {
     // click would run processFiles with platform=null (fallback: generic, wrong PAE source).
     _setProcessDisabled(true);
     uniState._lastPredName = null;
+    uniState._preserveSelection = null;
     uniState.loadedFiles = {}; uniState._srcHintKey = null; uniState._customJobName = customJobName || null;
     _preparsedPAE.clear();
     if (typeof _COORDS_CACHE !== 'undefined') _COORDS_CACHE.clear();
@@ -1847,6 +1848,7 @@ async function selectJob(jobName) {
     const epoch = (uniState.loadEpoch = (uniState.loadEpoch || 0) + 1);
     _setProcessDisabled(true);
     uniState._lastPredName = null;
+    uniState._preserveSelection = null;
     { const ps = document.getElementById('prediction-select'); if (ps) ps.innerHTML = ''; const psWrap = document.getElementById('prediction-selector'); if (psWrap) psWrap.style.display = 'none'; syncPredStepper(); }
     uniState.loadedFiles = {}; uniState._srcHintKey = null; uniState._customJobName = null;
     _preparsedPAE.clear();
@@ -4867,7 +4869,20 @@ async function processFiles(epoch) {
         if (modelIndices.length === 0) throw new Error(`No models found for "${selectedPred}".`);
 
         // Switching to a different prediction group clears per-prediction chain annotations/selections
-        // while re-running the same group (e.g. changing cutoffs) preserves resolved labels.
+        // while re-running the same group (e.g. changing cutoffs) preserves resolved labels and selection.
+        if (uniState._lastPredName && uniState._lastPredName === selectedPred && uniState.currentPairKey) {
+            const prevSeed = String(document.getElementById('seed-select')?.value ?? '0');
+            const prevLabel = (prevSeed !== 'avg' && uniState.modelData && uniState.modelData[+prevSeed])
+                ? (uniState.modelData[+prevSeed].label || null)
+                : null;
+            uniState._preserveSelection = {
+                pairKey: uniState.currentPairKey,
+                modelIdx: prevSeed,
+                modelLabel: prevLabel,
+            };
+        } else {
+            uniState._preserveSelection = null;
+        }
         if (uniState._lastPredName && uniState._lastPredName !== selectedPred) {
             uniState.chainGenes = {};
             uniCustomLabels = {};
@@ -6262,6 +6277,39 @@ function displayResults(results, jobName) {
         }
     }
     const autoSelectIdx = String(bestIdx);
+    const pres = uniState._preserveSelection;
+    uniState._preserveSelection = null;
+    let selKey = autoSelectKey;
+    let selIdx = autoSelectIdx;
+    let preservedSelection = false;
+    if (pres && pairKeys.includes(pres.pairKey)) {
+        selKey = pres.pairKey;
+        preservedSelection = true;
+        if (pres.modelIdx === 'avg' && hasMultipleModels) {
+            selIdx = 'avg';
+        } else if (!hasMultipleModels) {
+            selIdx = '0';
+        } else {
+            let matchedMi = -1;
+            if (pres.modelLabel) {
+                matchedMi = (uniState.modelData || []).findIndex((md, i) => md && md.label === pres.modelLabel && perModelSym[i] && perModelSym[i][selKey]);
+            }
+            if (matchedMi < 0) {
+                const cand = parseInt(pres.modelIdx, 10);
+                if (Number.isFinite(cand) && perModelSym[cand] && perModelSym[cand][selKey]) matchedMi = cand;
+            }
+            if (matchedMi >= 0) {
+                selIdx = String(matchedMi);
+            } else {
+                let b = 0, bVal = -1;
+                for (let mi = 0; mi < perModelSym.length; mi++) {
+                    const mv = perModelSym[mi][selKey];
+                    if (mv && mv.iLIS > bVal) { bVal = mv.iLIS; b = mi; }
+                }
+                selIdx = String(b);
+            }
+        }
+    }
 
     // A pair is negative when it misses BOTH 10% FPR iLIS cutoffs: best model < 0.223 and average of
     // models < 0.072 (either one reaching its cutoff keeps the pair). With a single model there is no
@@ -6294,7 +6342,8 @@ function displayResults(results, jobName) {
                 const mv = perModelSym[mi][key];
                 const isBestModel = sortedMi.indexOf(mi) === 0;
                 const tr = document.createElement('tr');
-                tr.className = ((isFirstPair && mi === bestIdx) ? 'clickable selected' : 'clickable') + (isBestModel ? '' : ' compact-hide') + negCls;
+                const isInitSel = (key === selKey && String(mi) === selIdx);
+                tr.className = (isInitSel ? 'clickable selected' : 'clickable') + (isBestModel ? '' : ' compact-hide') + negCls;
                 if (isBestModel && pi > 0) tr.style.borderTop = '3px solid #2471A3';
                 tr.dataset.pairkey = key; tr.dataset.model = String(mi);
                 tr.dataset.ci = mv.ci; tr.dataset.cj = mv.cj;
@@ -6307,7 +6356,7 @@ function displayResults(results, jobName) {
             }
             // Average row — auto-selected for first pair
             const avgTr = document.createElement('tr');
-            avgTr.className = 'clickable avg-row compact-hide' + negCls;
+            avgTr.className = (key === selKey && selIdx === 'avg' ? 'clickable selected ' : 'clickable ') + 'avg-row compact-hide' + negCls;
             avgTr.dataset.pinned = 'true';
             avgTr.dataset.pairkey = key; avgTr.dataset.model = 'avg';
             avgTr.dataset.ci = avg.ci; avgTr.dataset.cj = avg.cj;
@@ -6317,7 +6366,7 @@ function displayResults(results, jobName) {
         } else {
             // Single model row — auto-selected for first pair
             const tr = document.createElement('tr');
-            tr.className = (isFirstPair ? 'clickable selected' : 'clickable') + negCls;
+            tr.className = (key === selKey ? 'clickable selected' : 'clickable') + negCls;
             tr.dataset.pairkey = key; tr.dataset.model = '0';
             tr.dataset.ci = avg.ci; tr.dataset.cj = avg.cj; tr.dataset.best = '1';
             tr.onclick = () => selectRow(key, '0', tr);
@@ -6340,6 +6389,16 @@ function displayResults(results, jobName) {
         const wantCompact = !!(offerCompact && savedPref && savedPref.compactPairs);
         if (cmpLbl) cmpLbl.style.display = offerCompact ? 'inline-flex' : 'none';
         if (cmpCb) { cmpCb.checked = wantCompact; setCompactPairsShown(wantCompact); }
+        if (wantCompact && preservedSelection && selKey) {
+            const selRowEl = tbody.querySelector(`tr[data-pairkey="${CSS.escape(selKey)}"][data-model="${selIdx}"]`);
+            if (selRowEl && selRowEl.classList.contains('compact-hide')) {
+                if (!uniState._expandedCompactPairs) uniState._expandedCompactPairs = new Set();
+                uniState._expandedCompactPairs.add(selKey);
+                tbody.querySelectorAll(`tr[data-pairkey="${CSS.escape(selKey)}"].compact-hide`).forEach(tr => tr.classList.add('pair-exp-open'));
+                const eb = tbody.querySelector(`.pair-exp-btn[data-expkey="${CSS.escape(selKey)}"]`);
+                if (eb) eb.textContent = eb.textContent.replace('\u25b8', '\u25be');
+            }
+        }
         const hasStruct = !uniState.noStructure && Object.keys(uniState.structureContents || {}).length > 0;
         const rfBar = document.getElementById('refold-export-bar');
         const rfJump = document.getElementById('summary-refold-jump');
@@ -6422,17 +6481,20 @@ function displayResults(results, jobName) {
         window.LiviaUI.collapseInput('upload-card', metaTxt, 'Change files \u25be');
         window.LiviaUI.syncScriptSummary();
     }
-    const _multiSelOn = (document.getElementById('prediction-selector')?.style.display !== 'none') || !!document.getElementById('job-selector');
-    if (_multiSelOn) {
-        const _uc = document.getElementById('upload-card');
-        if (_uc) _uc.scrollIntoView({ behavior: 'auto', block: 'nearest' });
-    } else {
-        document.getElementById('results').scrollIntoView({ behavior: 'auto' });
+    if (!preservedSelection) {
+        const _multiSelOn = (document.getElementById('prediction-selector')?.style.display !== 'none') || !!document.getElementById('job-selector');
+        if (_multiSelOn) {
+            const _uc = document.getElementById('upload-card');
+            if (_uc) _uc.scrollIntoView({ behavior: 'auto', block: 'nearest' });
+        } else {
+            document.getElementById('results').scrollIntoView({ behavior: 'auto' });
+        }
     }
 
-    // Trigger data load for auto-selected first pair
+    // Trigger data load for selected pair/model (preserving manual selection on same-prediction recompute)
     if (pairKeys.length > 0) {
-        selectRow(autoSelectKey, autoSelectIdx, tbody.querySelector('tr.selected'));
+        const selTr = tbody.querySelector('tr.selected') || tbody.querySelector('tr.clickable');
+        selectRow(selKey, selIdx, selTr);
     }
 }
 
@@ -15375,6 +15437,6 @@ function resetUniPrefs() {
 <script data-goatcounter="https://livia.goatcounter.com/count"
         async src="https://gc.zgo.at/count.js"></script>
 <script src="js/livia-count.js?v=20261203"></script>
-<script src="js/livia-version.js?v=20261203"></script>
+<script src="js/livia-version.js?v=20261229"></script>
 </body>
 </html>

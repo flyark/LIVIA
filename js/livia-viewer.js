@@ -1133,10 +1133,80 @@ function focusMolstarResidue(frameId, chain, seqId, endSeqId) {
     const ch = String(chain), s = +seqId, e = +(endSeqId || seqId);
     focusMolstarSpans(frameId || 'viewer3d-frame', [{ chain: ch, start: s, end: e }]);
 }
+let _pngReqSeq = 0;
+const _pngReqs = new Map();
+let _pngListenerBound = false;
+function _sanitizePngFilename(name) {
+    let fn = String(name || 'livia_3d_structure.png').replace(/[^\w.-]+/g, '_');
+    if (!/\.png$/i.test(fn)) fn += '.png';
+    return fn;
+}
+function _triggerDataUriPngDownload(dataUri, filename) {
+    const safeFn = _sanitizePngFilename(filename);
+    const m = /^data:image\/png;base64,([A-Za-z0-9+/=]+)$/.exec(String(dataUri || ''));
+    if (!m) return { ok: false, filename: safeFn, error: 'Invalid PNG image data.' };
+    let u8;
+    try {
+        const bin = atob(m[1]);
+        u8 = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+    } catch (_e) {
+        return { ok: false, filename: safeFn, error: 'Could not decode PNG image data.' };
+    }
+    if (u8.length <= 64 || u8[0] !== 0x89 || u8[1] !== 0x50 || u8[2] !== 0x4E || u8[3] !== 0x47) {
+        return { ok: false, filename: safeFn, error: 'Captured image was empty or not a valid PNG.' };
+    }
+    const blob = new Blob([u8], { type: 'image/png' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = safeFn;
+    a.style.display = 'none';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => { try { URL.revokeObjectURL(url); } catch (_e) {} }, 10000);
+    return { ok: true, filename: safeFn, bytes: u8.length };
+}
+function _ensurePngListener() {
+    if (_pngListenerBound || typeof window === 'undefined') return;
+    _pngListenerBound = true;
+    window.addEventListener('message', (ev) => {
+        const d = ev && ev.data;
+        if (!d || d.type !== 'molstarPngResult') return;
+        const reqId = d.reqId || 0;
+        const entry = _pngReqs.get(reqId);
+        if (!entry) return;
+        if (entry.frame && entry.frame.contentWindow && ev.source !== entry.frame.contentWindow) return;
+        _pngReqs.delete(reqId);
+        clearTimeout(entry.timer);
+        if (d.ok && d.dataUri) {
+            entry.resolve(_triggerDataUriPngDownload(d.dataUri, d.filename || entry.filename));
+        } else {
+            entry.resolve({ ok: false, filename: entry.filename, error: d.error || '3D PNG capture failed.' });
+        }
+    });
+}
 function downloadMolstarPng(frameId, filename) {
-    const frame = document.getElementById(frameId || 'viewer3d-frame');
-    if (!frame || !frame.contentWindow) return;
-    _postToFrame(frame, { type: 'downloadPng', filename: filename || 'livia_3d_structure.png' });
+    const id = frameId || 'viewer3d-frame';
+    const fn = _sanitizePngFilename(filename);
+    const frame = document.getElementById(id);
+    const st = typeof _getV3dState === 'function' ? _getV3dState(id) : null;
+    if (!frame || !frame.contentWindow || (st && !st.structData)) {
+        return Promise.resolve({ ok: false, filename: fn, error: '3D structure is not loaded yet.' });
+    }
+    _ensurePngListener();
+    return new Promise((resolve) => {
+        const reqId = ++_pngReqSeq;
+        const timer = setTimeout(() => {
+            if (_pngReqs.has(reqId)) {
+                _pngReqs.delete(reqId);
+                resolve({ ok: false, filename: fn, error: '3D viewer is not ready (WebGL unavailable or still loading).' });
+            }
+        }, 6000);
+        _pngReqs.set(reqId, { frame, filename: fn, resolve, timer });
+        _postToFrame(frame, { type: 'downloadPng', reqId, filename: fn });
+    });
 }
 
 // ── Build complete Mol* viewer HTML page with MVS coloring ──
@@ -1638,29 +1708,34 @@ window.addEventListener('message', function(ev) {
         return;
     }
     if (ev.data.type === 'downloadPng') {
-        if (!_ready || !_viewer) return;
+        var reqId = ev.data.reqId || 0;
+        var fn = String(ev.data.filename || 'livia_3d_structure.png').replace(/[^\\w.-]+/g, '_');
+        if (!/\\.png$/i.test(fn)) fn += '.png';
+        if (!_ready || !_viewer) {
+            try { parent.postMessage({ type: 'molstarPngResult', reqId: reqId, ok: false, filename: fn, error: !_viewer ? '3D viewer unavailable (WebGL required).' : '3D structure is still loading.' }, '*'); } catch (_e0) {}
+            return;
+        }
         (async function() {
-            var fn = String(ev.data.filename || 'livia_3d_structure.png').replace(/[^\\w.-]+/g, '_');
-            if (!/\\.png$/i.test(fn)) fn += '.png';
             try {
+                var uri = '';
                 var sh = _viewer.plugin && _viewer.plugin.helpers && _viewer.plugin.helpers.viewportScreenshot;
                 if (sh) {
                     var cur = sh.behaviors.values.value;
                     sh.behaviors.values.next(Object.assign({}, cur, { transparent: true }));
-                    if (typeof sh.download === 'function') { sh.download(fn); return; }
-                    if (typeof sh.getImageDataUri === 'function') {
-                        var uri = await sh.getImageDataUri();
-                        var a0 = document.createElement('a');
-                        a0.href = uri; a0.download = fn; a0.click();
-                        return;
-                    }
+                    if (typeof sh.getImageDataUri === 'function') uri = await sh.getImageDataUri();
                 }
-                var cv = document.querySelector('canvas');
-                if (cv) {
-                    var a = document.createElement('a');
-                    a.href = cv.toDataURL('image/png'); a.download = fn; a.click();
+                if (!uri) {
+                    var cv = document.querySelector('canvas');
+                    if (cv && cv.width > 0 && cv.height > 0) uri = cv.toDataURL('image/png');
                 }
-            } catch (_ep) {}
+                if (uri && uri.indexOf('data:image/png') === 0 && uri.length > 64) {
+                    parent.postMessage({ type: 'molstarPngResult', reqId: reqId, ok: true, filename: fn, dataUri: uri }, '*');
+                } else {
+                    parent.postMessage({ type: 'molstarPngResult', reqId: reqId, ok: false, filename: fn, error: 'Could not capture 3D canvas (WebGL context unavailable).' }, '*');
+                }
+            } catch (_ep) {
+                try { parent.postMessage({ type: 'molstarPngResult', reqId: reqId, ok: false, filename: fn, error: (_ep && _ep.message) || '3D PNG capture failed.' }, '*'); } catch (_e1) {}
+            }
         })();
         return;
     }
@@ -2421,12 +2496,38 @@ function mountViewer3dPngButton() {
     btn.type = 'button';
     btn.id = 'viewer3d-png-btn';
     btn.textContent = '\u2193 3D PNG';
-    btn.title = 'Download a transparent-background PNG snapshot of the current 3D view';
+    const defaultTitle = 'Download a transparent-background PNG snapshot of the current 3D view';
+    btn.title = defaultTitle;
     btn.style.cssText = 'padding:0.25rem 0.6rem; border:1px solid #2471A3; border-radius:4px; background:#fff; cursor:pointer; font-size:0.78rem; color:#2471A3; font-weight:600; margin-right:0.35rem;';
-    btn.onclick = () => {
+    let resetTimer = null;
+    btn.onclick = async () => {
+        if (btn.disabled) return;
+        clearTimeout(resetTimer);
         const stem = (document.getElementById('result-title')?.textContent || document.getElementById('title')?.textContent || 'livia_3d')
             .replace(/Interaction Analysis Summary\s*[—:-]?\s*/i, '').trim() || 'livia_3d';
-        downloadMolstarPng('viewer3d-frame', `${stem}_3d.png`);
+        btn.disabled = true;
+        btn.textContent = 'Capturing\u2026';
+        btn.style.color = '#2471A3';
+        btn.style.borderColor = '#2471A3';
+        const res = await downloadMolstarPng('viewer3d-frame', `${stem}_3d.png`);
+        btn.disabled = false;
+        if (res && res.ok) {
+            btn.textContent = '\u2193 3D PNG';
+            btn.title = defaultTitle;
+            btn.style.color = '#2471A3';
+            btn.style.borderColor = '#2471A3';
+        } else {
+            btn.textContent = '\u26a0 3D not ready';
+            btn.title = (res && res.error) || defaultTitle;
+            btn.style.color = '#B35A12';
+            btn.style.borderColor = '#B35A12';
+            resetTimer = setTimeout(() => {
+                btn.textContent = '\u2193 3D PNG';
+                btn.title = defaultTitle;
+                btn.style.color = '#2471A3';
+                btn.style.borderColor = '#2471A3';
+            }, 3200);
+        }
     };
     bar.insertBefore(btn, bar.firstChild);
 }

@@ -287,6 +287,103 @@ def case_universal_multichain_stress(page, base_url: str, target: str) -> str:
     return f"9-chain CCT stress loaded, {clicked} tab clicks, {n_canvas} canvases"
 
 
+def case_universal_recompute_and_png(page, base_url: str, target: str) -> str:
+    page.goto(base_url + "universal.html", wait_until="domcontentloaded")
+    page.wait_for_function("typeof loadExample === 'function' && window.LIVIA_BUILD === '2026-12-29'", timeout=20000)
+    page.evaluate("loadExample('colabfold')")
+    page.wait_for_function(
+        """() => {
+            const rows = document.querySelectorAll('#pairs-tbody tr[data-model]');
+            const hasScores = /0\\.[5-9]\\d{2}/.test((document.body && document.body.innerText) || '');
+            return rows.length >= 2 && hasScores && document.querySelectorAll('#pairs-tbody tr.selected').length === 1;
+        }""",
+        timeout=65000,
+    )
+    # QA-01: Pick rank_001 explicitly, change PAE cutoff to 10, recompute, verify selection stays on rank_001
+    picked = page.evaluate(
+        """() => {
+            const rows = Array.from(document.querySelectorAll('#pairs-tbody tr[data-model]'));
+            const r1 = rows.find(r => /rank_001/i.test((r.querySelector('td') || {}).textContent || '')) || rows[0];
+            r1.click();
+            return {
+                model: r1.dataset.model,
+                pair: r1.dataset.pairkey,
+                label: (r1.querySelector('td') || {}).textContent.trim(),
+            };
+        }"""
+    )
+    page.wait_for_timeout(300)
+    page.evaluate(
+        """() => {
+            const inp = document.getElementById('pae-cutoff');
+            inp.value = '10';
+            inp.dispatchEvent(new Event('input', { bubbles: true }));
+            inp.dispatchEvent(new Event('change', { bubbles: true }));
+            document.getElementById('btn-recompute-cutoffs').click();
+        }"""
+    )
+    page.wait_for_function(
+        """() => {
+            const pae = window.__liviaAppliedCutoffs && window.__liviaAppliedCutoffs().pae;
+            const rows = document.querySelectorAll('#pairs-tbody tr[data-model]');
+            const btn = document.getElementById('btn-recompute-cutoffs');
+            return pae === 10 && rows.length >= 2 && btn && !btn.disabled && document.querySelectorAll('#pairs-tbody tr.selected').length === 1;
+        }""",
+        timeout=65000,
+    )
+    after = page.evaluate(
+        """() => {
+            const selTr = document.querySelector('#pairs-tbody tr.selected');
+            const seed = document.getElementById('seed-select').value;
+            const activeChips = Array.from(document.querySelectorAll('.model-selector .chip.active, .model-selector button.active, .model-selector .ms-chip.active'))
+                .map(el => el.dataset.model || el.textContent.trim());
+            return {
+                seed,
+                model: selTr ? selTr.dataset.model : null,
+                pair: selTr ? selTr.dataset.pairkey : null,
+                label: selTr ? (selTr.querySelector('td') || {}).textContent.trim() : '',
+                activeChips,
+            };
+        }"""
+    )
+    assert after["model"] == picked["model"] and after["seed"] == picked["model"] and after["pair"] == picked["pair"], (
+        f"Selection changed after PAE 10 recompute: before={picked} after={after}"
+    )
+
+    # QA-02: Verify 3D PNG button produces a valid PNG download when WebGL works, or explicit not-ready feedback otherwise
+    png_btn = page.locator("#viewer3d-png-btn")
+    png_status = "no-btn"
+    if png_btn.count() > 0:
+        png_res = page.evaluate(
+            """async () => {
+                // Trigger viewer3d-frame render if available
+                const fr = document.getElementById('viewer3d-frame');
+                if (fr && fr.scrollIntoView) fr.scrollIntoView({ behavior: 'auto', block: 'center' });
+                await new Promise(r => setTimeout(r, 1200));
+                if (typeof downloadMolstarPng === 'function') {
+                    return await downloadMolstarPng('viewer3d-frame', 'qa_test_3d.png');
+                }
+                return { ok: false, error: 'downloadMolstarPng missing' };
+            }"""
+        )
+        if png_res.get("ok"):
+            assert (png_res.get("bytes") or 0) > 64, f"PNG bytes too small: {png_res}"
+            png_status = f"PNG ok ({png_res.get('bytes')} B)"
+        else:
+            # Verify button itself surfaces explicit non-silent feedback rather than doing nothing
+            png_btn.click()
+            page.wait_for_function(
+                """() => {
+                    const b = document.getElementById('viewer3d-png-btn');
+                    return b && /Capturing|not ready|3D PNG/i.test(b.textContent || '');
+                }""",
+                timeout=10000,
+            )
+            png_status = f"PNG graceful fallback ({png_res.get('error')})"
+
+    return f"QA-01 kept {picked['label']} (model={after['model']}) on PAE 10 recompute; {png_status}; build=2026-12-29"
+
+
 def case_clip_egfr_canonical_3d(page, base_url: str, target: str) -> str:
     if target == "local":
         # livia-proxy restricts ACAO to https://flyark.github.io; relay locally in Playwright so WebKit allows 127.0.0.1
@@ -385,6 +482,7 @@ def main() -> int:
         ("universal_af3_dimer", case_universal_af3_dimer),
         ("universal_offline_airgap", case_universal_offline_airgap),
         ("universal_multichain_stress", case_universal_multichain_stress),
+        ("universal_recompute_and_png", case_universal_recompute_and_png),
         ("clip_egfr_canonical_3d", case_clip_egfr_canonical_3d),
         ("proxy_failover_chaos", case_proxy_failover_chaos),
     ]
