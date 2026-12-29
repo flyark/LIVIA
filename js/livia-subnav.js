@@ -18,7 +18,7 @@
     'use strict';
     const CSS = [
         '.livia-subnav { position: sticky; top: 0; z-index: 900; display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 1px;',   // tight enough for 14 sections on one line in the 1052px page
-        '  margin: 0 0 12px; padding: 6px 6px; background: rgba(248, 250, 252, 0.94); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);',
+        '  margin: 0 0 12px; padding: 9px 6px 5px; background: rgba(248, 250, 252, 0.94); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);',
         '  border: 1px solid #dde3ea; border-radius: 10px; box-shadow: 0 2px 10px rgba(26, 82, 118, 0.07); }',
         '.livia-subnav[hidden] { display: none; }',
         '.livia-subnav button { all: unset; cursor: pointer; font-size: 12px; font-weight: 500; line-height: 1.2; color: #4a5a6a; padding: 5px 4.5px; border-radius: 7px; white-space: nowrap; }',
@@ -29,7 +29,7 @@
         '.livia-subnav button.news { position: relative; color: #7a3208; background: #fdf0e6; }',
         '.livia-subnav button.news.on { color: #fff; background: #1a5276; }',
         // a corner badge, like an app's: it takes no room in the row, so the bar stays on one line
-        '.livia-subnav button.news::after { content: attr(data-badge); position: absolute; top: -5px; right: -4px; padding: 0 4px; min-width: 7px;',
+        '.livia-subnav button.news::after { content: attr(data-badge); position: absolute; top: -4px; right: -3px; padding: 0 4px; min-width: 7px;',
         '  border-radius: 7px; background: #d35400; color: #fff; font-size: 9.5px; font-weight: 700; line-height: 13px; text-align: center; pointer-events: none; }',
         '.livia-subnav button.pulse { animation: livia-news 0.9s ease-out 3; }',
         '@keyframes livia-news { 0% { box-shadow: 0 0 0 0 rgba(211, 84, 0, 0.6); } 100% { box-shadow: 0 0 0 10px rgba(211, 84, 0, 0); } }',
@@ -153,8 +153,12 @@
             news.set(card, { badge: b, title: 'New: ' + (title || b) }); toPulse.add(card);
             if (!raf) raf = requestAnimationFrame(rebuild);                 // the card may only now be showing
         }
+        function clearNews() {
+            news.clear(); toPulse.clear();
+            if (!raf) raf = requestAnimationFrame(rebuild);
+        }
         rebuild();
-        return (box.__liviaSubnav = { bar, rebuild, notify });
+        return (box.__liviaSubnav = { bar, rebuild, notify, clearNews });
     }
 
     function auto() { Array.prototype.forEach.call(document.querySelectorAll('[data-subnav]'), (el) => mount(el)); }
@@ -166,5 +170,10 @@
         const nav = host && (host.__liviaSubnav || mount(host));
         if (nav) nav.notify(el, badge, title);
     }
-    root.LiviaSubnav = { mount, notify };
+    function clear(el) {
+        const host = el && el.closest && el.closest('[data-subnav]');
+        const nav = host && host.__liviaSubnav;
+        if (nav && nav.clearNews) nav.clearNews();
+    }
+    root.LiviaSubnav = { mount, notify, clear };
 })(typeof window !== 'undefined' ? window : this);

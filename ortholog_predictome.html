@@ -92,7 +92,7 @@
             <a class="brand-home" href="index.html" aria-label="LIVIA Home"><svg class="brand-mark" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="12" fill="#1A5276"/><path d="M20 14V47H47" stroke="#fff" stroke-width="9" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg></a>
             <div>
                 <h1><span style="color:#2471A3;">LIVIA</span> &mdash; Ortholog Interactome</h1>
-            <p>Analyze ortholog protein interactions (human, mouse, zebrafish, worm, yeast) from <a href="https://www.flyrnai.org/tools/fly_predictome" target="_blank" rel="noopener" style="color:#2471A3;">FlyPredictome</a> (<a href="https://www.biorxiv.org/content/10.1101/2025.10.10.681672" target="_blank" rel="noopener" style="color:#2471A3;">Kim et al., 2025</a>)</p>
+            <p>Analyze ortholog protein interactions (human, mouse, zebrafish, worm, yeast, tick) from <a href="https://www.flyrnai.org/tools/fly_predictome" target="_blank" rel="noopener" style="color:#2471A3;">FlyPredictome</a> (<a href="https://www.biorxiv.org/content/10.1101/2025.10.10.681672" target="_blank" rel="noopener" style="color:#2471A3;">Kim et al., 2025</a>)</p>
             </div>
         </div>
         <div class="header-links">
@@ -134,7 +134,7 @@
         </div>
         <div class="in-body">
         <div style="display:flex; align-items:center; justify-content:space-between; gap:0.5rem; flex-wrap:wrap; margin-bottom:0.45rem;">
-            <div class="step-header" style="margin:0;"><a href="https://www.flyrnai.org/tools/fly_predictome" target="_blank" rel="noopener" class="step-link">FlyPredictome</a>&nbsp; Ortholog Interaction Lookup <button type="button" class="qi" data-tip="Precomputed ortholog PPI predictions for human, mouse, zebrafish, worm, and yeast from FlyPredictome (including the human kinase–TF screen of Kim et al., 2025). Search a gene or pair in the LIVIA Atlas, or paste a prediction page URL." aria-label="About ortholog lookup">?</button></div>
+            <div class="step-header" style="margin:0;"><a href="https://www.flyrnai.org/tools/fly_predictome" target="_blank" rel="noopener" class="step-link">FlyPredictome</a>&nbsp; Ortholog Interaction Lookup <button type="button" class="qi" data-tip="Precomputed ortholog PPI predictions for human, mouse, zebrafish, worm, yeast, and tick (I. scapularis) from FlyPredictome (including the human kinase–TF screen of Kim et al., 2025). Search a gene or pair in the LIVIA Atlas, or paste a prediction page URL." aria-label="About ortholog lookup">?</button></div>
             <button type="button" class="btn-sm in-collapse-btn" data-toggle-input="lookup-card">Hide search &#9652;</button>
         </div>
 
@@ -147,12 +147,13 @@
         <!-- Search by Gene panel -->
         <div id="search-panel" style="display:none;">
             <div class="url-row" style="position:relative;">
-                <select id="species-select" aria-label="Species" onchange="document.getElementById('pair-species-select').value=this.value" style="padding:0.5rem 0.4rem; border:2px solid #e0e0e0; border-radius:8px; font-size:0.85rem; background:white;">
+                <select id="species-select" aria-label="Species" onchange="onOrthoSpeciesChange(this.value)" style="padding:0.5rem 0.4rem; border:2px solid #e0e0e0; border-radius:8px; font-size:0.85rem; background:white;">
                     <option value="9606" selected>Human</option>
                     <option value="10090">Mouse</option>
                     <option value="7955">Zebrafish</option>
                     <option value="6239">Worm</option>
                     <option value="4932">Yeast</option>
+                    <option value="6945">Tick (I. scapularis)</option>
                 </select>
                 <div style="position:relative; flex:1;">
                     <input type="text" id="gene-search-input"
@@ -165,7 +166,7 @@
                 </div>
                 <button class="btn btn-primary" onclick="hideGeneAc();searchGene()">Search</button>
             </div>
-            <div style="display:flex; gap:0.4rem; flex-wrap:wrap; margin-top:0.5rem; align-items:center;">
+            <div id="ortho-gene-examples" style="display:flex; gap:0.4rem; flex-wrap:wrap; margin-top:0.5rem; align-items:center;">
                 <span style="font-size:0.8rem; color:#6B6B6B;">Examples:</span>
                 <button class="example-btn" onclick="document.getElementById('gene-search-input').value='CDK2';searchGene()">CDK2</button>
                 <button class="example-btn" onclick="document.getElementById('gene-search-input').value='TP53';searchGene()">TP53</button>
@@ -180,12 +181,13 @@
         <!-- Gene Pair panel -->
         <div id="pair-panel" style="display:none;">
             <div class="url-row" style="position:relative;">
-                <select id="pair-species-select" aria-label="Species" onchange="document.getElementById('species-select').value=this.value" style="padding:0.5rem 0.4rem; border:2px solid #e0e0e0; border-radius:8px; font-size:0.85rem; background:white;">
+                <select id="pair-species-select" aria-label="Species" onchange="onOrthoSpeciesChange(this.value)" style="padding:0.5rem 0.4rem; border:2px solid #e0e0e0; border-radius:8px; font-size:0.85rem; background:white;">
                     <option value="9606" selected>Human</option>
                     <option value="10090">Mouse</option>
                     <option value="7955">Zebrafish</option>
                     <option value="6239">Worm</option>
                     <option value="4932">Yeast</option>
+                    <option value="6945">Tick (I. scapularis)</option>
                 </select>
                 <div style="position:relative; flex:1;">
                     <input type="text" id="pair-gene-a"
@@ -207,7 +209,7 @@
                 </div>
                 <button class="btn btn-primary" onclick="searchGenePair()">Search Pair</button>
             </div>
-            <div style="display:flex; gap:0.4rem; flex-wrap:wrap; margin-top:0.5rem; align-items:center;">
+            <div id="ortho-pair-examples" style="display:flex; gap:0.4rem; flex-wrap:wrap; margin-top:0.5rem; align-items:center;">
                 <span style="font-size:0.8rem; color:#6B6B6B;">Examples:</span>
                 <button class="example-btn" onclick="setPairAndSearch('CDK2','CCNA2')">CDK2 &amp; CCNA2</button>
                 <button class="example-btn" onclick="setPairAndSearch('TP53','MDM2')">TP53 &amp; MDM2</button>
@@ -623,7 +625,48 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 
 // ── Tab switching ──
+const ORTHO_EXAMPLES = {
+    '9606': { genes: ['CDK2', 'TP53', 'CSNK2A1', 'GSK3B', 'DYRK1A', 'CDK7'], pairs: [['CDK2', 'CCNA2'], ['TP53', 'MDM2'], ['MAPK14', 'MKNK1'], ['ABL1', 'CRK']], ph: ['TP53', 'MDM2'] },
+    '10090': { genes: ['Trp53', 'Akt1', 'Cdk2', 'Gsk3b'], pairs: [['Trp53', 'Mdm2'], ['Brca1', 'Bard1']], ph: ['Trp53', 'Mdm2'] },
+    '7955': { genes: ['tp53', 'cdk2', 'map3k7'], pairs: [['tp53', 'mdm2'], ['ctnnb1', 'apc']], ph: ['tp53', 'mdm2'] },
+    '6239': { genes: ['ksr-1', 'let-60', 'lin-45'], pairs: [['ced-3', 'ced-4'], ['let-60', 'lin-45']], ph: ['ced-3', 'ced-4'] },
+    '4932': { genes: ['CDC28', 'RAD51', 'SLT2'], pairs: [['CDC28', 'CLB2'], ['RAD51', 'RAD52']], ph: ['CDC28', 'CLB2'] },
+    '6945': { genes: ['115310292', '120837988', 'LOC8023757'], pairs: [['115310292', '120837988']], ph: ['115310292', '120837988'] },
+};
+function clearOrthoStatuses() {
+    for (const id of ['search-status', 'pair-status', 'fetch-status']) {
+        const el = document.getElementById(id);
+        if (el) el.textContent = '';
+    }
+    const err = document.getElementById('error-msg');
+    if (err) { err.textContent = ''; err.classList.remove('active'); }
+}
+function onOrthoSpeciesChange(taxid) {
+    const s1 = document.getElementById('species-select');
+    const s2 = document.getElementById('pair-species-select');
+    if (s1 && s1.value !== taxid) s1.value = taxid;
+    if (s2 && s2.value !== taxid) s2.value = taxid;
+    clearOrthoStatuses();
+    const cfg = ORTHO_EXAMPLES[taxid] || ORTHO_EXAMPLES['9606'];
+    const gIn = document.getElementById('gene-search-input');
+    const pA = document.getElementById('pair-gene-a');
+    const pB = document.getElementById('pair-gene-b');
+    if (gIn) gIn.placeholder = `e.g., ${cfg.genes.slice(0, 3).join(', ')}...`;
+    if (pA) pA.placeholder = `Gene A (e.g., ${cfg.ph[0]})`;
+    if (pB) pB.placeholder = `Gene B (e.g., ${cfg.ph[1]})`;
+    const gBox = document.getElementById('ortho-gene-examples');
+    if (gBox) {
+        gBox.innerHTML = '<span style="font-size:0.8rem; color:#6B6B6B;">Examples:</span>' +
+            cfg.genes.map((g) => `<button class="example-btn" onclick="document.getElementById('gene-search-input').value='${g}';searchGene()">${g}</button>`).join('');
+    }
+    const pBox = document.getElementById('ortho-pair-examples');
+    if (pBox) {
+        pBox.innerHTML = '<span style="font-size:0.8rem; color:#6B6B6B;">Examples:</span>' +
+            cfg.pairs.map(([a, b]) => `<button class="example-btn" onclick="setPairAndSearch('${a}','${b}')">${a} &amp; ${b}</button>`).join('');
+    }
+}
 function switchTab(tab) {
+    clearOrthoStatuses();
     document.getElementById('search-panel').style.display = tab === 'search' ? '' : 'none';
     document.getElementById('pair-panel').style.display = tab === 'pair' ? '' : 'none';
     document.getElementById('url-panel').style.display = tab === 'url' ? '' : 'none';

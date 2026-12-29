@@ -793,7 +793,7 @@
                 <label style="display:inline-flex; align-items:center; gap:4px; cursor:pointer; white-space:nowrap;"><input type="checkbox" id="contact-show-domains" checked onchange="if(uniState.currentPairKey) buildContactMap(uniState.currentPairKey);"> UniProt/Pfam</label>
                 <label style="display:inline-flex; align-items:center; gap:4px; cursor:pointer; white-space:nowrap;"><input type="checkbox" id="contact-show-ted" onchange="if(uniState.currentPairKey) buildContactMap(uniState.currentPairKey);"> TED</label>
                 <label style="display:inline-flex; align-items:center; gap:4px; cursor:pointer; white-space:nowrap;" title="Per-residue pLDDT confidence strip beside each chain bar (AlphaFold color scale)"><input type="checkbox" id="contact-show-plddt" checked onchange="if(uniState.currentPairKey) buildContactMap(uniState.currentPairKey);"> pLDDT</label>
-                <label id="contact-ps-wrap" style="display:none; align-items:center; gap:4px; cursor:pointer; white-space:nowrap;" title="Overlay AlphaFold Kinome Ser/Thr phosphosites outside domain tracks (ETD@10 trust tier colors; CC BY-NC 4.0)"><input type="checkbox" id="contact-show-ps" onchange="if(uniState.currentPairKey) buildLinearContactMaps();"> p-sites</label>
+                <span id="contact-ps-sep" style="color:#cbd5e1;user-select:none;">|</span><label id="contact-ps-wrap" style="display:none; align-items:center; gap:4px; cursor:pointer; white-space:nowrap;" title="Overlay AlphaFold Kinome Ser/Thr phosphosites outside domain tracks (ETD@10 trust tier colors; CC BY-NC 4.0)"><input type="checkbox" id="contact-show-ps" onchange="if(uniState.currentPairKey) buildLinearContactMaps();"> p-sites</label>
                 <label style="display:inline-flex; align-items:center; gap:4px; cursor:pointer; white-space:nowrap;"><input type="checkbox" id="contact-show-ids" checked onchange="uniShowLinearIDs=this.checked; buildLinearContactMaps();"> chain IDs</label>
                 <label style="display:inline-flex; align-items:center; gap:4px; cursor:pointer; white-space:nowrap;" title="Draw chain labels in black instead of each chain's color (linear map, circular map, and PAE/LIS/cLIS maps)"><input type="checkbox" id="label-black" onchange="setLabelBlack(this.checked)"> black labels</label>
                 <label style="display:inline-flex; align-items:center; gap:4px; cursor:pointer; white-space:nowrap;"><input type="checkbox" id="contact-swap-ab" onchange="if(uniState.currentPairKey) buildContactMap(uniState.currentPairKey);"> swap chains (top&harr;bottom)</label>
@@ -817,7 +817,7 @@
                 <span style="font-size:0.8rem; line-height:1.2; color:#555; display:inline-flex; align-items:center;">domains:</span>
                 <label style="font-size:0.8rem; line-height:1.2; color:#555; display:inline-flex; align-items:center; gap:0.3rem; cursor:pointer;" title="UniProt/Pfam domain ring on each arc"><input type="checkbox" id="chord-show-dom" checked onchange="uniShowChordDom=this.checked; if(typeof buildChordDiagram==='function') buildChordDiagram();"> UniProt/Pfam</label>
                 <label style="font-size:0.8rem; line-height:1.2; color:#555; display:inline-flex; align-items:center; gap:0.3rem; cursor:pointer;" title="TED domain ring on each arc"><input type="checkbox" id="chord-show-ted" onchange="uniShowChordTed=this.checked; if(typeof buildChordDiagram==='function') buildChordDiagram();"> TED</label>
-                <label id="chord-ps-wrap" style="font-size:0.8rem; line-height:1.2; color:#555; display:none; align-items:center; gap:0.3rem; cursor:pointer;" title="AlphaFold Kinome Ser/Thr phosphosite pins outside the domain rings (CC BY-NC 4.0)"><input type="checkbox" id="chord-show-ps" onchange="uniShowChordPs=this.checked; if(typeof buildChordDiagram==='function') buildChordDiagram();"> p-sites</label>
+                <span style="color:#cbd5e1;user-select:none;">|</span><label id="chord-ps-wrap" style="font-size:0.8rem; line-height:1.2; color:#555; display:none; align-items:center; gap:0.3rem; cursor:pointer;" title="AlphaFold Kinome Ser/Thr phosphosite pins outside the domain rings (CC BY-NC 4.0)"><input type="checkbox" id="chord-show-ps" onchange="uniShowChordPs=this.checked; if(typeof buildChordDiagram==='function') buildChordDiagram();"> p-sites</label>
                 <span style="display:inline-flex; align-items:center; gap:5px; font-size:0.8rem; line-height:1.2; color:#555;" title="Direction of the arc labels: along the arc, or pointing outward (outward avoids overlap when there are many subunits)"><span style="font-weight:600;">label direction</span><span style="display:inline-flex; align-items:center; border:1px solid #ccd; border-radius:5px; overflow:hidden; font-size:0.78rem;"><button type="button" onclick="uniShowChordRadial=false; LiviaMaps.segPick(this); if(typeof buildChordDiagram==='function') buildChordDiagram();" style="border:0; padding:2px 8px; cursor:pointer; background:#2471A3; color:#fff; font:inherit;">along arc</button><button type="button" onclick="uniShowChordRadial=true; LiviaMaps.segPick(this); if(typeof buildChordDiagram==='function') buildChordDiagram();" style="border:0; padding:2px 8px; cursor:pointer; background:transparent; color:#555; font:inherit;">outward</button></span></span>
                 <span style="display:inline-flex; align-items:center; gap:5px; font-size:0.8rem; line-height:1.2; color:#555;" title="Rotate the circular map (or drag directly on the circle)"><span style="font-weight:600;">rotate</span><input type="range" id="chord-rot-slider" min="0" max="360" step="1" value="0" aria-label="Rotate circular contact map" oninput="setChordRotation(+this.value)" style="width:88px; accent-color:#2471A3; cursor:pointer;"><span id="chord-rot-val" style="min-width:28px; text-align:right; font-variant-numeric:tabular-nums;">0°</span><button type="button" id="chord-rot-reset" onclick="resetChordLayout()" title="Reset rotation and chain order" style="padding:1px 7px; border:1px solid #ccd; border-radius:5px; background:#fff; color:#555; font-size:0.75rem; cursor:pointer;">Reset</button></span>
             </div>
@@ -1049,7 +1049,7 @@
     </details>
 
     <div class="footer">
-    <a href="https://github.com/flyark/LIVIA" target="_blank">LIVIA GitHub</a> &middot; <a href="https://github.com/flyark/AFM-LIS" target="_blank">AFM-LIS GitHub</a>
+    <a href="https://github.com/flyark/LIVIA" target="_blank">LIVIA GitHub</a> &middot; <a href="https://github.com/flyark/AFM-LIS" target="_blank">AFM-LIS GitHub</a> &middot; <a href="https://flyark.github.io/livia-atlas/" target="_blank" rel="noopener">LIVIA Atlas</a>
     <br>
     <a href="https://doi.org/10.64898/2026.05.01.721633" target="_blank">Kim &amp; Perrimon (2026)</a>
     <br>
@@ -2981,10 +2981,11 @@ function renderChordChainBar() {
     if (chainNames.length > 2) {
         const isoBtn = document.createElement('button');
         isoBtn.id = 'chord-isolate-pair'; isoBtn.type = 'button';
-        isoBtn.style.cssText = 'padding:0.2rem 0.55rem; border:1px solid #2471A3; border-radius:4px; background:#fff; cursor:pointer; font-size:0.75rem; color:#2471A3; font-weight:600;';
+        isoBtn.style.cssText = 'display:none; padding:0.2rem 0.55rem; border:1px solid #2471A3; border-radius:4px; background:#fff; cursor:pointer; font-size:0.75rem; color:#2471A3; font-weight:600;';
         isoBtn.onclick = isolateSelectedPair;
         holder.appendChild(isoBtn);
     }
+    syncIsolatePairButtons();
 }
 function getChainToggleColor(chainName) {
     // Multi-chain palette active (Tab10/Tab20 chip in Visualization Script)
@@ -4821,6 +4822,7 @@ async function processFiles(epoch) {
     _setProcessDisabled(true);
     document.getElementById('results').classList.remove('active');
     document.getElementById('error-msg').classList.remove('active');
+    if (window.LiviaSubnav && LiviaSubnav.clear) LiviaSubnav.clear(document.getElementById('results'));
 
     try {
         if (uniState.lightweight) {

@@ -213,7 +213,7 @@
                         </div>
                         <div>
                             <span style="color:#555;">Merge LIS:</span>
-                            <input type="number" id="detect-merge-lis" aria-label="Merge adjacent regions above LIS threshold" value="0.35" min="0" max="1" step="0.05" style="width:48px; padding:0.2rem; border:2px solid #e0e0e0; border-radius:6px; font-size:0.82rem;">
+                            <input type="number" id="detect-merge-lis" aria-label="Merge adjacent regions above LIS threshold" value="0.35" min="0" max="1" step="0.05" style="width:62px; padding:0.2rem; border:2px solid #e0e0e0; border-radius:6px; font-size:0.82rem;">
                         </div>
                         <div>
                             <span style="color:#555;">pLDDT:</span>
@@ -504,7 +504,7 @@
     </details>
 
     <div class="footer">
-    <a href="https://github.com/flyark/LIVIA" target="_blank">LIVIA GitHub</a> &middot; <a href="https://github.com/flyark/AFM-LIS" target="_blank">AFM-LIS GitHub</a>
+    <a href="https://github.com/flyark/LIVIA" target="_blank">LIVIA GitHub</a> &middot; <a href="https://github.com/flyark/AFM-LIS" target="_blank">AFM-LIS GitHub</a> &middot; <a href="https://flyark.github.io/livia-atlas/" target="_blank" rel="noopener">LIVIA Atlas</a>
     <br>
     <a href="https://doi.org/10.64898/2026.05.01.721633" target="_blank">Kim &amp; Perrimon (2026)</a>
     <br>
@@ -3521,9 +3521,19 @@ function drawChordDiagram(validRegions) {
         }
         if (monShowChordTicks) LiviaMaps.drawChordRuler(ctx, cx, cy, outerR + _domSpace, arc.start, arc.end, arcLen, { offset: arc.region.start - 1 });   // absolute residue coords, outside the pLDDT ring
 
-        // Label (subdomain name + residue range) — radial or tangential
+        // Label (subdomain name + residue range) — nudge adjacent narrow arcs apart so labels never overlap
+        let lblAngle = arc.mid;
+        if (!monShowChordRadial && arcs.length > 1) {
+            const minSep = 0.34;
+            const prevArc = arcs[(arcs.indexOf(arc) - 1 + arcs.length) % arcs.length];
+            const nextArc = arcs[(arcs.indexOf(arc) + 1) % arcs.length];
+            const dPrev = ((arc.mid - prevArc.mid) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI);
+            const dNext = ((nextArc.mid - arc.mid) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI);
+            if (dNext < minSep && dPrev > dNext) lblAngle -= (minSep - dNext) * 0.48;
+            else if (dPrev < minSep && dNext > dPrev) lblAngle += (minSep - dPrev) * 0.48;
+        }
         LiviaMaps.drawChordArcLabel(ctx, {
-            cx, cy, outerR: outerR + _domSpace, angle: arc.mid, ticks: monShowChordTicks, radial: monShowChordRadial, hidden: false,
+            cx, cy, outerR: outerR + _domSpace, angle: lblAngle, ticks: monShowChordTicks, radial: monShowChordRadial, hidden: false,
             name: `${arc.region.name}`, showName: monShowChordLabels,
             length: `${arc.region.start}-${arc.region.end}`, showLength: monShowChordLength,
         });
