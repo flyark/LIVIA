@@ -1205,7 +1205,8 @@ function validateExternalUrl(raw){
   return { url: u.href, host: u.hostname, trusted: isLocal || TRUSTED_DATA_HOSTS.has(u.hostname) };
 }
 function isTrustedPostOrigin(origin){
-  if (!origin || origin === 'null') return false;
+  if (!origin) return false;
+  if (origin === 'null') return true;   // offline local HTML reports (file://) pushing via window.opener
   if (origin === location.origin) return true;
   try {
     const u = new URL(origin);
@@ -1306,7 +1307,7 @@ function applyNetOpts(ilis, species){
   const ready = (src, origin) => { try { const tgt = (origin && origin !== 'null') ? origin : '*'; src && src.postMessage({ source: 'livia', type: 'livia-ready' }, tgt); } catch (e) {} };
   // Data another page sent are marked as such: a page opened by a third party cannot pass for the user's own files.
   const showOrigin = (ev) => {
-    let from = ev.origin || 'another page'; try { if (ev.source && ev.source.location) from = ev.source.location.href.split('#')[0]; } catch (e) {}   // the page itself when same-origin
+    let from = (ev.origin && ev.origin !== 'null') ? ev.origin : 'a local file'; try { if (ev.source && ev.source.location) from = ev.source.location.href.split('#')[0]; } catch (e) {}   // the page itself when same-origin
     let n = document.getElementById('post-origin');
     if (!n) { n = document.createElement('div'); n.id = 'post-origin'; n.setAttribute('role', 'status');
       n.style.cssText = 'max-width:1100px; margin:0.6rem auto 0; padding:0.45rem 0.8rem; border:1px solid #d6e2ee; border-radius:8px; background:#f5f9fc; color:#33414E; font-size:0.85rem;';
@@ -1345,7 +1346,7 @@ function applyNetOpts(ilis, species){
     if (!window.opener || ev.source !== window.opener) return;
     const m = ev.data;
     if (!m || typeof m !== 'object') return;
-    if (m.type === 'livia-ping') { if (isTrustedPostOrigin(ev.origin)) ready(ev.source, ev.origin); return; }
+    if (m.type === 'livia-ping') { if (isTrustedPostOrigin(ev.origin)) ready(ev.source, ev.origin && ev.origin !== 'null' ? ev.origin : '*'); return; }
     if (m.type === 'livia-status') { if (isTrustedPostOrigin(ev.origin) && m.text) banner(String(m.text).slice(0, 400), m.error ? 'error' : ''); return; }
     if (m.type !== 'livia-load' || m.data == null) return;
     if (isTrustedPostOrigin(ev.origin)) await acceptLoad(ev, m);
@@ -1358,6 +1359,6 @@ function applyNetOpts(ilis, species){
 <script data-goatcounter="https://livia.goatcounter.com/count"
         async src="https://gc.zgo.at/count.js"></script>
 <script src="js/livia-count.js?v=20261203"></script>
-<script src="js/livia-version.js?v=20261229"></script>
+<script src="js/livia-version.js?v=20270101"></script>
 </body>
 </html>

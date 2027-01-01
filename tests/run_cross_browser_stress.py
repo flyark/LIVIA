@@ -289,7 +289,7 @@ def case_universal_multichain_stress(page, base_url: str, target: str) -> str:
 
 def case_universal_recompute_and_png(page, base_url: str, target: str) -> str:
     page.goto(base_url + "universal.html", wait_until="domcontentloaded")
-    page.wait_for_function("typeof loadExample === 'function' && window.LIVIA_BUILD === '2026-12-29'", timeout=20000)
+    page.wait_for_function("typeof loadExample === 'function' && window.LIVIA_BUILD === '2027-01-01'", timeout=20000)
     page.evaluate("loadExample('colabfold')")
     page.wait_for_function(
         """() => {
@@ -381,7 +381,82 @@ def case_universal_recompute_and_png(page, base_url: str, target: str) -> str:
             )
             png_status = f"PNG graceful fallback ({png_res.get('error')})"
 
-    return f"QA-01 kept {picked['label']} (model={after['model']}) on PAE 10 recompute; {png_status}; build=2026-12-29"
+    return f"QA-01 kept {picked['label']} (model={after['model']}) on PAE 10 recompute; {png_status}; build=2027-01-01"
+
+
+def case_post_cache_and_surface(page, base_url: str, target: str) -> str:
+    # 1. Verify null-origin (file://-like) ?post=1 handoff auto-accepts without confirmation banner
+    ex_zip = REPO_DIR / "examples" / "esmfold2_p53_mdm2.zip"
+    if target == "local" and ex_zip.exists():
+        import base64
+        b64 = base64.b64encode(ex_zip.read_bytes()).decode("ascii")
+        # Open universal.html?post=1&name=Mnt-Mnt from a null-origin sandboxed popup simulation using iframe? No: open page directly
+        # and postMessage from a sandboxed opaque-origin srcdoc iframe? Even cleaner: test from a data:text/html opener page!
+        # data: URLs are always opaque origin ('null'), mirroring offline file:// HTML reports
+        page.goto("data:text/html,<!doctype html><html><body></body></html>", wait_until="load")
+        with page.context.expect_page(timeout=15000) as pop_info:
+            page.evaluate("() => { window.__p = window.open(" + repr(base_url + "universal.html?post=1&name=Mnt-Mnt") + "); }")
+        pop = pop_info.value
+        pop.wait_for_load_state("domcontentloaded")
+        page.evaluate(
+            """([b64]) => {
+                const raw = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
+                window.__p.postMessage({ type: 'livia-load', name: 'Mnt-Mnt', data: raw.buffer }, '*');
+            }""",
+            [b64],
+        )
+        pop.wait_for_function(
+            """() => {
+                const txt = (document.body && document.body.innerText) || '';
+                return /iLIS/i.test(txt) && /0\\.\\d{2,3}/.test(txt);
+            }""",
+            timeout=45000,
+        )
+        pop_txt = pop.evaluate("() => (document.body && document.body.innerText) || ''")
+        assert "Accept & Load" not in pop_txt, "null-origin ?post=1 should auto-accept without confirmation banner!"
+        origin_txt = pop.evaluate("() => (document.getElementById('post-origin') || {}).textContent || ''")
+        assert "a local file" in origin_txt, f"Expected 'a local file' origin banner, got: {origin_txt!r}"
+        pop.close()
+
+    # 2. Verify Surface UI popover mounts, toggles per-subunit chain surface, and updates opacity / keep cartoon
+    page.goto(base_url + "universal.html", wait_until="domcontentloaded")
+    page.wait_for_function("typeof loadExample === 'function' && typeof setMolstarChainSurface === 'function'", timeout=20000)
+    page.evaluate("loadExample('alphafold3')")
+    page.wait_for_function(
+        """() => document.querySelectorAll('#v3d-surf-chains .v3d-surf-chip').length >= 2""",
+        timeout=60000,
+    )
+    page.evaluate(
+        """() => {
+            document.getElementById('v3d-pop-surf').open = true;
+            document.querySelector('#v3d-surf-chains .v3d-surf-chip').click();
+            const cb = document.getElementById('v3d-surf-cartoon');
+            cb.checked = true;
+            cb.dispatchEvent(new Event('change', { bubbles: true }));
+        }"""
+    )
+    surf_state = page.evaluate(
+        """() => {
+            const st = _getV3dState('viewer3d-frame');
+            return {
+                sum: (document.getElementById('v3d-surf-sum') || {}).textContent.trim(),
+                chains: [...st.surfaceChains],
+                keepCartoon: st.surfaceKeepCartoon,
+                opacity: st.surfaceOpacity,
+            };
+        }"""
+    )
+    assert len(surf_state["chains"]) == 1 and "Surface (1)" in surf_state["sum"], f"Bad surface state: {surf_state}"
+    assert surf_state["keepCartoon"] is True and surf_state["opacity"] < 0.9, f"Keep cartoon should lower opacity: {surf_state}"
+    # Check CacheStorage populated when online
+    cache_ok = page.evaluate(
+        """async () => {
+            if (typeof caches === 'undefined') return 'no-cache-api';
+            const keys = await caches.keys();
+            return keys.some(k => k.startsWith('livia-molstar-')) ? 'cached' : 'miss';
+        }"""
+    )
+    return f"null-origin auto-accept OK; Surface toggle={surf_state['chains']} op={surf_state['opacity']}; molstarCache={cache_ok}"
 
 
 def case_clip_egfr_canonical_3d(page, base_url: str, target: str) -> str:
@@ -483,6 +558,7 @@ def main() -> int:
         ("universal_offline_airgap", case_universal_offline_airgap),
         ("universal_multichain_stress", case_universal_multichain_stress),
         ("universal_recompute_and_png", case_universal_recompute_and_png),
+        ("post_cache_and_surface", case_post_cache_and_surface),
         ("clip_egfr_canonical_3d", case_clip_egfr_canonical_3d),
         ("proxy_failover_chaos", case_proxy_failover_chaos),
     ]

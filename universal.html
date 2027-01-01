@@ -1061,7 +1061,7 @@
 <script src="js/livia-reported.js?v=20261203"></script>
 <script src="js/livia-afk.js?v=20261210"></script>
 <script src="js/livia-scripts.js?v=20260627"></script>
-<script src="js/livia-viewer.js?v=20261229"></script>
+<script src="js/livia-viewer.js?v=20270101"></script>
 <script src="js/livia-util.js?v=20261203"></script>
 <script src="js/livia-colors.js?v=20261010a"></script>
 <script src="js/livia-subnav.js?v=20261203"></script>
@@ -1089,7 +1089,7 @@ function ensureJSZip() {
     return _jsZipPromise;
 }
 function ensureMolstarWarmup() {
-    if (typeof warmupMolstarFrame === 'function') warmupMolstarFrame('viewer3d-frame');
+    if (typeof warmupMolstarFrame === 'function') warmupMolstarFrame('viewer3d-frame', undefined, { immediate: true });
 }
 function setOfflineMode(on) {
     uniState.offlineMode = !!on;
@@ -15156,19 +15156,19 @@ function buildChordDiagram() {
     if (orig === location.origin) return true;
     if (orig === 'https://flyark.github.io' || orig === 'https://www.flyrnai.org' || orig === 'https://flyrnai.org') return true;
     if (/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(orig)) return true;
-    if (orig === 'null' && location.protocol === 'file:') return true;
+    if (orig === 'null') return true;   // offline local HTML reports (file://) pushing via window.opener
     return false;
   };
   const ready = (src, targetOrigin) => {
     try {
-      const to = (targetOrigin && targetOrigin !== 'null') ? targetOrigin : (location.origin && location.origin !== 'null' ? location.origin : '*');
+      const to = (targetOrigin && targetOrigin !== 'null') ? targetOrigin : '*';
       src && src.postMessage({ source: 'livia', type: 'livia-ready', rawFiles: true }, to);
     } catch (e) {}
   };
   const extHost = document.getElementById('ext-load-host');
   // Data another page sent are marked as such: a page opened by a third party cannot pass for the user's own files.
   const showOrigin = (ev, label) => {
-    let from = ev.origin || 'another page'; try { if (ev.source && ev.source.location) from = ev.source.location.href.split('#')[0]; } catch (e) {}   // the page itself when same-origin
+    let from = (ev.origin && ev.origin !== 'null') ? ev.origin : 'a local file'; try { if (ev.source && ev.source.location) from = ev.source.location.href.split('#')[0]; } catch (e) {}   // the page itself when same-origin
     let n = document.getElementById('post-origin');
     if (!n) { n = document.createElement('div'); n.id = 'post-origin'; n.setAttribute('role', 'status');
       n.style.cssText = 'margin:0 0 0.85rem; padding:0.45rem 0.85rem; border:1px solid #d6e2ee; border-radius:8px; background:#f5f9fc; color:#33414E; font-size:0.84rem;';
@@ -15266,9 +15266,11 @@ function buildChordDiagram() {
     else confirmUntrustedPost(ev, m.name, doLoadBlob);
   });
   if (window.opener) {
+    if (typeof prefetchMolstarAssets === 'function') prefetchMolstarAssets();
+    if (typeof warmupMolstarFrame === 'function') warmupMolstarFrame('viewer3d-frame', undefined, { immediate: true });
     let refOrigin = '';
     try { if (document.referrer) refOrigin = new URL(document.referrer).origin; } catch (_e) {}
-    ready(window.opener, isTrustedPostOrigin(refOrigin) ? refOrigin : (location.origin && location.origin !== 'null' ? location.origin : '*'));
+    ready(window.opener, (isTrustedPostOrigin(refOrigin) && refOrigin !== 'null') ? refOrigin : '*');
   }
 })();
 
@@ -15437,6 +15439,6 @@ function resetUniPrefs() {
 <script data-goatcounter="https://livia.goatcounter.com/count"
         async src="https://gc.zgo.at/count.js"></script>
 <script src="js/livia-count.js?v=20261203"></script>
-<script src="js/livia-version.js?v=20261229"></script>
+<script src="js/livia-version.js?v=20270101"></script>
 </body>
 </html>

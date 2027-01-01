@@ -154,6 +154,14 @@ const _V3D_SEQ_CACHE = new Map(), _V3D_SEQ_CACHE_MAX = 16;
 function clearViewerCaches() {
     _BF_CACHE.clear();
     _V3D_SEQ_CACHE.clear();
+    for (const [fid, st] of _v3dState.entries()) {
+        if (st && st.surfaceChains) {
+            st.surfaceChains.clear();
+            st.surfaceOpacity = 1;
+            st.surfaceKeepCartoon = false;
+            if (typeof _syncViewer3dSurfaceUi === 'function') _syncViewer3dSurfaceUi(fid);
+        }
+    }
 }
 function parseChainSequences(text, fmt) {
     if (!text || text === _MOLSTAR_WARMUP_CIF) return { chains: [], byChain: new Map() };
@@ -453,19 +461,25 @@ function _getV3dState(frameId) {
     const id = frameId || 'viewer3d-frame';
     let st = _v3dState.get(id);
     if (!st) {
-        st = { structData: '', fmt: 'mmcif', baseComponents: [], highlightSpans: [], pendingFocus: null, query: '', hits: [], activeHitIdx: -1, autoCompleteNote: '', showHighlightAtoms: false, isolateHighlight: false };
+        st = { structData: '', fmt: 'mmcif', baseComponents: [], highlightSpans: [], pendingFocus: null, query: '', hits: [], activeHitIdx: -1, autoCompleteNote: '', showHighlightAtoms: false, isolateHighlight: false, surfaceChains: new Set(), surfaceOpacity: 1, surfaceKeepCartoon: false };
         _v3dState.set(id, st);
     }
     return st;
 }
 
 // ── Build the MVS structureChildren (per-component representations + colors) ──
-function _buildMvsStructureChildren(colorComponents) {
+function _buildMvsStructureChildren(colorComponents, opts) {
     const structureChildren = [];
+    const surfSet = (opts && opts.surfaceChains && opts.surfaceChains.size) ? opts.surfaceChains : null;
+    const surfOpacity = (opts && typeof opts.surfaceOpacity === 'number' && Number.isFinite(opts.surfaceOpacity))
+        ? Math.max(0.1, Math.min(1, opts.surfaceOpacity))
+        : 1;
+    const surfKeepCartoon = !!(opts && opts.surfaceKeepCartoon);
     // Count standard cartoon components per chain: continuous per-residue colormaps (e.g. AlphaMissense)
     // can emit dozens/hundreds of colors on one chain. Collapsing >12 standard cartoon entries on the same
     // chain into ONE component + ONE cartoon representation with multiple selector-scoped color children
     // cuts Mol* rebuild time by ~20-50x, keeps the cartoon spline seamless, and avoids mid-rebuild outline flicker.
+    // Chains toggled to Surface mode are always merged so the entire subunit renders as one seamless surface.
     const chainCartoonCount = {};
     for (const comp of colorComponents) {
         if (!comp.isIon && !comp.isHighlightStick && !comp.stick) {
@@ -555,7 +569,7 @@ function _buildMvsStructureChildren(colorComponents) {
             structureChildren.push({ kind: 'component', params: { selector: sel.length === 1 ? sel[0] : sel }, children: [rep] });
             continue;
         }
-        if (chainCartoonCount[comp.chain] > 12) {
+        if (chainCartoonCount[comp.chain] > 12 || (surfSet && surfSet.has(comp.chain))) {
             if (!mergedChains[comp.chain]) mergedChains[comp.chain] = [];
             mergedChains[comp.chain].push(comp);
             continue;
@@ -599,21 +613,42 @@ function _buildMvsStructureChildren(colorComponents) {
                 });
             }
         }
+        const reps = [];
+        if (surfSet && surfSet.has(ch)) {
+            if (surfKeepCartoon) {
+                reps.push({
+                    kind: 'representation',
+                    params: { type: 'cartoon' },
+                    children: colorChildren,
+                });
+            }
+            const surfChildren = colorChildren.slice();
+            if (surfOpacity < 0.995) {
+                surfChildren.push({ kind: 'opacity', params: { opacity: surfOpacity } });
+            }
+            reps.push({
+                kind: 'representation',
+                params: { type: 'surface' },
+                children: surfChildren,
+            });
+        } else {
+            reps.push({
+                kind: 'representation',
+                params: { type: 'cartoon' },
+                children: colorChildren,
+            });
+        }
         structureChildren.push({
             kind: 'component',
             params: { selector: allSels.length === 1 ? allSels[0] : allSels },
-            children: [{
-                kind: 'representation',
-                params: { type: 'cartoon' },
-                children: colorChildren
-            }]
+            children: reps
         });
     }
     return structureChildren;
 }
 
 // ── Build full MVS JSON (with placeholder __STRUCT_BLOB_URL__ for the structure URL) ──
-function buildMvsJson(colorComponents, fmt) {
+function buildMvsJson(colorComponents, fmt, opts) {
     return {
         kind: 'single',
         root: {
@@ -629,7 +664,7 @@ function buildMvsJson(colorComponents, fmt) {
                         children: [{
                             kind: 'structure',
                             params: { type: 'model' },
-                            children: _buildMvsStructureChildren(colorComponents)
+                            children: _buildMvsStructureChildren(colorComponents, opts)
                         }]
                     }]
                 }
@@ -687,7 +722,9 @@ function applyColorsToMolstarFrame(frameId, colorComponents, fmt, focusSpans) {
     st.pendingFocus = null;
     if (!frame || !frame.contentWindow) return false;
     const merged = _mergeHighlightComponents(st.baseComponents, st.highlightSpans, { showAtoms: !!st.showHighlightAtoms, isolate: !!st.isolateHighlight });
-    const mvsJson = buildMvsJson(merged, st.fmt);
+    const surfOpts = { surfaceChains: st.surfaceChains, surfaceOpacity: st.surfaceOpacity, surfaceKeepCartoon: !!st.surfaceKeepCartoon };
+    if (typeof _syncViewer3dSurfaceUi === 'function') _syncViewer3dSurfaceUi(id);
+    const mvsJson = buildMvsJson(merged, st.fmt, surfOpts);
     return _postToFrame(frame, {
         type: 'updateColors',
         mvsStr: JSON.stringify(mvsJson),
@@ -720,10 +757,12 @@ function swapMolstarStructure(frameId, structData, colorComponents, fmt, label) 
         st.activeHitIdx = -1;
     }
     if (typeof _syncViewer3dFindUi === 'function') _syncViewer3dFindUi(id);
+    if (typeof _syncViewer3dSurfaceUi === 'function') _syncViewer3dSurfaceUi(id);
     _emitV3dHighlightChange(id);
     if (!frame || !frame.contentWindow) return false;
     const merged = _mergeHighlightComponents(st.baseComponents, st.highlightSpans, { showAtoms: !!st.showHighlightAtoms, isolate: !!st.isolateHighlight });
-    const mvsJson = buildMvsJson(merged, st.fmt);
+    const surfOpts = { surfaceChains: st.surfaceChains, surfaceOpacity: st.surfaceOpacity, surfaceKeepCartoon: !!st.surfaceKeepCartoon };
+    const mvsJson = buildMvsJson(merged, st.fmt, surfOpts);
     const swapFocus = st.pendingFocus || (st.highlightSpans.length ? st.highlightSpans : null);
     st.pendingFocus = null;
     return _postToFrame(frame, {
@@ -799,9 +838,97 @@ function _runWarmupMolstarNow(frameId, parentBaseUrl) {
         return true;
     } catch (e) { console.warn('Mol* warm-up failed for', frameId, e); return false; }
 }
-function warmupMolstarFrame(frameId, parentBaseUrl) {
+let _molstarAssetPromise = null;
+let _molstarAssetListenerBound = false;
+async function _fetchTextWithTimeout(url, ms) {
+    const ac = new AbortController();
+    const t = setTimeout(() => ac.abort(), ms);
+    try {
+        const res = await fetch(url, { mode: 'cors', cache: 'force-cache', signal: ac.signal });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        return res;
+    } finally {
+        clearTimeout(t);
+    }
+}
+function prefetchMolstarAssets(parentBaseUrl) {
+    if (typeof window === 'undefined' || window.location.protocol === 'file:') return Promise.resolve(null);
+    if (_molstarAssetPromise) return _molstarAssetPromise;
+    const base = parentBaseUrl || (window.location.origin + window.location.pathname.replace(/[^/]*$/, ''));
+    const cacheName = 'livia-molstar-' + MOLSTAR_VERSION;
+    const jsKey = 'https://livia-cache.local/molstar/' + MOLSTAR_VERSION + '/molstar.js';
+    const cssKey = 'https://livia-cache.local/molstar/' + MOLSTAR_VERSION + '/molstar.css';
+    const sources = [
+        { label: 'jsdelivr', js: 'https://cdn.jsdelivr.net/npm/molstar@' + MOLSTAR_VERSION + '/build/viewer/molstar.js', css: 'https://cdn.jsdelivr.net/npm/molstar@' + MOLSTAR_VERSION + '/build/viewer/molstar.css', ms: 8000 },
+        { label: 'unpkg', js: 'https://unpkg.com/molstar@' + MOLSTAR_VERSION + '/build/viewer/molstar.js', css: 'https://unpkg.com/molstar@' + MOLSTAR_VERSION + '/build/viewer/molstar.css', ms: 8000 },
+        { label: 'self-host', js: base + 'lib/molstar/molstar.js', css: base + 'lib/molstar/molstar.css', ms: 20000 },
+    ];
+    _molstarAssetPromise = (async () => {
+        let cache = null;
+        try { if (typeof caches !== 'undefined' && caches && typeof caches.open === 'function') cache = await caches.open(cacheName); } catch (_ec) { cache = null; }
+        if (cache) {
+            try {
+                const [cj, cc] = await Promise.all([cache.match(jsKey), cache.match(cssKey)]);
+                if (cj && cc) {
+                    const [jsText, cssText] = await Promise.all([cj.text(), cc.text()]);
+                    if (jsText.length > 500000 && cssText.length > 1000) {
+                        return { ok: true, label: 'cached', jsText, cssText };
+                    }
+                }
+            } catch (_em) {}
+        }
+        for (const src of sources) {
+            try {
+                const [rj, rc] = await Promise.all([_fetchTextWithTimeout(src.js, src.ms), _fetchTextWithTimeout(src.css, src.ms)]);
+                const rjClone = cache ? rj.clone() : null;
+                const rcClone = cache ? rc.clone() : null;
+                const [jsText, cssText] = await Promise.all([rj.text(), rc.text()]);
+                if (jsText.length < 500000 || cssText.length < 1000) throw new Error('Incomplete Mol* asset');
+                if (cache && rjClone && rcClone) {
+                    try {
+                        await Promise.all([
+                            cache.put(jsKey, new Response(jsText, { headers: { 'Content-Type': 'application/javascript' } })),
+                            cache.put(cssKey, new Response(cssText, { headers: { 'Content-Type': 'text/css' } })),
+                        ]);
+                    } catch (_ep) {}
+                }
+                return { ok: true, label: src.label, jsText, cssText };
+            } catch (_ef) {}
+        }
+        _molstarAssetPromise = null;
+        return { ok: false, label: '', jsText: '', cssText: '' };
+    })();
+    return _molstarAssetPromise;
+}
+function _ensureMolstarAssetListener() {
+    if (_molstarAssetListenerBound || typeof window === 'undefined') return;
+    _molstarAssetListenerBound = true;
+    window.addEventListener('message', async (ev) => {
+        if (!ev.data || ev.data.type !== 'molstarWantLib' || !ev.source) return;
+        const frames = Array.from(document.querySelectorAll('iframe'));
+        if (!frames.some(f => f.contentWindow === ev.source)) return;
+        const b = await prefetchMolstarAssets(ev.data.base || undefined);
+        try {
+            ev.source.postMessage({
+                type: 'molstarLibBundle',
+                ok: !!(b && b.ok),
+                label: b ? b.label : '',
+                jsText: b ? b.jsText : '',
+                cssText: b ? b.cssText : '',
+            }, '*');
+        } catch (_e) {}
+    });
+}
+if (typeof window !== 'undefined') _ensureMolstarAssetListener();
+function warmupMolstarFrame(frameId, parentBaseUrl, opts) {
+    _ensureMolstarAssetListener();
+    prefetchMolstarAssets(parentBaseUrl);
     const prev = _molstarWarmState.get(frameId);
     if (prev && prev.warmedUp) return true;
+    if (opts && opts.immediate) {
+        _cancelMolstarIdle(frameId);
+        return _runWarmupMolstarNow(frameId, parentBaseUrl);
+    }
     if (_molstarIdleTimers.has(frameId)) return true;
     const schedule = () => {
         if (typeof requestIdleCallback === 'function') {
@@ -1217,6 +1344,7 @@ function downloadMolstarPng(frameId, filename) {
 const MOLSTAR_VERSION = '5.9.0';
 function buildMolstarPage(structData, fmt, colorComponents, parentBaseUrl) {
     let comps = colorComponents || [];
+    let surfOpts = null;
     if (structData !== _MOLSTAR_WARMUP_CIF) {
         _cancelMolstarIdle('viewer3d-frame');
         const st = _getV3dState('viewer3d-frame');
@@ -1230,10 +1358,12 @@ function buildMolstarPage(structData, fmt, colorComponents, parentBaseUrl) {
             st.activeHitIdx = res.hits.length === 1 ? 0 : -1;
         }
         comps = _mergeHighlightComponents(st.baseComponents, st.highlightSpans, { showAtoms: !!st.showHighlightAtoms, isolate: !!st.isolateHighlight });
+        surfOpts = { surfaceChains: st.surfaceChains, surfaceOpacity: st.surfaceOpacity, surfaceKeepCartoon: !!st.surfaceKeepCartoon };
         if (typeof _syncViewer3dFindUi === 'function') _syncViewer3dFindUi('viewer3d-frame');
+        if (typeof _syncViewer3dSurfaceUi === 'function') _syncViewer3dSurfaceUi('viewer3d-frame');
     }
     const safeFmt = (fmt === 'pdb' || fmt === 'bcif') ? fmt : 'mmcif';
-    const mvsJson = buildMvsJson(comps, safeFmt);
+    const mvsJson = buildMvsJson(comps, safeFmt, surfOpts);
     const selfHostBase = parentBaseUrl || '';
     let parentOrigin = '*';
     try {
@@ -1384,20 +1514,75 @@ function _loadMolstarLib(idx) {
     if (idx >= MOLSTAR_SOURCES.length) { _showError(); return; }
     var src = MOLSTAR_SOURCES[idx];
     _setLoadingSource(src.label);
+    var done = false;
     var link = document.createElement('link');
     link.rel = 'stylesheet'; link.type = 'text/css'; link.href = src.css;
     document.head.appendChild(link);
     var s = document.createElement('script');
     s.src = src.js;
+    var timer = setTimeout(function() {
+        if (done) return;
+        done = true;
+        console.warn('Mol* source timed out:', src.label, src.js);
+        try { link.remove(); s.remove(); } catch(_) {}
+        _loadMolstarLib(idx + 1);
+    }, src.label === 'self-host' ? 20000 : 8000);
     s.onload = function() {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
         init().catch(function(e) { console.error('Mol* init error:', e); _showError(); });
     };
     s.onerror = function() {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
         console.warn('Mol* source failed:', src.label, src.js);
         try { link.remove(); s.remove(); } catch(_) {}
         _loadMolstarLib(idx + 1);
     };
     document.head.appendChild(s);
+}
+function _bootMolstar() {
+    if (window.parent && window.parent !== window && SELF_HOST_BASE.indexOf('file:') !== 0) {
+        _setLoadingSource('cache / CDN');
+        var settled = false;
+        var fallback = function() {
+            if (settled) return;
+            settled = true;
+            clearTimeout(bt);
+            window.removeEventListener('message', onLib);
+            _loadMolstarLib(0);
+        };
+        var onLib = function(ev) {
+            if (settled || !ev.data || ev.data.type !== 'molstarLibBundle' || ev.source !== window.parent) return;
+            settled = true;
+            clearTimeout(bt);
+            window.removeEventListener('message', onLib);
+            if (!ev.data.ok || !ev.data.jsText || !ev.data.cssText) { _loadMolstarLib(0); return; }
+            _setLoadingSource(ev.data.label || 'cached');
+            try {
+                var stEl = document.createElement('style');
+                stEl.textContent = ev.data.cssText;
+                document.head.appendChild(stEl);
+                var scEl = document.createElement('script');
+                scEl.textContent = ev.data.jsText;
+                document.head.appendChild(scEl);
+                if (typeof molstar !== 'undefined' && molstar.Viewer) {
+                    init().catch(function(e) { console.error('Mol* init error:', e); _loadMolstarLib(0); });
+                    return;
+                }
+            } catch (eb) {
+                console.warn('Cached Mol* inline boot failed:', eb);
+            }
+            _loadMolstarLib(0);
+        };
+        window.addEventListener('message', onLib);
+        var bt = setTimeout(fallback, 9000);
+        _postToParent({ type: 'molstarWantLib', base: SELF_HOST_BASE });
+        return;
+    }
+    _loadMolstarLib(0);
 }
 
 // Apply Mol*'s "Illustrative" style preset (matches the UI's Apply Style → Illustrative button)
@@ -2010,7 +2195,7 @@ async function init() {
     _hideLoading();
     _notifyReady();
 }
-_loadMolstarLib(0);
+_bootMolstar();
 <\/script>
 </body></html>`;
 }
@@ -2531,7 +2716,150 @@ function mountViewer3dPngButton() {
     };
     bar.insertBefore(btn, bar.firstChild);
 }
+function setMolstarChainSurface(frameId, chain, on) {
+    const id = frameId || 'viewer3d-frame';
+    const st = _getV3dState(id);
+    const ch = String(chain || '');
+    if (!ch) return;
+    if (on) st.surfaceChains.add(ch);
+    else st.surfaceChains.delete(ch);
+    _syncViewer3dSurfaceUi(id);
+    if (st.baseComponents && st.baseComponents.length) applyColorsToMolstarFrame(id, st.baseComponents, st.fmt, null);
+}
+function _surfacePolymerChains(st) {
+    const map = new Map();
+    for (const c of (st && st.baseComponents) || []) {
+        if (!c || !c.chain || c.isIon || c.isHighlightStick || c.stick) continue;
+        const span = (c.ranges || []).reduce((acc, r) => acc + Math.max(0, (r.end - r.start + 1)), 0);
+        const prev = map.get(c.chain);
+        if (!prev || span > prev.span) map.set(c.chain, { chain: c.chain, color: c.color || '#64748b', span });
+    }
+    return [...map.values()].sort((a, b) => a.chain.localeCompare(b.chain));
+}
+function setMolstarAllSurface(frameId, on) {
+    const id = frameId || 'viewer3d-frame';
+    const st = _getV3dState(id);
+    st.surfaceChains.clear();
+    if (on) {
+        for (const info of _surfacePolymerChains(st)) st.surfaceChains.add(info.chain);
+    }
+    _syncViewer3dSurfaceUi(id);
+    if (st.baseComponents && st.baseComponents.length) applyColorsToMolstarFrame(id, st.baseComponents, st.fmt, null);
+}
+function setMolstarSurfaceOptions(frameId, opts) {
+    const id = frameId || 'viewer3d-frame';
+    const st = _getV3dState(id);
+    if (opts && typeof opts.opacity === 'number' && Number.isFinite(opts.opacity)) {
+        st.surfaceOpacity = Math.max(0.2, Math.min(1, opts.opacity));
+    }
+    if (opts && typeof opts.keepCartoon === 'boolean') {
+        st.surfaceKeepCartoon = opts.keepCartoon;
+        if (opts.keepCartoon && st.surfaceOpacity > 0.9) st.surfaceOpacity = 0.45;
+    }
+    _syncViewer3dSurfaceUi(id);
+    if (st.surfaceChains.size && st.baseComponents && st.baseComponents.length) {
+        applyColorsToMolstarFrame(id, st.baseComponents, st.fmt, null);
+    }
+}
+function mountViewer3dSurfaceBar(frameId) {
+    const id = frameId || 'viewer3d-frame';
+    if (id !== 'viewer3d-frame') return;
+    if (document.getElementById('v3d-pop-surf')) return;
+    const findBar = document.getElementById('viewer3d-findbar');
+    const rstBtn = document.getElementById('v3d-find-rst');
+    if (!findBar) return;
+    if (!document.getElementById('v3d-surf-css')) {
+        const s = document.createElement('style'); s.id = 'v3d-surf-css';
+        s.textContent = `.v3d-surf-pop { min-width:255px; max-width:340px; }
+#v3d-surf-sum.v3d-surf-on { background:#1A5276; color:#fff; border-color:#1A5276; }
+.v3d-surf-actions { display:flex; gap:0.35rem; align-items:center; flex-wrap:wrap; margin-bottom:0.45rem; }
+.v3d-surf-chains { display:flex; flex-wrap:wrap; gap:0.32rem; margin-bottom:0.5rem; }
+.v3d-surf-chip { display:inline-flex; align-items:center; gap:0.3rem; padding:0.2rem 0.5rem; border:1px solid #cbd5e1; border-radius:6px; background:#fff; color:#17263A; font:inherit; font-size:0.76rem; font-weight:600; cursor:pointer; }
+.v3d-surf-chip:hover { border-color:#2471A3; color:#2471A3; }
+.v3d-surf-chip.on { background:#1A5276; border-color:#1A5276; color:#fff; }
+.v3d-surf-chip i { display:inline-block; width:8px; height:8px; border-radius:50%; border:1px solid rgba(0,0,0,0.2); flex-shrink:0; }
+.v3d-surf-opts { display:flex; align-items:center; gap:0.5rem; flex-wrap:wrap; border-top:1px solid #e2e8f0; padding-top:0.42rem; font-size:0.76rem; color:#334155; }
+.v3d-surf-opts label { display:inline-flex; align-items:center; gap:0.28rem; margin:0; cursor:pointer; white-space:nowrap; }
+.v3d-surf-opts input[type="range"] { width:84px; accent-color:#1A5276; cursor:pointer; }`;
+        document.head.appendChild(s);
+    }
+    const pop = document.createElement('details');
+    pop.className = 'livia-pop';
+    pop.id = 'v3d-pop-surf';
+    pop.innerHTML = `<summary id="v3d-surf-sum" title="Switch individual chains between Cartoon and Surface for figure snapshots">Surface &#9662;</summary>`
+        + `<div class="livia-pop-panel v3d-surf-pop">`
+        + `<div class="v3d-surf-actions">`
+        + `<button type="button" id="v3d-surf-none" class="v3d-find-btn">All cartoon</button>`
+        + `<button type="button" id="v3d-surf-all" class="v3d-find-btn">All surface</button>`
+        + `</div>`
+        + `<div id="v3d-surf-chains" class="v3d-surf-chains"></div>`
+        + `<div class="v3d-surf-opts">`
+        + `<label title="Keep cartoon ribbons visible underneath translucent surface"><input type="checkbox" id="v3d-surf-cartoon"> Keep cartoon</label>`
+        + `<label title="Surface opacity (20% to 100%)">Opacity <input type="range" id="v3d-surf-op" min="20" max="100" step="5" value="100"> <span id="v3d-surf-op-v">100%</span></label>`
+        + `</div></div>`;
+    if (rstBtn && rstBtn.parentElement === findBar) findBar.insertBefore(pop, rstBtn);
+    else findBar.appendChild(pop);
+    pop.querySelector('#v3d-surf-none').onclick = () => setMolstarAllSurface(id, false);
+    pop.querySelector('#v3d-surf-all').onclick = () => setMolstarAllSurface(id, true);
+    const keepCb = pop.querySelector('#v3d-surf-cartoon');
+    keepCb.onchange = () => setMolstarSurfaceOptions(id, { keepCartoon: keepCb.checked });
+    const opIn = pop.querySelector('#v3d-surf-op');
+    opIn.oninput = () => {
+        const v = Math.round(parseFloat(opIn.value) || 100);
+        const lbl = document.getElementById('v3d-surf-op-v');
+        if (lbl) lbl.textContent = v + '%';
+    };
+    opIn.onchange = () => setMolstarSurfaceOptions(id, { opacity: (parseFloat(opIn.value) || 100) / 100 });
+    _syncViewer3dSurfaceUi(id);
+}
+function _syncViewer3dSurfaceUi(frameId) {
+    const id = frameId || 'viewer3d-frame';
+    if (id !== 'viewer3d-frame') return;
+    if (!document.getElementById('v3d-pop-surf')) mountViewer3dSurfaceBar(id);
+    const sum = document.getElementById('v3d-surf-sum');
+    const host = document.getElementById('v3d-surf-chains');
+    const keepCb = document.getElementById('v3d-surf-cartoon');
+    const opIn = document.getElementById('v3d-surf-op');
+    const opV = document.getElementById('v3d-surf-op-v');
+    if (!host) return;
+    const st = _getV3dState(id);
+    const chains = _surfacePolymerChains(st);
+    const validSet = new Set(chains.map(c => c.chain));
+    for (const c of [...st.surfaceChains]) if (!validSet.has(c)) st.surfaceChains.delete(c);
+    const nOn = st.surfaceChains.size;
+    if (sum) {
+        sum.innerHTML = nOn ? `Surface (${nOn}) &#9662;` : 'Surface &#9662;';
+        sum.classList.toggle('v3d-surf-on', nOn > 0);
+    }
+    if (keepCb) keepCb.checked = !!st.surfaceKeepCartoon;
+    const pct = Math.round((st.surfaceOpacity == null ? 1 : st.surfaceOpacity) * 100);
+    if (opIn) opIn.value = String(pct);
+    if (opV) opV.textContent = pct + '%';
+    host.innerHTML = '';
+    if (!chains.length) {
+        host.innerHTML = '<span class="v3d-note">Load a structure to toggle chain surfaces.</span>';
+        return;
+    }
+    for (const info of chains) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        const on = st.surfaceChains.has(info.chain);
+        b.className = 'v3d-surf-chip' + (on ? ' on' : '');
+        b.dataset.chain = info.chain;
+        let lbl = info.chain;
+        try {
+            if (typeof chainGeneName === 'function') {
+                const g = chainGeneName(info.chain);
+                if (g && g !== info.chain && g.length <= 16) lbl = info.chain + ' ' + g;
+            }
+        } catch (_e) {}
+        b.title = `Chain ${info.chain}: ${on ? 'Surface (click for Cartoon)' : 'Cartoon (click for Surface)'}`;
+        b.innerHTML = `<i style="background:${_v3dEsc(info.color)}"></i>${_v3dEsc(lbl)}`;
+        b.onclick = () => setMolstarChainSurface(id, info.chain, !st.surfaceChains.has(info.chain));
+        host.appendChild(b);
+    }
+}
 if (typeof document !== 'undefined') {
-    const _initV3dUi = () => { mountViewer3dColorBar(); mountViewer3dFindBar(); mountViewer3dPngButton(); };
+    const _initV3dUi = () => { mountViewer3dColorBar(); mountViewer3dFindBar(); mountViewer3dSurfaceBar(); mountViewer3dPngButton(); };
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', _initV3dUi); else _initV3dUi();
 }

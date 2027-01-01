@@ -1,7 +1,7 @@
 // LIVIA's build: one string every page shows at its foot and every generated script, report and settings file carries, so an
 // export can be traced to the page that made it. Also exposes the read-only window.LIVIA inspection and Markdown summary API.
 (function () {
-  window.LIVIA_BUILD = '2026-12-29';
+  window.LIVIA_BUILD = '2027-01-01';
 
   const CUTOFFS = { fpr10: 0.223, fpr5: 0.339, fpr1: 0.551 };
 
