@@ -66,7 +66,7 @@ input[type="checkbox"], input[type="radio"] { accent-color: #1a5276; }   /* LIVI
     display: block;
     margin-bottom: 0.4rem;
 }
-.card label:where(:has(input[type="checkbox"], input[type="radio"]), .inline-label) {
+.card label:where(:has(input[type="checkbox"], input[type="radio"], input[type="range"]), .inline-label) {
     display: inline-flex;
     align-items: center;
     gap: 0.32rem;

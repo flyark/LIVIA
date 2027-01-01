@@ -7,7 +7,7 @@
     <link rel="icon" type="image/svg+xml" href="favicon.svg">
     <title>LIVIA — Prediction Analysis</title>
     <!-- Mol* loaded inside iframe; JSZip lazy-loaded only on .npz / bundle export / fallback -->
-    <link rel="stylesheet" href="css/livia.css?v=20261203">
+    <link rel="stylesheet" href="css/livia.css?v=20270101">
     <style>
         /* ── Page-specific styles for Universal ── */
         .step-link { color: #2471A3; text-decoration: none; }
@@ -389,6 +389,31 @@
 
     <!-- External load status / provenance host -->
     <div id="ext-load-host"></div>
+    <script>
+    (function () {
+        var qs = new URLSearchParams(location.search);
+        if (!qs.has('post') || !window.opener) return;
+        var host = document.getElementById('ext-load-host');
+        if (!host) return;
+        var st = document.createElement('style');
+        st.id = 'post-early-hide';
+        st.textContent = '#upload-card{display:none;}';
+        document.head.appendChild(st);
+        var nm = qs.get('name') || 'structure';
+        var n = document.createElement('div');
+        n.id = 'post-status';
+        n.setAttribute('role', 'status');
+        n.setAttribute('aria-live', 'polite');
+        n.style.cssText = 'margin:0 0 1rem; padding:0.75rem 1rem; border-radius:10px; font-size:0.9rem; font-weight:600; border:1px solid #c9dbe9; background:#eef5fb; color:#1f4e79;';
+        var line = document.createElement('div');
+        line.textContent = 'Loading ' + nm + ' into LIVIA\u2026';
+        var bar = document.createElement('div');
+        bar.className = 'post-load-bar';
+        n.appendChild(line);
+        n.appendChild(bar);
+        host.prepend(n);
+    })();
+    </script>
 
     <!-- Step 1: Upload -->
     <div class="card" id="upload-card">
@@ -1061,7 +1086,7 @@
 <script src="js/livia-reported.js?v=20261203"></script>
 <script src="js/livia-afk.js?v=20261210"></script>
 <script src="js/livia-scripts.js?v=20260627"></script>
-<script src="js/livia-viewer.js?v=20270101b"></script>
+<script src="js/livia-viewer.js?v=20270101c"></script>
 <script src="js/livia-util.js?v=20261203"></script>
 <script src="js/livia-colors.js?v=20261010a"></script>
 <script src="js/livia-subnav.js?v=20261203"></script>
@@ -2628,6 +2653,10 @@ function setStatus(msg, type = '') {
     const el = document.getElementById('status');
     el.textContent = msg;
     el.className = 'status' + (type ? ' ' + type : '');
+    const ps = document.getElementById('post-status');
+    if (ps && type === 'loading' && !ps.dataset.confirm && !ps.dataset.error && ps.firstChild) {
+        ps.firstChild.textContent = msg;
+    }
     _updateFloatProgress(msg, type === 'loading', !!_exampleAbort);
 }
 
@@ -15302,12 +15331,21 @@ function buildChordDiagram() {
   };
   // While the opener is still reading (the LIVIA Atlas reads a model from an archive first): one clean progress card inside the page container,
   // fed by {type:'livia-status', text, error, pct} from the opener only.
+  const showUploadCard = () => {
+    const hs = document.getElementById('post-early-hide');
+    if (hs) hs.remove();
+    const uc = document.getElementById('upload-card');
+    if (uc && uc.dataset.postHiding) { uc.style.display = ''; delete uc.dataset.postHiding; }
+  };
   const banner = (text, kind, pct) => {
     let n = document.getElementById('post-status');
-    if (!n) { n = document.getElementById('post-status') || document.createElement('div'); n.id = 'post-status'; n.setAttribute('role', 'status'); n.setAttribute('aria-live', 'polite');
+    if (!n) { n = document.createElement('div'); n.id = 'post-status'; n.setAttribute('role', 'status'); n.setAttribute('aria-live', 'polite');
       (extHost || document.querySelector('.container') || document.body).prepend(n); }
-    if (!text) { n.remove(); return; }
+    if (!text) { n.remove(); showUploadCard(); return; }
     const err = kind === 'error';
+    delete n.dataset.confirm;
+    if (err) { n.dataset.error = '1'; showUploadCard(); }
+    else delete n.dataset.error;
     n.style.cssText = 'margin:0 0 1rem; padding:0.75rem 1rem; border-radius:10px; font-size:0.9rem; font-weight:600; '
       + (err ? 'border:1px solid #e3b4ad; background:#fbefed; color:#8a2c1f;' : 'border:1px solid #c9dbe9; background:#eef5fb; color:#1f4e79;');
     n.innerHTML = '';
@@ -15331,6 +15369,9 @@ function buildChordDiagram() {
     let n = document.getElementById('post-status');
     if (!n) { n = document.createElement('div'); n.id = 'post-status'; n.setAttribute('role', 'region'); n.setAttribute('aria-label', 'External push confirmation');
       (extHost || document.querySelector('.container') || document.body).prepend(n); }
+    n.dataset.confirm = '1';
+    delete n.dataset.error;
+    showUploadCard();
     n.style.cssText = 'margin:0 0 1rem; padding:0.85rem 1rem; border-radius:10px; font-size:0.88rem; border:1px solid #e6c28b; background:#fef9ee; color:#5c3d0e; display:flex; align-items:center; justify-content:space-between; gap:0.8rem; flex-wrap:wrap;';
     n.innerHTML = '';
     const msg = document.createElement('div');
@@ -15344,11 +15385,11 @@ function buildChordDiagram() {
     const rejBtn = document.createElement('button');
     rejBtn.type = 'button'; rejBtn.className = 'btn'; rejBtn.style.cssText = 'padding:0.35rem 0.75rem; font-size:0.82rem; border:1px solid #cbd5e1; background:#fff; color:#334155;';
     rejBtn.textContent = 'Reject';
-    rejBtn.onclick = () => { n.remove(); setStatus('External data push rejected.', ''); };
+    rejBtn.onclick = () => { n.remove(); showUploadCard(); setStatus('External data push rejected.', ''); };
     acts.append(okBtn, rejBtn);
     n.append(msg, acts);
   };
-  if (window.opener) banner('Waiting for the data from the page that opened this tab…');   // opened by hand (no opener): nothing is coming, so no waiting line
+  if (window.opener && !document.getElementById('post-status')) banner('Waiting for the data from the page that opened this tab…');   // opened by hand (no opener): nothing is coming, so no waiting line
   window.addEventListener('message', async (ev) => {
     if (!window.opener || ev.source !== window.opener) return;
     const m = ev.data;
@@ -15361,7 +15402,6 @@ function buildChordDiagram() {
     if (m.type === 'livia-status') { if (m.text) banner(String(m.text).slice(0, 400), m.error ? 'error' : '', m.pct); return; }
     if (m.type === 'livia-load-files' && Array.isArray(m.files) && m.files.length) {
       const doLoadFiles = async () => {
-        ensureMolstarWarmup();
         banner('Loading ' + (m.name || 'structure') + ' into LIVIA…');
         try {
           await waitDeferScripts();
@@ -15377,7 +15417,6 @@ function buildChordDiagram() {
     }
     if (m.type !== 'livia-load' || m.data == null) return;
     const doLoadBlob = async () => {
-      ensureMolstarWarmup();
       banner('Loading ' + (m.name || 'structure') + ' into LIVIA…');
       try {
         await waitDeferScripts();
@@ -15398,7 +15437,6 @@ function buildChordDiagram() {
     try { if (document.referrer) refOrigin = new URL(document.referrer).origin; } catch (_e) {}
     const to = (isTrustedPostOrigin(refOrigin) && refOrigin !== 'null') ? refOrigin : '*';
     waitDeferScripts().then(() => {
-      if (typeof warmupMolstarFrame === 'function') warmupMolstarFrame('viewer3d-frame', undefined, { immediate: true });
       ready(window.opener, to);
     });
   }

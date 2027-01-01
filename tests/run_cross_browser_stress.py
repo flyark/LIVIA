@@ -384,6 +384,57 @@ def case_universal_recompute_and_png(page, base_url: str, target: str) -> str:
     return f"QA-01 kept {picked['label']} (model={after['model']}) on PAE 10 recompute; {png_status}; build=2027-01-01"
 
 
+def assert_row_alignment(page, container_selectors, max_delta_px: float = 2.5):
+    issues = page.evaluate(
+        """([selectors, maxDelta]) => {
+            const out = [];
+            const isVis = (el) => {
+                if (!el) return false;
+                const r = el.getBoundingClientRect();
+                if (r.width <= 0 || r.height <= 0) return false;
+                const cs = getComputedStyle(el);
+                return cs.display !== 'none' && cs.visibility !== 'hidden';
+            };
+            const ctlSel = ':scope > button, :scope > label, :scope > .v3d-seg, :scope > details > summary, :scope > select, :scope > .v3d-surf-chains > button';
+            for (const sel of selectors) {
+                for (const host of document.querySelectorAll(sel)) {
+                    if (!isVis(host)) continue;
+                    const items = Array.from(host.querySelectorAll(ctlSel)).filter(isVis);
+                    const rows = [];
+                    for (const el of items) {
+                        const r = el.getBoundingClientRect();
+                        let row = rows.find(rw => Math.abs(rw.top - r.top) < 16);
+                        if (!row) { row = { top: r.top, items: [] }; rows.push(row); }
+                        row.items.push({ label: (el.id || el.className || el.tagName) + ':' + (el.textContent || '').trim().slice(0, 18), cy: r.top + r.height / 2, h: r.height });
+                    }
+                    for (const row of rows) {
+                        if (row.items.length < 2) continue;
+                        const cys = row.items.map(i => i.cy);
+                        const delta = Math.max(...cys) - Math.min(...cys);
+                        if (delta > maxDelta) {
+                            out.push(`${sel}: row delta=${delta.toFixed(1)}px > ${maxDelta}px (${row.items.map(i => i.label + '@' + i.cy.toFixed(1)).join(', ')})`);
+                        }
+                    }
+                    for (const lbl of host.querySelectorAll('label')) {
+                        if (!isVis(lbl)) continue;
+                        const inp = lbl.querySelector('input');
+                        if (!isVis(inp)) continue;
+                        const lr = lbl.getBoundingClientRect();
+                        const ir = inp.getBoundingClientRect();
+                        const d = Math.abs((ir.top + ir.height / 2) - (lr.top + lr.height / 2));
+                        if (d > maxDelta) {
+                            out.push(`${sel}: label/input delta=${d.toFixed(1)}px > ${maxDelta}px (${(lbl.textContent || '').trim().slice(0, 24)})`);
+                        }
+                    }
+                }
+            }
+            return out;
+        }""",
+        [container_selectors, max_delta_px],
+    )
+    assert not issues, "Toolbar alignment gate failed:\n  " + "\n  ".join(issues)
+
+
 def case_post_cache_and_surface(page, base_url: str, target: str) -> str:
     # 1. Verify null-origin (file://-like) ?post=1 handoff waits for deferred scripts and auto-accepts immediately on livia-ready
     ex_zip = REPO_DIR / "examples" / "esmfold2_p53_mdm2.zip"
@@ -408,6 +459,15 @@ def case_post_cache_and_surface(page, base_url: str, target: str) -> str:
         with page.context.expect_page(timeout=15000) as pop_info:
             page.evaluate("() => { window.__p = window.open(" + repr(base_url + "universal.html?post=1&name=Mnt-Mnt") + "); }")
         pop = pop_info.value
+        # First-paint loading indicator must appear before ingest finishes
+        pop.wait_for_function(
+            """() => {
+                const ps = document.getElementById('post-status');
+                const txt = (document.body && document.body.innerText) || '';
+                return (ps && /Loading/i.test(ps.textContent || '')) || (/iLIS/i.test(txt) && /0\\.\\d{2,3}/.test(txt));
+            }""",
+            timeout=15000,
+        )
         pop.wait_for_function(
             """() => {
                 const txt = (document.body && document.body.innerText) || '';
@@ -415,6 +475,7 @@ def case_post_cache_and_surface(page, base_url: str, target: str) -> str:
             }""",
             timeout=45000,
         )
+        assert pop.evaluate("() => !document.getElementById('post-early-hide') && getComputedStyle(document.getElementById('upload-card')).display !== 'none'"), "Upload card was not restored after ?post=1 ingest!"
         assert page.evaluate("() => window.__readySeen === true"), "Opener never received livia-ready!"
         pop_txt = pop.evaluate("() => (document.body && document.body.innerText) || ''")
         assert "Accept & Load" not in pop_txt, "null-origin ?post=1 should auto-accept without confirmation banner!"
@@ -468,6 +529,7 @@ def case_post_cache_and_surface(page, base_url: str, target: str) -> str:
     assert surf_state["type"] == "gaussian", f"Expected default gaussian surface, got: {surf_state}"
     assert surf_state["keepCartoon"] is True and surf_state["opacity"] < 0.9, f"Keep cartoon should lower opacity: {surf_state}"
     assert surf_state["hasCxcSurf"] is True, f"ChimeraX script preview did not sync surface command: {surf_state}"
+    assert_row_alignment(page, ["#viewer3d-colorbar", "#viewer3d-surfbar .v3d-surf-row", "#viewer3d-findbar"], max_delta_px=2.5)
     # Verify All + Invert buttons + Chain-mode Palette picker
     inv_state = page.evaluate(
         """() => {

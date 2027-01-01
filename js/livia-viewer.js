@@ -1464,13 +1464,46 @@ function _indexChainCells(state) {
     });
     return next;
 }
+var _glCaps = { ok: false, webgl2: false, software: false, renderer: '' };
+function _detectWebGL() {
+    var caps = { ok: false, webgl2: false, software: false, renderer: '' };
+    var c = null;
+    try {
+        c = document.createElement('canvas');
+        var gl = c.getContext('webgl2', { antialias: false, failIfMajorPerformanceCaveat: false });
+        if (gl) {
+            caps.ok = true;
+            caps.webgl2 = true;
+        } else {
+            gl = c.getContext('webgl', { antialias: false, failIfMajorPerformanceCaveat: false })
+              || c.getContext('experimental-webgl', { antialias: false, failIfMajorPerformanceCaveat: false });
+            if (gl) caps.ok = true;
+        }
+        if (gl) {
+            try {
+                var dbg = gl.getExtension('WEBGL_debug_renderer_info');
+                if (dbg) caps.renderer = String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) || '');
+                if (!caps.renderer) caps.renderer = String(gl.getParameter(gl.RENDERER) || '');
+            } catch (_er) {}
+            caps.software = /swiftshader|llvmpipe|softpipe|software|basic render driver|mesa offscreen|angle.*warp/i.test(caps.renderer);
+            try {
+                var lose = gl.getExtension('WEBGL_lose_context');
+                if (lose && typeof lose.loseContext === 'function') lose.loseContext();
+            } catch (_el) {}
+        }
+    } catch (_e) {}
+    return caps;
+}
 function _surfaceParams(stype, op, colorTheme) {
     var isGauss = stype !== 'molecular';
+    var lowGpu = !!(_glCaps && (_glCaps.software || !_glCaps.webgl2));
     return {
         type: {
             name: isGauss ? 'gaussian-surface' : 'molecular-surface',
             params: isGauss
-                ? { alpha: op, ignoreHydrogens: true, ignoreLight: true, resolution: 1.0, smoothness: 1.5, floodfill: 'off' }
+                ? (lowGpu
+                    ? { alpha: op, ignoreHydrogens: true, ignoreLight: true, resolution: 1.5, smoothness: 1.5, floodfill: 'off', tryUseGpu: false }
+                    : { alpha: op, ignoreHydrogens: true, ignoreLight: true, resolution: 1.0, smoothness: 1.5, floodfill: 'off', tryUseGpu: true })
                 : { alpha: op, ignoreHydrogens: true, ignoreLight: true }
         },
         colorTheme: _cloneColorTheme(colorTheme),
@@ -1643,10 +1676,14 @@ function _hideLoading() {
     var l = document.getElementById('loading-overlay');
     if (l) l.style.display = 'none';
 }
-function _showError() {
+function _showError(msg) {
     _hideLoading();
     var e = document.getElementById('error-overlay');
-    if (e) e.style.display = 'flex';
+    if (e) {
+        var t = e.querySelector('.error-text');
+        if (t) t.textContent = msg || 'Could not load 3D viewer.';
+        e.style.display = 'flex';
+    }
     _postToParent({ type: 'molstarFailed' });
 }
 
@@ -1737,6 +1774,7 @@ async function _applyIllustrativeStyle(viewer) {
         if (c3d) {
             var pp = c3d.props.postprocessing || {};
             var clip = (c3d.props && c3d.props.cameraClipping) || {};
+            var lowGpu = !!(_glCaps && (_glCaps.software || !_glCaps.webgl2));
             c3d.setProps({
                 cameraClipping: Object.assign({}, clip, { radius: 0 }),
                 postprocessing: {
@@ -1745,11 +1783,13 @@ async function _applyIllustrativeStyle(viewer) {
                         params: (pp.outline && pp.outline.name === 'on') ? pp.outline.params
                               : { scale: 1, color: 0x000000, threshold: 0.33, includeTransparent: true }
                     },
-                    occlusion: {
-                        name: 'on',
-                        params: (pp.occlusion && pp.occlusion.name === 'on') ? pp.occlusion.params
-                              : { multiScale: { name: 'off', params: {} }, radius: 5, bias: 0.8, blurKernelSize: 15, blurDepthBias: 0.5, samples: 32, resolutionScale: 1, color: 0x000000, transparentThreshold: 0.4 }
-                    },
+                    occlusion: lowGpu
+                        ? { name: 'off', params: {} }
+                        : {
+                            name: 'on',
+                            params: (pp.occlusion && pp.occlusion.name === 'on') ? pp.occlusion.params
+                                  : { multiScale: { name: 'off', params: {} }, radius: 5, bias: 0.8, blurKernelSize: 15, blurDepthBias: 0.5, samples: 32, resolutionScale: 1, color: 0x000000, transparentThreshold: 0.4 }
+                        },
                     shadow: { name: 'off', params: {} }
                 }
             });
@@ -2264,6 +2304,11 @@ function _notifyReady() {
 }
 
 async function init() {
+    _glCaps = _detectWebGL();
+    if (!_glCaps.ok) {
+        _showError('3D WebGL is unavailable in this browser (hardware acceleration may be disabled). 2D maps and ChimeraX/PyMOL scripts remain fully usable.');
+        return;
+    }
     // Narrow-frame detection: during warm-up the iframe boots inside display:none so
     // window.innerWidth is 0; estimate the iframe's visible width from parent.innerWidth
     // minus page/card padding (~96 px). Below 820 px the right-hand controls panel starts
@@ -2286,6 +2331,23 @@ async function init() {
         viewportShowAnimation: false,
     });
     _viewer = viewer;
+    try {
+        var glCanvas = document.querySelector('#viewer1 canvas');
+        if (glCanvas) {
+            glCanvas.addEventListener('webglcontextlost', function() {
+                var e = document.getElementById('error-overlay');
+                if (e) {
+                    var t = e.querySelector('.error-text');
+                    if (t) t.textContent = '3D graphics context was reset by the browser or GPU. Click Retry to reload.';
+                    e.style.display = 'flex';
+                }
+            }, false);
+            glCanvas.addEventListener('webglcontextrestored', function() {
+                var e = document.getElementById('error-overlay');
+                if (e) e.style.display = 'none';
+            }, false);
+        }
+    } catch (_egl) {}
     try {
         document.addEventListener('click', function(ev) {
             if (ev.target && ev.target.closest && ev.target.closest('.msp-viewport-controls')) _ctlTouched = true;
@@ -2346,7 +2408,12 @@ async function init() {
     if (window.innerWidth > 0 && window.innerHeight > 0) {
         var initGen = ++_camGen;
         _fitCameraInstant(initGen);
-        await new Promise(function(r) { requestAnimationFrame(function() { _fitCameraInstant(initGen); requestAnimationFrame(r); }); });
+        await new Promise(function(r) {
+            var done = false;
+            var fin = function() { if (done) return; done = true; r(); };
+            setTimeout(fin, 150);
+            requestAnimationFrame(function() { _fitCameraInstant(initGen); requestAnimationFrame(fin); });
+        });
     }
     _hideLoading();
     _notifyReady();
@@ -2967,13 +3034,16 @@ function mountViewer3dSurfaceBar(frameId) {
 .v3d-surf-row { display:flex; align-items:center; flex-wrap:wrap; gap:0.32rem 0.5rem; width:100%; }
 .v3d-surf-sep { width:1px; height:18px; background:#DCE3EB; flex-shrink:0; }
 .v3d-surf-chains { display:inline-flex; flex-wrap:wrap; gap:0.28rem; align-items:center; }
-.v3d-surf-chip { display:inline-flex; align-items:center; gap:0.26rem; padding:0.18rem 0.44rem; border:1px solid #cbd5e1; border-radius:5px; background:#fff; color:#17263A; font:inherit; font-size:0.75rem; font-weight:600; cursor:pointer; white-space:nowrap; }
+.v3d-surf-chip { display:inline-flex; align-items:center; gap:0.26rem; height:26px; box-sizing:border-box; padding:0 0.46rem; border:1px solid #cbd5e1; border-radius:5px; background:#fff; color:#17263A; font:inherit; font-size:0.75rem; font-weight:600; line-height:1; cursor:pointer; white-space:nowrap; }
 .v3d-surf-chip:hover { border-color:#2471A3; color:#2471A3; }
 .v3d-surf-chip.on { background:#1A5276; border-color:#1A5276; color:#fff; }
 .v3d-surf-chip i { display:inline-block; width:8px; height:8px; border-radius:50%; border:1px solid rgba(0,0,0,0.22); flex-shrink:0; }
-.v3d-surf-lbl { display:inline-flex; align-items:center; gap:0.26rem; margin:0; cursor:pointer; white-space:nowrap; font-size:0.76rem; color:#17263A; }
-.v3d-surf-lbl input[type="range"] { width:76px; accent-color:#1A5276; cursor:pointer; }
-.v3d-surf-lbl span { min-width:2.3rem; font-variant-numeric:tabular-nums; }`;
+#viewer3d-surfbar .v3d-seg { align-items:center; }
+#viewer3d-surfbar .v3d-seg button { height:26px; box-sizing:border-box; display:inline-flex; align-items:center; line-height:1; }
+#viewer3d-surfbar label.v3d-surf-lbl { display:inline-flex; align-items:center; gap:0.3rem; margin:0; padding:0; height:26px; box-sizing:border-box; line-height:1; font-size:0.76rem; font-weight:500; color:#17263A; cursor:pointer; white-space:nowrap; }
+#viewer3d-surfbar label.v3d-surf-lbl input { margin:0; padding:0; vertical-align:middle; flex-shrink:0; }
+#viewer3d-surfbar label.v3d-surf-lbl input[type="range"] { width:76px; height:16px; accent-color:#1A5276; cursor:pointer; }
+#viewer3d-surfbar label.v3d-surf-lbl span { display:inline-flex; align-items:center; min-width:2.3rem; line-height:1; font-variant-numeric:tabular-nums; }`;
         document.head.appendChild(s);
     }
     if (!document.getElementById('v3d-surf-btn')) {
