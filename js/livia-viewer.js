@@ -160,8 +160,13 @@ function clearViewerCaches() {
             st.surfaceOpacity = 1;
             st.surfaceKeepCartoon = false;
             st.surfaceType = 'gaussian';
-            st.surfaceBarOpen = false;
+            st.surfaceBarOpen = true;
+            st.surfaceColorMode = 'match';
+            st.surfaceCustomColor = '#E8ECF2';
+            st.renderStyle = 'illustrative';
+            st.cameraOrtho = false;
             if (typeof _syncViewer3dSurfaceUi === 'function') _syncViewer3dSurfaceUi(fid);
+            if (typeof _syncViewer3dStyleUi === 'function') _syncViewer3dStyleUi(fid);
         }
     }
 }
@@ -463,7 +468,15 @@ function _getV3dState(frameId) {
     const id = frameId || 'viewer3d-frame';
     let st = _v3dState.get(id);
     if (!st) {
-        st = { structData: '', fmt: 'mmcif', baseComponents: [], highlightSpans: [], pendingFocus: null, query: '', hits: [], activeHitIdx: -1, autoCompleteNote: '', showHighlightAtoms: false, isolateHighlight: false, surfaceChains: new Set(), surfaceOpacity: 1, surfaceKeepCartoon: false, surfaceType: 'gaussian', surfaceBarOpen: false };
+        st = {
+            structData: '', fmt: 'mmcif', baseComponents: [], highlightSpans: [], pendingFocus: null,
+            query: '', hits: [], activeHitIdx: -1, autoCompleteNote: '',
+            showHighlightAtoms: false, isolateHighlight: false,
+            surfaceChains: new Set(), surfaceOpacity: 1, surfaceKeepCartoon: false,
+            surfaceType: 'gaussian', surfaceBarOpen: true,
+            surfaceColorMode: 'match', surfaceCustomColor: '#E8ECF2',
+            renderStyle: 'illustrative', cameraOrtho: false,
+        };
         _v3dState.set(id, st);
     }
     return st;
@@ -474,11 +487,22 @@ function _getSurfacePayload(st) {
         ? Math.max(0.2, Math.min(1, st.surfaceOpacity))
         : 1;
     const type = (st && st.surfaceType === 'molecular') ? 'molecular' : 'gaussian';
-    return { chains, opacity, keepCartoon: !!(st && st.surfaceKeepCartoon), type };
+    const colorMode = (st && ['match', 'chain', 'white', 'gray', 'custom'].includes(st.surfaceColorMode)) ? st.surfaceColorMode : 'match';
+    const customColor = (st && /^#[0-9a-fA-F]{6}$/.test(st.surfaceCustomColor || '')) ? st.surfaceCustomColor : '#E8ECF2';
+    const chainColors = {};
+    for (const info of _surfacePolymerChains(st)) chainColors[info.chain] = info.color;
+    return { chains, opacity, keepCartoon: !!(st && st.surfaceKeepCartoon), type, colorMode, customColor, chainColors };
+}
+function _getRenderPayload(st) {
+    const style = (st && ['illustrative', 'soft3d', 'crisp3d'].includes(st.renderStyle)) ? st.renderStyle : 'illustrative';
+    return { style, ortho: !!(st && st.cameraOrtho) };
 }
 function getMolstarSurfaceState(frameId) {
     const st = _getV3dState(frameId || 'viewer3d-frame');
     return Object.assign(_getSurfacePayload(st), { barOpen: !!st.surfaceBarOpen });
+}
+function getMolstarRenderState(frameId) {
+    return _getRenderPayload(_getV3dState(frameId || 'viewer3d-frame'));
 }
 
 // ── Build the MVS structureChildren (per-component representations + colors) ──
@@ -693,6 +717,7 @@ function applyColorsToMolstarFrame(frameId, colorComponents, fmt, focusSpans) {
         mvsStr: JSON.stringify(mvsJson),
         focusSpans: focusTarget || null,
         surfaceState: _getSurfacePayload(st),
+        renderStyle: _getRenderPayload(st),
     });
 }
 
@@ -736,6 +761,7 @@ function swapMolstarStructure(frameId, structData, colorComponents, fmt, label) 
         label: label || '',
         focusSpans: swapFocus,
         surfaceState: _getSurfacePayload(st),
+        renderStyle: _getRenderPayload(st),
     });
 }
 
@@ -1309,6 +1335,7 @@ const MOLSTAR_VERSION = '5.9.0';
 function buildMolstarPage(structData, fmt, colorComponents, parentBaseUrl) {
     let comps = colorComponents || [];
     let initSurfState = null;
+    let initRenderStyle = { style: 'illustrative', ortho: false };
     if (structData !== _MOLSTAR_WARMUP_CIF) {
         _cancelMolstarIdle('viewer3d-frame');
         const st = _getV3dState('viewer3d-frame');
@@ -1323,8 +1350,10 @@ function buildMolstarPage(structData, fmt, colorComponents, parentBaseUrl) {
         }
         comps = _mergeHighlightComponents(st.baseComponents, st.highlightSpans, { showAtoms: !!st.showHighlightAtoms, isolate: !!st.isolateHighlight });
         initSurfState = _getSurfacePayload(st);
+        initRenderStyle = _getRenderPayload(st);
         if (typeof _syncViewer3dFindUi === 'function') _syncViewer3dFindUi('viewer3d-frame');
         if (typeof _syncViewer3dSurfaceUi === 'function') _syncViewer3dSurfaceUi('viewer3d-frame');
+        if (typeof _syncViewer3dStyleUi === 'function') _syncViewer3dStyleUi('viewer3d-frame');
     }
     const safeFmt = (fmt === 'pdb' || fmt === 'bcif') ? fmt : 'mmcif';
     const mvsJson = buildMvsJson(comps, safeFmt);
@@ -1412,12 +1441,26 @@ var _viewer = null;
 var _structUrl = null;
 var _ready = false;
 var INITIAL_SURFACE_STATE = ${_safeJsonForScript(initSurfState)};
+var INITIAL_RENDER_STYLE = ${_safeJsonForScript(initRenderStyle)};
+var _renderCfg = INITIAL_RENDER_STYLE || { style: 'illustrative', ortho: false };
 var _pendingColorMvs = null;
 var _pendingStructure = null;
 var _chainCells = Object.create(null);
 var _surfReps = new Map();
 var _surfChain = Promise.resolve();
 var _lastSurfCfg = INITIAL_SURFACE_STATE;
+function _hexToInt(hex, fallback) {
+    if (typeof hex === 'string' && /^#[0-9a-fA-F]{6}$/.test(hex)) return parseInt(hex.slice(1), 16);
+    return fallback;
+}
+function _resolveSurfaceColorTheme(ch, cfg, cartColorTheme) {
+    var mode = (cfg && cfg.colorMode) || 'match';
+    if (mode === 'white') return { name: 'uniform', params: { value: 0xF1F5F9 } };
+    if (mode === 'gray') return { name: 'uniform', params: { value: 0xCBD5E1 } };
+    if (mode === 'custom') return { name: 'uniform', params: { value: _hexToInt(cfg && cfg.customColor, 0xE8ECF2) } };
+    if (mode === 'chain') return { name: 'uniform', params: { value: _hexToInt(cfg && cfg.chainColors && cfg.chainColors[ch], 0x64748B) } };
+    return _cloneColorTheme(cartColorTheme);
+}
 function _chainOfStructure(s) {
     if (!s || !s.units || !s.units.length) return '';
     var found = '';
@@ -1497,14 +1540,15 @@ function _detectWebGL() {
 function _surfaceParams(stype, op, colorTheme) {
     var isGauss = stype !== 'molecular';
     var lowGpu = !!(_glCaps && (_glCaps.software || !_glCaps.webgl2));
+    var wantIgnoreLight = ((_renderCfg && _renderCfg.style) || 'illustrative') === 'illustrative';
     return {
         type: {
             name: isGauss ? 'gaussian-surface' : 'molecular-surface',
             params: isGauss
                 ? (lowGpu
-                    ? { alpha: op, ignoreHydrogens: true, ignoreLight: true, resolution: 1.5, smoothness: 1.5, floodfill: 'off', tryUseGpu: false }
-                    : { alpha: op, ignoreHydrogens: true, ignoreLight: true, resolution: 1.0, smoothness: 1.5, floodfill: 'off', tryUseGpu: true })
-                : { alpha: op, ignoreHydrogens: true, ignoreLight: true }
+                    ? { alpha: op, ignoreHydrogens: true, ignoreLight: wantIgnoreLight, resolution: 1.5, smoothness: 1.5, floodfill: 'off', tryUseGpu: false }
+                    : { alpha: op, ignoreHydrogens: true, ignoreLight: wantIgnoreLight, resolution: 1.0, smoothness: 1.5, floodfill: 'off', tryUseGpu: true })
+                : { alpha: op, ignoreHydrogens: true, ignoreLight: wantIgnoreLight }
         },
         colorTheme: _cloneColorTheme(colorTheme),
         sizeTheme: { name: 'physical', params: { scale: 1 } }
@@ -1512,7 +1556,8 @@ function _surfaceParams(stype, op, colorTheme) {
 }
 function _applyIncrementalSurface(cfg, forceReindex) {
     if (cfg) _lastSurfCfg = cfg;
-    var activeCfg = cfg || _lastSurfCfg || { chains: [], opacity: 1, keepCartoon: false, type: 'gaussian' };
+    var activeCfg = cfg || _lastSurfCfg || { chains: [], opacity: 1, keepCartoon: false, type: 'gaussian', colorMode: 'match' };
+    var wantIgnoreLight = ((_renderCfg && _renderCfg.style) || 'illustrative') === 'illustrative';
     _surfChain = _surfChain.then(async function() {
         var pl = _viewer && _viewer.plugin;
         var state = pl && pl.state && pl.state.data;
@@ -1539,7 +1584,7 @@ function _applyIncrementalSurface(cfg, forceReindex) {
             var hideCart = wantSet.has(ch) && !keepCartoon;
             state.updateCellState(entry.cartRef, { isHidden: hideCart });
         }
-        // 2) Hide deselected/other-type cached surfaces, and collect opacity/color updates
+        // 2) Hide deselected/other-type cached surfaces, and collect opacity/color/lighting updates
         var toUpdate = [];
         for (var entry2 of _surfReps.entries()) {
             var key = entry2[0];
@@ -1553,11 +1598,13 @@ function _applyIncrementalSurface(cfg, forceReindex) {
                 continue;
             }
             var ce = _chainCells[sCh];
-            var newSig = ce ? _colorSig(ce.cartCell.transform.params.colorTheme) : rec.colorSig;
+            var targetTheme = ce ? _resolveSurfaceColorTheme(sCh, activeCfg, ce.cartCell.transform.params.colorTheme) : null;
+            var newSig = targetTheme ? _colorSig(targetTheme) : rec.colorSig;
             var needAlpha = Math.abs((rec.alpha == null ? 1 : rec.alpha) - op) > 0.004;
-            var needColor = !!(ce && newSig && newSig !== rec.colorSig);
-            if (needAlpha || needColor) {
-                toUpdate.push({ key: key, rec: rec, ce: ce, needAlpha: needAlpha, needColor: needColor, newSig: newSig });
+            var needColor = !!(targetTheme && newSig && newSig !== rec.colorSig);
+            var needLight = rec.ignoreLight !== wantIgnoreLight;
+            if (needAlpha || needColor || needLight) {
+                toUpdate.push({ key: key, rec: rec, targetTheme: targetTheme, needAlpha: needAlpha, needColor: needColor, needLight: needLight, newSig: newSig });
             }
             state.updateCellState(rec.ref, { isHidden: false });
         }
@@ -1568,14 +1615,15 @@ function _applyIncrementalSurface(cfg, forceReindex) {
                 ub.to(uItem.rec.ref).update(function(item) {
                     return function(old) {
                         var nextType = old.type;
-                        if (item.needAlpha && old.type) {
+                        if ((item.needAlpha || item.needLight) && old.type) {
+                            var patch = {};
+                            if (item.needAlpha) patch.alpha = op;
+                            if (item.needLight) patch.ignoreLight = wantIgnoreLight;
                             nextType = Object.assign({}, old.type, {
-                                params: Object.assign({}, old.type.params || {}, { alpha: op })
+                                params: Object.assign({}, old.type.params || {}, patch)
                             });
                         }
-                        var nextColor = item.needColor && item.ce
-                            ? _cloneColorTheme(item.ce.cartCell.transform.params.colorTheme)
-                            : old.colorTheme;
+                        var nextColor = item.needColor && item.targetTheme ? item.targetTheme : old.colorTheme;
                         return Object.assign({}, old, { type: nextType, colorTheme: nextColor });
                     };
                 }(uItem));
@@ -1585,6 +1633,7 @@ function _applyIncrementalSurface(cfg, forceReindex) {
                 var done = toUpdate[ui2];
                 if (done.needAlpha) done.rec.alpha = op;
                 if (done.needColor) done.rec.colorSig = done.newSig;
+                if (done.needLight) done.rec.ignoreLight = wantIgnoreLight;
                 state.updateCellState(done.rec.ref, { isHidden: false });
             }
         }
@@ -1602,18 +1651,18 @@ function _applyIncrementalSurface(cfg, forceReindex) {
             var created = [];
             for (var bi = 0; bi < toBuild.length; bi++) {
                 var itemB = toBuild[bi];
-                var ct = itemB.entry.cartCell.transform.params.colorTheme;
+                var ct = _resolveSurfaceColorTheme(itemB.ch, activeCfg, itemB.entry.cartCell.transform.params.colorTheme);
                 var selB = bb.to(itemB.entry.compRef).apply(
                     itemB.entry.cartCell.transform.transformer,
                     _surfaceParams(stype, op, ct)
                 );
-                created.push({ key: itemB.key, ref: selB.ref, compRef: itemB.entry.compRef, alpha: op, colorSig: _colorSig(ct) });
+                created.push({ key: itemB.key, ref: selB.ref, compRef: itemB.entry.compRef, alpha: op, colorSig: _colorSig(ct), ignoreLight: wantIgnoreLight });
             }
             await bb.commit({ revertOnError: false });
             for (var ci = 0; ci < created.length; ci++) {
                 var cr = created[ci];
                 if (state.cells.has(cr.ref)) {
-                    _surfReps.set(cr.key, { ref: cr.ref, compRef: cr.compRef, alpha: cr.alpha, colorSig: cr.colorSig });
+                    _surfReps.set(cr.key, { ref: cr.ref, compRef: cr.compRef, alpha: cr.alpha, colorSig: cr.colorSig, ignoreLight: cr.ignoreLight });
                 }
             }
         }
@@ -1767,22 +1816,27 @@ function _bootMolstar() {
 async function _applyIllustrativeStyle(viewer) {
     try {
         var plugin = viewer.plugin;
-        // 1) Postprocessing FIRST (synchronous): outline ON, occlusion ON, shadow OFF, cameraClipping = 0.
-        //    Setting outline synchronously before async component options prevents a visible flash of
-        //    un-outlined cartoon geometry while Mol* updates per-component ignoreLight flags.
+        var style = (_renderCfg && _renderCfg.style) || 'illustrative';
+        var ortho = !!(_renderCfg && _renderCfg.ortho);
+        var wantOutline = style !== 'soft3d';
+        var wantIgnoreLight = style === 'illustrative';
         var c3d = plugin.canvas3d;
         if (c3d) {
             var pp = c3d.props.postprocessing || {};
             var clip = (c3d.props && c3d.props.cameraClipping) || {};
+            var camProps = (c3d.props && c3d.props.camera) || {};
             var lowGpu = !!(_glCaps && (_glCaps.software || !_glCaps.webgl2));
             c3d.setProps({
                 cameraClipping: Object.assign({}, clip, { radius: 0 }),
+                camera: Object.assign({}, camProps, { mode: ortho ? 'orthographic' : 'perspective' }),
                 postprocessing: {
-                    outline: {
-                        name: 'on',
-                        params: (pp.outline && pp.outline.name === 'on') ? pp.outline.params
-                              : { scale: 1, color: 0x000000, threshold: 0.33, includeTransparent: true }
-                    },
+                    outline: wantOutline
+                        ? {
+                            name: 'on',
+                            params: (pp.outline && pp.outline.name === 'on') ? pp.outline.params
+                                  : { scale: 1, color: 0x000000, threshold: 0.33, includeTransparent: true }
+                        }
+                        : { name: 'off', params: {} },
                     occlusion: lowGpu
                         ? { name: 'off', params: {} }
                         : {
@@ -1794,12 +1848,11 @@ async function _applyIllustrativeStyle(viewer) {
                 }
             });
         }
-        // 2) ignoreLight on all structure components (gives the matte/flat color look)
         if (plugin.managers && plugin.managers.structure && plugin.managers.structure.component) {
             var compMgr = plugin.managers.structure.component;
-            await compMgr.setOptions(Object.assign({}, compMgr.state.options, { ignoreLight: true }));
+            await compMgr.setOptions(Object.assign({}, compMgr.state.options, { ignoreLight: wantIgnoreLight }));
         }
-    } catch(e) { console.warn('Illustrative style error:', e); }
+    } catch(e) { console.warn('Render style error:', e); }
 }
 
 // Inject a camera node into an MVS document with the current viewer camera, so
@@ -2104,6 +2157,14 @@ window.addEventListener('message', function(ev) {
         })();
         return;
     }
+    if (ev.data.type === 'updateRenderStyle') {
+        if (ev.data.renderStyle) _renderCfg = ev.data.renderStyle;
+        if (!_ready || !_viewer) return;
+        _applyIllustrativeStyle(_viewer).then(function() {
+            if (_lastSurfCfg) _applyIncrementalSurface(_lastSurfCfg, false);
+        });
+        return;
+    }
     if (ev.data.type === 'updateSurfaceState') {
         if (!_ready || !_viewer) { _lastSurfCfg = ev.data.surfaceState || _lastSurfCfg; return; }
         _applyIncrementalSurface(ev.data.surfaceState, false);
@@ -2111,6 +2172,7 @@ window.addEventListener('message', function(ev) {
     }
     if (ev.data.type === 'loadStructure' && typeof ev.data.structData === 'string' && typeof ev.data.mvsStr === 'string' && ev.data.mvsStr.indexOf('__STRUCT_BLOB_URL__') >= 0) {
         if (!_ready || !_viewer) { _pendingStructure = ev.data; return; }
+        if (ev.data.renderStyle) _renderCfg = ev.data.renderStyle;
         _structLabel = ev.data.label || '';
         structData = ev.data.structData;
         if (ev.data.fmt === 'pdb' || ev.data.fmt === 'bcif' || ev.data.fmt === 'mmcif') fmt = ev.data.fmt;
@@ -2516,7 +2578,7 @@ function mountViewer3dColorBar() {
     const hexOf = (c) => { const m = String(c).match(/\d+/g); return m && /rgb/.test(c) ? '#' + m.slice(0, 3).map((x) => (+x).toString(16).padStart(2, '0')).join('') : String(c).toLowerCase(); };
     const cols = (o) => [...o.querySelectorAll('.preset-strip span')].map((x) => hexOf(x.style.background));
     const val = (id) => { const e = document.getElementById(id); return e ? String(e.value).toLowerCase() : ''; };
-    const pals = () => { const mc = mcRow(); return mc ? [...mc.querySelectorAll('.palette-chip')] : palRow ? [...palRow.querySelectorAll('.preset-chip')].slice(0, 6) : []; };
+    const pals = () => { const mc = mcRow(); return mc ? [...mc.querySelectorAll('.palette-chip')] : palRow ? [...palRow.querySelectorAll('.preset-chip')].slice(0, 9) : []; };
     // Four shades of a palette (2026-10-16, as the Atlas pair page): Gradient, Solid, Pale LIR (LIR = the cLIR color faded to 20%) and
     // Contacts only (LIR white), so the contact residues stand out where LIR covers most of a chain. Two chains: read off the four color
     // inputs; 3+ chains: the card's own shade chips (universal's multi-chain row, data-shade).
@@ -2544,10 +2606,10 @@ function mountViewer3dColorBar() {
         if (sh !== 'gradient') { setTwo(...shadeCols(sh, ca, cb)); return; }
         const grad = [...document.querySelectorAll('.presets-row .preset-chip')].find((x) => { const c = cols(x); return c.length === 4 && c[0] !== c[1] && c[1] === ca && c[2] === cb; });
         if (grad) grad.click(); else setTwo(lighten(ca), ca, lighten(cb), cb); };
-    if (palRow && !document.getElementById('presets-pale')) {   // the card carries the same shades: two preset rows under its solid presets, from its six gradient palettes
+    if (palRow && !document.getElementById('presets-pale')) {   // the card carries the same shades: two preset rows under its solid presets, from its gradient palettes
         const solidLab = [...document.querySelectorAll('label')].find((l) => /Presets\s*\u2014\s*Solid/i.test(l.textContent)), solidRow = solidLab && solidLab.nextElementSibling;
         if (solidRow && solidRow.classList.contains('presets-row')) {
-            const grads = [...palRow.querySelectorAll('.preset-chip')].slice(0, 6).map((o) => ({ c: cols(o), t: (o.textContent || '').trim() })).filter((x) => x.c.length === 4);
+            const grads = [...palRow.querySelectorAll('.preset-chip')].slice(0, 9).map((o) => ({ c: cols(o), t: (o.textContent || '').trim() })).filter((x) => x.c.length === 4);
             const span = (c) => `<span style="background:${c}${c === '#ffffff' ? ';box-shadow:inset 0 0 0 1px #C9D2DC' : ''}"></span>`;   // a white LIR outlined
             let after = solidRow;
             for (const [id, text, sh] of [['presets-pale', 'Presets \u2014 pale LIR (contacts stand out)', 'pale'], ['presets-contacts', 'Presets \u2014 contacts only (LIR white)', 'clir']]) {
@@ -3012,6 +3074,75 @@ function setMolstarSurfaceOptions(frameId, opts) {
     _syncViewer3dSurfaceUi(id);
     _pushSurfaceState(id);
 }
+function setMolstarSurfaceColor(frameId, mode, customHex) {
+    const id = frameId || 'viewer3d-frame';
+    const st = _getV3dState(id);
+    if (['match', 'chain', 'white', 'gray', 'custom'].includes(mode)) st.surfaceColorMode = mode;
+    if (typeof customHex === 'string' && /^#[0-9a-fA-F]{6}$/.test(customHex)) st.surfaceCustomColor = customHex;
+    _syncViewer3dSurfaceUi(id);
+    _pushSurfaceState(id);
+}
+function setMolstarRenderStyle(frameId, opts) {
+    const id = frameId || 'viewer3d-frame';
+    const st = _getV3dState(id);
+    if (opts && ['illustrative', 'soft3d', 'crisp3d'].includes(opts.style)) st.renderStyle = opts.style;
+    if (opts && typeof opts.ortho === 'boolean') st.cameraOrtho = opts.ortho;
+    _syncViewer3dStyleUi(id);
+    const frame = document.getElementById(id);
+    if (frame && frame.contentWindow) {
+        _postToFrame(frame, { type: 'updateRenderStyle', renderStyle: _getRenderPayload(st) });
+    }
+    try { if (typeof updateScriptPreview === 'function') updateScriptPreview(); } catch (_e) {}
+}
+function mountViewer3dStylePop(frameId) {
+    const id = frameId || 'viewer3d-frame';
+    if (id !== 'viewer3d-frame') return;
+    if (document.getElementById('v3d-pop-style')) return;
+    const findBar = document.getElementById('viewer3d-findbar');
+    const rstBtn = document.getElementById('v3d-find-rst');
+    if (!findBar) return;
+    const pop = document.createElement('details');
+    pop.className = 'livia-pop';
+    pop.id = 'v3d-pop-style';
+    pop.innerHTML = `<summary id="v3d-style-sum" title="Rendering style and camera projection">Style &#9662;</summary>`
+        + `<div class="livia-pop-panel" style="min-width:230px;">`
+        + `<div class="v3d-pop-sec">Rendering</div>`
+        + `<span class="v3d-seg" role="group" aria-label="Rendering style">`
+        + `<button type="button" data-rstyle="illustrative">Illustrative</button>`
+        + `<button type="button" data-rstyle="soft3d">Soft 3D</button>`
+        + `<button type="button" data-rstyle="crisp3d">Crisp 3D</button>`
+        + `</span>`
+        + `<div class="v3d-pop-sec">Projection</div>`
+        + `<label class="v3d-cb"><input type="checkbox" id="v3d-style-ortho"> Orthographic</label>`
+        + `</div>`;
+    if (rstBtn && rstBtn.parentElement === findBar) findBar.insertBefore(pop, rstBtn);
+    else findBar.appendChild(pop);
+    pop.querySelectorAll('[data-rstyle]').forEach((b) => {
+        b.onclick = () => setMolstarRenderStyle(id, { style: b.dataset.rstyle });
+    });
+    const orthoCb = pop.querySelector('#v3d-style-ortho');
+    if (orthoCb) orthoCb.onchange = () => setMolstarRenderStyle(id, { ortho: orthoCb.checked });
+    _syncViewer3dStyleUi(id);
+}
+function _syncViewer3dStyleUi(frameId) {
+    const id = frameId || 'viewer3d-frame';
+    if (id !== 'viewer3d-frame') return;
+    if (!document.getElementById('v3d-pop-style')) mountViewer3dStylePop(id);
+    const pop = document.getElementById('v3d-pop-style');
+    const sum = document.getElementById('v3d-style-sum');
+    const orthoCb = document.getElementById('v3d-style-ortho');
+    if (!pop) return;
+    const st = _getV3dState(id);
+    const cur = st.renderStyle || 'illustrative';
+    const names = { illustrative: 'Style', soft3d: 'Soft 3D', crisp3d: 'Crisp 3D' };
+    if (sum) sum.innerHTML = `${names[cur] || 'Style'}${st.cameraOrtho ? ' \u00b7 Ortho' : ''} &#9662;`;
+    pop.querySelectorAll('[data-rstyle]').forEach((b) => {
+        const on = b.dataset.rstyle === cur;
+        b.classList.toggle('on', on);
+        b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+    if (orthoCb) orthoCb.checked = !!st.cameraOrtho;
+}
 function toggleViewer3dSurfaceBar(frameId, forceOpen) {
     const id = frameId || 'viewer3d-frame';
     const st = _getV3dState(id);
@@ -3029,20 +3160,26 @@ function mountViewer3dSurfaceBar(frameId) {
     if (!document.getElementById('v3d-surf-css')) {
         const s = document.createElement('style'); s.id = 'v3d-surf-css';
         s.textContent = `#v3d-surf-btn.v3d-surf-on { background:#1A5276; color:#fff; border-color:#1A5276; }
-#viewer3d-surfbar { display:flex; flex-direction:column; align-items:flex-start; gap:0.36rem; margin:0 0 0.4rem; padding:0.4rem 0.55rem; background:#f8fafc; border:1px solid #DCE3EB; border-radius:6px; font-size:0.78rem; color:#17263A; }
+#v3d-surf-btn[hidden] { display:none; }
+#viewer3d-surfbar { display:flex; flex-direction:column; align-items:flex-start; gap:0.36rem; margin:0 0 0.4rem; padding:0.38rem 0.55rem; background:#f8fafc; border:1px solid #DCE3EB; border-radius:6px; font-size:0.78rem; color:#17263A; }
 #viewer3d-surfbar[hidden] { display:none; }
-.v3d-surf-row { display:flex; align-items:center; flex-wrap:wrap; gap:0.32rem 0.5rem; width:100%; }
+.v3d-surf-row { display:flex; align-items:center; flex-wrap:wrap; gap:0.32rem 0.48rem; width:100%; }
+.v3d-surf-row[hidden] { display:none; }
+.v3d-surf-tag { display:inline-flex; align-items:center; height:26px; font-size:0.74rem; font-weight:700; color:#475569; line-height:1; white-space:nowrap; }
 .v3d-surf-sep { width:1px; height:18px; background:#DCE3EB; flex-shrink:0; }
 .v3d-surf-chains { display:inline-flex; flex-wrap:wrap; gap:0.28rem; align-items:center; }
 .v3d-surf-chip { display:inline-flex; align-items:center; gap:0.26rem; height:26px; box-sizing:border-box; padding:0 0.46rem; border:1px solid #cbd5e1; border-radius:5px; background:#fff; color:#17263A; font:inherit; font-size:0.75rem; font-weight:600; line-height:1; cursor:pointer; white-space:nowrap; }
 .v3d-surf-chip:hover { border-color:#2471A3; color:#2471A3; }
 .v3d-surf-chip.on { background:#1A5276; border-color:#1A5276; color:#fff; }
 .v3d-surf-chip i { display:inline-block; width:8px; height:8px; border-radius:50%; border:1px solid rgba(0,0,0,0.22); flex-shrink:0; }
+#v3d-surf-hide { margin-left:auto; height:26px; box-sizing:border-box; display:inline-flex; align-items:center; padding:0 0.48rem; line-height:1; }
+#v3d-surf-hex { width:26px; height:26px; box-sizing:border-box; padding:2px; border:1px solid #cbd5e1; border-radius:5px; background:#fff; cursor:pointer; vertical-align:middle; }
+#v3d-surf-hex.on { border-color:#1A5276; box-shadow:0 0 0 1px #1A5276; }
 #viewer3d-surfbar .v3d-seg { align-items:center; }
 #viewer3d-surfbar .v3d-seg button { height:26px; box-sizing:border-box; display:inline-flex; align-items:center; line-height:1; }
 #viewer3d-surfbar label.v3d-surf-lbl { display:inline-flex; align-items:center; gap:0.3rem; margin:0; padding:0; height:26px; box-sizing:border-box; line-height:1; font-size:0.76rem; font-weight:500; color:#17263A; cursor:pointer; white-space:nowrap; }
 #viewer3d-surfbar label.v3d-surf-lbl input { margin:0; padding:0; vertical-align:middle; flex-shrink:0; }
-#viewer3d-surfbar label.v3d-surf-lbl input[type="range"] { width:76px; height:16px; accent-color:#1A5276; cursor:pointer; }
+#viewer3d-surfbar label.v3d-surf-lbl input[type="range"] { width:74px; height:16px; accent-color:#1A5276; cursor:pointer; }
 #viewer3d-surfbar label.v3d-surf-lbl span { display:inline-flex; align-items:center; min-width:2.3rem; line-height:1; font-variant-numeric:tabular-nums; }`;
         document.head.appendChild(s);
     }
@@ -3051,9 +3188,9 @@ function mountViewer3dSurfaceBar(frameId) {
         btn.type = 'button';
         btn.id = 'v3d-surf-btn';
         btn.className = 'v3d-find-btn';
-        btn.title = 'Toggle inline per-chain Surface/Cartoon bar';
+        btn.title = 'Show inline per-chain Surface/Cartoon bar';
         btn.innerHTML = 'Surface &#9662;';
-        btn.onclick = () => toggleViewer3dSurfaceBar(id);
+        btn.onclick = () => toggleViewer3dSurfaceBar(id, true);
         if (rstBtn && rstBtn.parentElement === findBar) findBar.insertBefore(btn, rstBtn);
         else findBar.appendChild(btn);
     }
@@ -3061,23 +3198,31 @@ function mountViewer3dSurfaceBar(frameId) {
         const bar = document.createElement('div');
         bar.id = 'viewer3d-surfbar';
         bar.className = 'v3d-bar';
-        bar.hidden = true;
         bar.setAttribute('role', 'region');
         bar.setAttribute('aria-label', 'Per-chain surface controls');
-        bar.innerHTML = `<div class="v3d-surf-row">`
+        bar.innerHTML = `<div class="v3d-surf-row" id="v3d-surf-main-row">`
+            + `<span class="v3d-surf-tag">Surface</span>`
             + `<span class="v3d-seg" role="group" aria-label="Surface selection">`
             + `<button type="button" id="v3d-surf-all" title="Switch all polymer chains to Surface">All</button>`
             + `<button type="button" id="v3d-surf-none" title="Switch all polymer chains to Cartoon">None</button>`
             + `<button type="button" id="v3d-surf-inv" title="Invert Surface/Cartoon selection">Invert</button>`
             + `</span>`
-            + `<span class="v3d-surf-sep" aria-hidden="true"></span>`
             + `<span id="v3d-surf-chains" class="v3d-surf-chains"></span>`
+            + `<button type="button" id="v3d-surf-hide" class="v3d-find-btn" title="Collapse surface bar">Hide &#9652;</button>`
             + `</div>`
-            + `<div class="v3d-surf-row">`
+            + `<div class="v3d-surf-row" id="v3d-surf-opts-row" hidden>`
             + `<span class="v3d-seg" role="group" aria-label="Surface type">`
             + `<button type="button" id="v3d-surf-type-gauss" data-stype="gaussian" title="Fast GPU Gaussian surface">Smooth</button>`
             + `<button type="button" id="v3d-surf-type-mol" data-stype="molecular" title="Solvent-excluded molecular surface">Molecular</button>`
             + `</span>`
+            + `<span class="v3d-surf-tag">Color</span>`
+            + `<span class="v3d-seg" role="group" aria-label="Surface color">`
+            + `<button type="button" data-scol="match" title="Match cartoon coloring">Match</button>`
+            + `<button type="button" data-scol="chain" title="Solid color per chain">Chain</button>`
+            + `<button type="button" data-scol="white" title="Neutral off-white surface">White</button>`
+            + `<button type="button" data-scol="gray" title="Neutral gray surface">Gray</button>`
+            + `</span>`
+            + `<input type="color" id="v3d-surf-hex" value="#E8ECF2" title="Custom surface color" aria-label="Custom surface color">`
             + `<label class="v3d-surf-lbl" title="Keep cartoon ribbons visible underneath translucent surface"><input type="checkbox" id="v3d-surf-cartoon"> Keep cartoon</label>`
             + `<label class="v3d-surf-lbl" title="Surface opacity (20% to 100%)">Opacity <input type="range" id="v3d-surf-op" min="20" max="100" step="5" value="100"> <span id="v3d-surf-op-v">100%</span></label>`
             + `</div>`;
@@ -3085,8 +3230,22 @@ function mountViewer3dSurfaceBar(frameId) {
         bar.querySelector('#v3d-surf-all').onclick = () => setMolstarAllSurface(id, true);
         bar.querySelector('#v3d-surf-none').onclick = () => setMolstarAllSurface(id, false);
         bar.querySelector('#v3d-surf-inv').onclick = () => invertMolstarSurface(id);
+        bar.querySelector('#v3d-surf-hide').onclick = () => toggleViewer3dSurfaceBar(id, false);
         bar.querySelector('#v3d-surf-type-gauss').onclick = () => setMolstarSurfaceOptions(id, { type: 'gaussian' });
         bar.querySelector('#v3d-surf-type-mol').onclick = () => setMolstarSurfaceOptions(id, { type: 'molecular' });
+        bar.querySelectorAll('[data-scol]').forEach((b) => {
+            b.onclick = () => setMolstarSurfaceColor(id, b.dataset.scol);
+        });
+        const hexIn = bar.querySelector('#v3d-surf-hex');
+        let hexTimer = 0;
+        hexIn.oninput = () => {
+            clearTimeout(hexTimer);
+            hexTimer = setTimeout(() => setMolstarSurfaceColor(id, 'custom', hexIn.value), 60);
+        };
+        hexIn.onchange = () => {
+            clearTimeout(hexTimer);
+            setMolstarSurfaceColor(id, 'custom', hexIn.value);
+        };
         const keepCb = bar.querySelector('#v3d-surf-cartoon');
         keepCb.onchange = () => setMolstarSurfaceOptions(id, { keepCartoon: keepCb.checked });
         const opIn = bar.querySelector('#v3d-surf-op');
@@ -3111,12 +3270,14 @@ function _syncViewer3dSurfaceUi(frameId) {
     if (!document.getElementById('v3d-surf-btn') || !document.getElementById('viewer3d-surfbar')) mountViewer3dSurfaceBar(id);
     const btn = document.getElementById('v3d-surf-btn');
     const bar = document.getElementById('viewer3d-surfbar');
+    const optsRow = document.getElementById('v3d-surf-opts-row');
     const host = document.getElementById('v3d-surf-chains');
     const keepCb = document.getElementById('v3d-surf-cartoon');
     const opIn = document.getElementById('v3d-surf-op');
     const opV = document.getElementById('v3d-surf-op-v');
     const gBtn = document.getElementById('v3d-surf-type-gauss');
     const mBtn = document.getElementById('v3d-surf-type-mol');
+    const hexIn = document.getElementById('v3d-surf-hex');
     if (!host || !bar) return;
     const st = _getV3dState(id);
     const chains = _surfacePolymerChains(st);
@@ -3125,11 +3286,12 @@ function _syncViewer3dSurfaceUi(frameId) {
     const nOn = st.surfaceChains.size;
     const isOpen = !!st.surfaceBarOpen;
     bar.hidden = !isOpen;
+    if (optsRow) optsRow.hidden = (nOn === 0);
     if (btn) {
-        const arrow = isOpen ? '&#9652;' : '&#9662;';
-        btn.innerHTML = nOn ? `Surface (${nOn}) ${arrow}` : `Surface ${arrow}`;
+        btn.hidden = isOpen;
+        btn.innerHTML = nOn ? `Surface (${nOn}) &#9662;` : 'Surface &#9662;';
         btn.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
-        btn.classList.toggle('v3d-surf-on', nOn > 0 || isOpen);
+        btn.classList.toggle('v3d-surf-on', nOn > 0);
     }
     if (gBtn && mBtn) {
         const isMol = st.surfaceType === 'molecular';
@@ -3137,6 +3299,16 @@ function _syncViewer3dSurfaceUi(frameId) {
         gBtn.setAttribute('aria-pressed', !isMol ? 'true' : 'false');
         mBtn.classList.toggle('on', isMol);
         mBtn.setAttribute('aria-pressed', isMol ? 'true' : 'false');
+    }
+    const colMode = st.surfaceColorMode || 'match';
+    bar.querySelectorAll('[data-scol]').forEach((b) => {
+        const on = b.dataset.scol === colMode;
+        b.classList.toggle('on', on);
+        b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+    if (hexIn) {
+        hexIn.value = st.surfaceCustomColor || '#E8ECF2';
+        hexIn.classList.toggle('on', colMode === 'custom');
     }
     if (keepCb) keepCb.checked = !!st.surfaceKeepCartoon;
     const pct = Math.round((st.surfaceOpacity == null ? 1 : st.surfaceOpacity) * 100);
@@ -3186,6 +3358,6 @@ function _syncViewer3dSurfaceUi(frameId) {
     }
 }
 if (typeof document !== 'undefined') {
-    const _initV3dUi = () => { mountViewer3dColorBar(); mountViewer3dFindBar(); mountViewer3dSurfaceBar(); mountViewer3dPngButton(); };
+    const _initV3dUi = () => { mountViewer3dColorBar(); mountViewer3dFindBar(); mountViewer3dSurfaceBar(); mountViewer3dStylePop(); mountViewer3dPngButton(); };
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', _initV3dUi); else _initV3dUi();
 }

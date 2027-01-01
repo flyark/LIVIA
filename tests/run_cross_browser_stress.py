@@ -395,7 +395,7 @@ def assert_row_alignment(page, container_selectors, max_delta_px: float = 2.5):
                 const cs = getComputedStyle(el);
                 return cs.display !== 'none' && cs.visibility !== 'hidden';
             };
-            const ctlSel = ':scope > button, :scope > label, :scope > .v3d-seg, :scope > details > summary, :scope > select, :scope > .v3d-surf-chains > button';
+            const ctlSel = ':scope > button, :scope > label, :scope > .v3d-seg, :scope > details > summary, :scope > select, :scope > input[type="color"], :scope > .v3d-surf-tag, :scope > .v3d-surf-chains > button';
             for (const sel of selectors) {
                 for (const host of document.querySelectorAll(sel)) {
                     if (!isVis(host)) continue;
@@ -487,8 +487,8 @@ def case_post_cache_and_surface(page, base_url: str, target: str) -> str:
         assert "a local file" in origin_txt, f"Expected 'a local file' origin banner, got: {origin_txt!r}"
         pop.close()
 
-    # 2. Verify inline Surface bar mounts, expands without obstructing canvas, toggles per-chain surface/invert/type,
-    #    shows Palette picker in Chain mode, and syncs ChimeraX surface scripts
+    # 2. Verify Option A default-visible 1-line Surface bar, conditional Row 2, decoupled Surface color,
+    #    Style popover (Soft 3D + Ortho), new palettes, Hide/Show toggle, and ChimeraX sync
     page.goto(base_url + "universal.html", wait_until="domcontentloaded")
     page.wait_for_function("typeof loadExample === 'function' && typeof setMolstarChainSurface === 'function'", timeout=20000)
     page.evaluate("loadExample('alphafold3')")
@@ -496,43 +496,74 @@ def case_post_cache_and_surface(page, base_url: str, target: str) -> str:
         """() => document.querySelectorAll('#v3d-surf-chains .v3d-surf-chip').length >= 2""",
         timeout=60000,
     )
+    init_bar = page.evaluate(
+        """() => ({
+            barVisible: !document.getElementById('viewer3d-surfbar').hidden,
+            optsHidden: document.getElementById('v3d-surf-opts-row').hidden,
+            btnHidden: document.getElementById('v3d-surf-btn').hidden,
+        })"""
+    )
+    assert init_bar["barVisible"] is True and init_bar["optsHidden"] is True and init_bar["btnHidden"] is True, f"Option A initial bar state wrong: {init_bar}"
     page.evaluate(
         """() => {
-            document.getElementById('v3d-surf-btn').click();
             const firstChip = document.querySelector('#v3d-surf-chains .v3d-surf-chip');
             firstChip.click();
-            // Clicking chip must NOT collapse the bar or detach the chip button
             if (document.getElementById('viewer3d-surfbar').hidden) throw new Error('Surface bar closed on chip click!');
+            if (document.getElementById('v3d-surf-opts-row').hidden) throw new Error('Row 2 did not auto-expand when surface turned on!');
             if (!firstChip.isConnected) throw new Error('Surface chip detached on click!');
             const cb = document.getElementById('v3d-surf-cartoon');
             cb.checked = true;
             cb.dispatchEvent(new Event('change', { bubbles: true }));
+            document.querySelector('#viewer3d-surfbar [data-scol="gray"]').click();
+            const stPop = document.getElementById('v3d-pop-style');
+            if (stPop) {
+                stPop.open = true;
+                stPop.querySelector('[data-rstyle="soft3d"]').click();
+                const ocb = document.getElementById('v3d-style-ortho');
+                ocb.checked = true;
+                ocb.dispatchEvent(new Event('change', { bubbles: true }));
+                stPop.open = false;
+            }
         }"""
     )
     surf_state = page.evaluate(
         """() => {
             const st = _getV3dState('viewer3d-frame');
             const cxc = (document.getElementById('script-preview') || {}).textContent || '';
+            const palPop = document.getElementById('v3d-pop-pal');
+            const hasStoneCobalt = palPop ? /Stone \\/ Cobalt/.test(palPop.innerHTML) : false;
             return {
                 barOpen: !document.getElementById('viewer3d-surfbar').hidden,
-                btnTxt: (document.getElementById('v3d-surf-btn') || {}).textContent.trim(),
+                optsOpen: !document.getElementById('v3d-surf-opts-row').hidden,
                 chains: [...st.surfaceChains],
                 type: st.surfaceType,
+                colorMode: st.surfaceColorMode,
                 keepCartoon: st.surfaceKeepCartoon,
                 opacity: st.surfaceOpacity,
+                renderStyle: st.renderStyle,
+                ortho: st.cameraOrtho,
                 hasCxcSurf: /surface\\s+#1\\//.test(cxc),
+                hasCxcGraySurf: /color\\s+#1\\/A\\s+#CBD5E1\\s+surfaces/.test(cxc),
+                hasCxcSoft: /graphics silhouettes false/.test(cxc),
+                hasCxcOrtho: /camera ortho/.test(cxc),
+                hasStoneCobalt,
             };
         }"""
     )
-    assert surf_state["barOpen"] is True, f"Inline surface bar did not stay open: {surf_state}"
-    assert len(surf_state["chains"]) == 1 and "Surface (1)" in surf_state["btnTxt"], f"Bad surface state: {surf_state}"
-    assert surf_state["type"] == "gaussian", f"Expected default gaussian surface, got: {surf_state}"
+    assert surf_state["barOpen"] is True and surf_state["optsOpen"] is True, f"Bad surface bar state: {surf_state}"
+    assert len(surf_state["chains"]) == 1, f"Bad surface chains: {surf_state}"
+    assert surf_state["type"] == "gaussian" and surf_state["colorMode"] == "gray", f"Expected gaussian+gray: {surf_state}"
     assert surf_state["keepCartoon"] is True and surf_state["opacity"] < 0.9, f"Keep cartoon should lower opacity: {surf_state}"
-    assert surf_state["hasCxcSurf"] is True, f"ChimeraX script preview did not sync surface command: {surf_state}"
+    assert surf_state["hasCxcSurf"] and surf_state["hasCxcGraySurf"] and surf_state["hasCxcSoft"] and surf_state["hasCxcOrtho"], f"ChimeraX sync missing: {surf_state}"
+    assert surf_state["hasStoneCobalt"] is True, f"New Stone / Cobalt palette missing from dropdown: {surf_state}"
     assert_row_alignment(page, ["#viewer3d-colorbar", "#viewer3d-surfbar .v3d-surf-row", "#viewer3d-findbar"], max_delta_px=2.5)
-    # Verify All + Invert buttons + Chain-mode Palette picker
+    # Test Hide/Show bar toggle + All/Invert + Chain-mode Palette picker
     inv_state = page.evaluate(
         """() => {
+            document.getElementById('v3d-surf-hide').click();
+            const hideOk = document.getElementById('viewer3d-surfbar').hidden && !document.getElementById('v3d-surf-btn').hidden;
+            document.getElementById('v3d-surf-btn').click();
+            const showOk = !document.getElementById('viewer3d-surfbar').hidden && document.getElementById('v3d-surf-btn').hidden;
             document.getElementById('v3d-surf-all').click();
             const nAll = _getV3dState('viewer3d-frame').surfaceChains.size;
             document.getElementById('v3d-surf-inv').click();
@@ -541,9 +572,10 @@ def case_post_cache_and_surface(page, base_url: str, target: str) -> str:
             if (chainBtn) chainBtn.click();
             const hasPalInChain = !!document.getElementById('v3d-pop-pal');
             const hasShadeInChain = !!document.querySelector('#v3d-pop-pal [data-shade]');
-            return { nAll, nInv, hasPalInChain, hasShadeInChain };
+            return { hideOk, showOk, nAll, nInv, hasPalInChain, hasShadeInChain };
         }"""
     )
+    assert inv_state["hideOk"] and inv_state["showOk"], f"Hide/Show bar toggle failed: {inv_state}"
     assert inv_state["nAll"] >= 2 and inv_state["nInv"] == 0, f"All/Invert mismatch: {inv_state}"
     assert inv_state["hasPalInChain"] is True and inv_state["hasShadeInChain"] is False, f"Chain mode palette wrong: {inv_state}"
     # Check CacheStorage populated when online
@@ -554,7 +586,7 @@ def case_post_cache_and_surface(page, base_url: str, target: str) -> str:
             return keys.some(k => k.startsWith('livia-molstar-')) ? 'cached' : 'miss';
         }"""
     )
-    return f"null-origin auto-accept OK; Surface inline={surf_state['chains']} {surf_state['type']} op={surf_state['opacity']} cxcSync=OK; All/Inv={inv_state['nAll']}->{inv_state['nInv']}; ChainPal=OK; molstarCache={cache_ok}"
+    return f"null-origin auto-accept OK; OptionA+GraySurf+Soft3D+Ortho cxcSync=OK; All/Inv={inv_state['nAll']}->{inv_state['nInv']}; Stone/Cobalt=OK; ChainPal=OK; molstarCache={cache_ok}"
 
 
 def case_clip_egfr_canonical_3d(page, base_url: str, target: str) -> str:

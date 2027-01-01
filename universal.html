@@ -938,6 +938,9 @@
                     <button type="button" class="preset-chip" onclick="applyPreset('#cfd8dc','#546e7a','#f8bbd0','#c2185b',this)"><span class="preset-strip"><span style="background:#cfd8dc"></span><span style="background:#546e7a"></span><span style="background:#c2185b"></span><span style="background:#f8bbd0"></span></span>Slate / Rose</button>
                     <button type="button" class="preset-chip" onclick="applyPreset('#c5cae9','#303f9f','#ffe0b2','#e65100',this)"><span class="preset-strip"><span style="background:#c5cae9"></span><span style="background:#303f9f"></span><span style="background:#e65100"></span><span style="background:#ffe0b2"></span></span>Indigo / Tangerine</button>
                     <button type="button" class="preset-chip" onclick="applyPreset('#a8d5ba','#2e7d32','#ef9a9a','#c62828',this)"><span class="preset-strip"><span style="background:#a8d5ba"></span><span style="background:#2e7d32"></span><span style="background:#c62828"></span><span style="background:#ef9a9a"></span></span>Green / Red</button>
+                    <button type="button" class="preset-chip" onclick="applyPreset('#D8DEE6','#8C96A5','#90CAF9','#1E64B5',this)"><span class="preset-strip"><span style="background:#D8DEE6"></span><span style="background:#8C96A5"></span><span style="background:#1E64B5"></span><span style="background:#90CAF9"></span></span>Stone / Cobalt</button>
+                    <button type="button" class="preset-chip" onclick="applyPreset('#D8DEE6','#8C96A5','#F6B092','#D95338',this)"><span class="preset-strip"><span style="background:#D8DEE6"></span><span style="background:#8C96A5"></span><span style="background:#D95338"></span><span style="background:#F6B092"></span></span>Stone / Coral</button>
+                    <button type="button" class="preset-chip" onclick="applyPreset('#C8DDF2','#6C9BD2','#F7D1BE','#E07A5F',this)"><span class="preset-strip"><span style="background:#C8DDF2"></span><span style="background:#6C9BD2"></span><span style="background:#E07A5F"></span><span style="background:#F7D1BE"></span></span>Powder / Peach</button>
                 </div>
                 <label style="margin-top:0.5rem" class="two-chain-only">Presets &mdash; high contrast (all 4 colors distinct)</label>
                 <div class="presets-row two-chain-only">
@@ -1086,7 +1089,7 @@
 <script src="js/livia-reported.js?v=20261203"></script>
 <script src="js/livia-afk.js?v=20261210"></script>
 <script src="js/livia-scripts.js?v=20260627"></script>
-<script src="js/livia-viewer.js?v=20270101c"></script>
+<script src="js/livia-viewer.js?v=20270101d"></script>
 <script src="js/livia-util.js?v=20261203"></script>
 <script src="js/livia-colors.js?v=20261010a"></script>
 <script src="js/livia-subnav.js?v=20261203"></script>
@@ -2721,6 +2724,9 @@ const OKABE_ITO = ['#0072B2','#E69F00','#009E73','#D55E00','#56B4E9','#CC79A7','
 // (Verified against a reference muted palette: its orange swatch measured S=62% while its
 // green/purple swatches measured S=9-15% — the same warm/cool asymmetry, hand-picked there.)
 const MUTED = ['#ce6c4b','#7e9a8d','#957e9a','#9ba079','#7e8f9a','#a77181','#7e9a7e','#877e9a','#c49654','#7e9a97','#9a7e96','#8d9b7e','#7e859a','#c15c57','#7e9a88','#907e9a','#aaa56f','#7e949a','#9f7a8c','#849a7e','#817e9a','#ce7c4a','#7e9a91','#997e9a','#949d7c','#7e8b9a','#b06874','#7e9a82','#8a7e9a','#baa05f','#7e9a9a','#9b7d92','#8a9a7e','#7e829a','#ca644e','#7e9a8b','#937e9a','#a1a376','#7e919a','#a37586'];
+const PASTEL = ['#8ECAE6','#F4A261','#95D5B2','#E5989B','#B8A9E5','#E9C46A','#81B29A','#F2B5D4','#A8DADC','#D4A373'];
+const STUDIO = ['#5B8DB8','#E07A5F','#6BB39B','#9B72AA','#E6B85C','#D66B8A','#6FA8C8','#A5B474','#C98A63','#8B93A1'];
+const NEUTRAL_ACCENT = ['#D3D8DF','#1E64B5','#E05A47','#2A9D8F','#E9A03B','#7B5EA7','#C7CED6','#BFC6CF','#B7BFC9','#AFB8C2'];
 
 // The multi-chain shade (2026-10-16): Gradient, Solid, Pale LIR (LIR = the chain's cLIR color faded to 20%) or Contacts only (LIR white),
 // and the LIR color it gives a chain's cLIR color; amt is the light shade a Gradient site used before (0.5)
@@ -2768,7 +2774,7 @@ function setupMultiChainColors() {
         return `#${lr.toString(16).padStart(2,'0')}${lg.toString(16).padStart(2,'0')}${lb.toString(16).padStart(2,'0')}`;
     };
 
-    const PALETTES = { 'Tab10': TAB10, 'Tab20': TAB20, 'Set1': SET1, 'Set2': SET2, 'Dark2': DARK2, 'Paired': PAIRED, 'Okabe-Ito': OKABE_ITO, 'Muted': MUTED };
+    const PALETTES = { 'Tab10': TAB10, 'Tab20': TAB20, 'Set1': SET1, 'Set2': SET2, 'Dark2': DARK2, 'Paired': PAIRED, 'Okabe-Ito': OKABE_ITO, 'Muted': MUTED, 'Pastel': PASTEL, 'Studio': STUDIO, 'Neutral + Accent': NEUTRAL_ACCENT };
     const applyColors = (palName) => {
         const pal = PALETTES[palName] || palette;
         uniState.chainNames.forEach((name, i) => { uniState.multiChainColors[name] = pal[i % pal.length]; });
@@ -7386,18 +7392,47 @@ function _surfaceScriptLines(scriptType, visibleChains) {
     const transFrac = (1 - op).toFixed(2);
     const keepCart = !!ss.keepCartoon;
     const out = ['', '# \u2500\u2500 Surface display \u2500\u2500'];
+    const cMode = ss.colorMode || 'match';
+    const surfHexFor = (ch) => {
+        if (cMode === 'white') return '#F1F5F9';
+        if (cMode === 'gray') return '#CBD5E1';
+        if (cMode === 'custom') return /^#[0-9a-fA-F]{6}$/.test(ss.customColor || '') ? ss.customColor : '#E8ECF2';
+        if (cMode === 'chain') return getChainToggleColor(ch);
+        return '';
+    };
     if (scriptType === 'pymol') {
         for (const ch of active) {
             out.push(`show surface, chain ${ch}`);
             if (!keepCart) out.push(`hide cartoon, chain ${ch}`);
+            const hx = surfHexFor(ch);
+            if (hx) {
+                out.push(`set_color surf_${ch}, ${hexToRgbFloat(hx)}`);
+                out.push(`set surface_color, surf_${ch}, chain ${ch}`);
+            }
             if (op < 0.995) out.push(`set transparency, ${transFrac}, chain ${ch}`);
         }
     } else {
         for (const ch of active) {
             out.push(`surface #1/${ch}`);
             if (!keepCart) out.push(`hide #1/${ch} cartoons`);
+            const hx = surfHexFor(ch);
+            if (hx) out.push(`color #1/${ch} ${hx} surfaces`);
             if (op < 0.995) out.push(`transparency #1/${ch} ${transPct} surfaces`);
         }
+    }
+    return out;
+}
+function _renderStyleScriptLines(scriptType) {
+    if (typeof getMolstarRenderState !== 'function') return [];
+    const rs = getMolstarRenderState('viewer3d-frame');
+    if (!rs) return [];
+    const out = [];
+    if (scriptType === 'pymol') {
+        if (rs.style === 'soft3d') out.push('set ray_trace_mode, 0');
+        if (rs.ortho) out.push('set orthographic, on');
+    } else {
+        if (rs.style === 'soft3d') out.push('graphics silhouettes false');
+        if (rs.ortho) out.push('camera ortho');
     }
     return out;
 }
@@ -7568,6 +7603,8 @@ function generateCxc(v, structFilename, colors) {
     {
         const sLines = _surfaceScriptLines('chimerax', uniState.chainNames || [v.ci, v.cj]);
         if (sLines.length) lines.push(...sLines, '');
+        const rLines = _renderStyleScriptLines('chimerax');
+        if (rLines.length) lines.push('# \u2500\u2500 Rendering style \u2500\u2500', ...rLines, '');
     }
     lines.push('# \u2500\u2500 Final \u2500\u2500', 'view', 'lighting soft depthCue true', '');
     lines.push('# \u2500\u2500 Save figure \u2500\u2500');
@@ -7790,6 +7827,8 @@ function generatePml(v, structFilename, colors) {
     {
         const sLines = _surfaceScriptLines('pymol', uniState.chainNames || [v.ci, v.cj]);
         if (sLines.length) lines.push(...sLines);
+        const rLines = _renderStyleScriptLines('pymol');
+        if (rLines.length) lines.push(...rLines);
     }
     lines.push('');
     lines.push('orient');
@@ -13032,6 +13071,8 @@ function buildAllChainsCxc(overrideFilename, sel) {
     {
         const sLines = _surfaceScriptLines('chimerax', uniState.chainNames || []);
         if (sLines.length) lines.push(...sLines, '');
+        const rLines = _renderStyleScriptLines('chimerax');
+        if (rLines.length) lines.push('# \u2500\u2500 Rendering style \u2500\u2500', ...rLines, '');
     }
 
     lines.push('# \u2500\u2500 Final \u2500\u2500', 'view', 'lighting soft depthCue true', '');
@@ -13250,6 +13291,8 @@ function buildAllChainsPml(overrideFilename) {
     {
         const sLines = _surfaceScriptLines('pymol', uniState.chainNames || []);
         if (sLines.length) lines.push(...sLines);
+        const rLines = _renderStyleScriptLines('pymol');
+        if (rLines.length) lines.push(...rLines);
     }
 
     lines.push('', 'orient', '');
