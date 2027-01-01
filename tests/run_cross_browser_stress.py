@@ -556,23 +556,7 @@ def case_post_cache_and_surface(page, base_url: str, target: str) -> str:
     assert surf_state["keepCartoon"] is True and surf_state["opacity"] < 0.9, f"Keep cartoon should lower opacity: {surf_state}"
     assert surf_state["hasCxcSurf"] and surf_state["hasCxcGraySurf"] and surf_state["hasCxcSoft"] and surf_state["hasCxcOrtho"], f"ChimeraX sync missing: {surf_state}"
     assert surf_state["hasStoneCobalt"] is True, f"New Stone / Cobalt palette missing from dropdown: {surf_state}"
-    for req_ev in ("feat/3d/style/soft3d", "feat/3d/ortho/on", "feat/3d/surface/color-gray", "feat/3d/surface/chain"):
-        assert req_ev in surf_state["tracked"], f"Missing tracked feature event {req_ev} in {surf_state['tracked']}"
-    # Verify Offline / private mode suppresses feature tracking completely
-    off_check = page.evaluate(
-        """() => {
-            const cb = document.getElementById('offline-mode');
-            if (!cb) return { skipped: true };
-            const prev = cb.checked;
-            cb.checked = true;
-            const before = (window.__liviaTrackedEvents || []).length;
-            if (typeof window.liviaTrack === 'function') window.liviaTrack('3d/offline-should-skip');
-            const after = (window.__liviaTrackedEvents || []).length;
-            cb.checked = prev;
-            return { skipped: false, unchanged: before === after };
-        }"""
-    )
-    assert off_check.get("skipped") or off_check.get("unchanged"), f"Offline mode did not suppress liviaTrack: {off_check}"
+    assert not surf_state["tracked"], f"Feature click tracking should be disabled: {surf_state['tracked']}"
     assert_row_alignment(page, ["#viewer3d-colorbar", "#viewer3d-surfbar .v3d-surf-row", "#viewer3d-findbar"], max_delta_px=2.5)
     # Test Hide/Show bar toggle + All/Invert + Chain-mode Palette picker
     inv_state = page.evaluate(

@@ -1,10 +1,5 @@
-// GoatCounter counts one visit per page per session (8 hours), so a reader opening fifty models from the Atlas or a
-// collaborator's data site is one visit to universal.html. Each arrival from another site also counts as an event named by
-// the page and the site it came from, every time: 'from/livia-atlas/universal'. Never the file, pair or query.
-// liviaTrack() sends anonymous, cookie-less UI feature click counts (fixed slugs only, no_session: true, 500 ms debounce).
+// Arrival counter for external links (never records files, pairs, or queries).
 (function () {
-    const _featSlugRe = /^[a-z0-9/_-]{2,64}$/;
-    const _featLast = new Map();
     const _isOffline = () => {
         try {
             if (typeof isOfflineMode === 'function' && isOfflineMode()) return true;
@@ -12,32 +7,7 @@
             return !!(cb && cb.checked);
         } catch (_e) { return false; }
     };
-    const _isLocalHost = () => {
-        try {
-            if (location.protocol === 'file:') return true;
-            return /^(localhost|127\.|\[::1\])/.test(location.hostname);
-        } catch (_e) { return true; }
-    };
-    window.liviaTrack = function liviaTrack(key, title) {
-        if (typeof key !== 'string' || !_featSlugRe.test(key)) return;
-        if (_isOffline()) return;
-        const now = Date.now();
-        const prev = _featLast.get(key) || 0;
-        if (now - prev < 500) return;
-        _featLast.set(key, now);
-        const path = `feat/${key}`;
-        try {
-            if (!Array.isArray(window.__liviaTrackedEvents)) window.__liviaTrackedEvents = [];
-            window.__liviaTrackedEvents.push({ path, ts: now });
-            if (window.__liviaTrackedEvents.length > 100) window.__liviaTrackedEvents.shift();
-        } catch (_e) {}
-        if (_isLocalHost()) return;
-        if (window.goatcounter && typeof window.goatcounter.count === 'function') {
-            try {
-                window.goatcounter.count({ path, title: title || `Feature: ${key}`, event: true, no_session: true });
-            } catch (_e) {}
-        }
-    };
+    window.liviaTrack = function liviaTrack() {};
     function siteOf(url) {
         const u = new URL(url);
         if (/^(localhost|127\.|\[::1\])/.test(u.hostname)) return 'offline';
@@ -69,6 +39,7 @@
     }
     window.addEventListener('load', () => setTimeout(() => {
         if (_isOffline()) return;
+        if (navigator.webdriver) return;
         const source = arrivalSource();
         if (!source || !(window.goatcounter && window.goatcounter.count)) return;
         const page = (location.pathname.split('/').pop() || 'index.html').replace(/\.html$/, '');
