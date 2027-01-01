@@ -3133,16 +3133,18 @@ function mountViewer3dColorBar() {
         if (wasPalOpen && window.LiviaUI) { const pEl = bar.querySelector('#v3d-pop-pal'); if (pEl) requestAnimationFrame(() => window.LiviaUI.positionPop(pEl)); }
         if (wasLirOpen && window.LiviaUI) { const lEl = bar.querySelector('#v3d-pop-lir'); if (lEl) requestAnimationFrame(() => window.LiviaUI.positionPop(lEl)); }
         slots.querySelectorAll('[data-mode]').forEach((b) => b.onclick = () => { const m = b.dataset.mode, was = viewer3dDomainMode;
+            if (typeof window.liviaTrack === 'function') window.liviaTrack(`3d/color/${m}`);
             if (m === 'domains') { if (!viewer3dDomainMode) { viewer3dDomainMode = 'uniprot'; render(); redraw(); } return; }
             viewer3dDomainMode = '';
             if (m === 'interface') { const ps = P ? [...P.querySelectorAll('.preset-chip')] : []; const o = ps.find((x) => x.classList.contains('active')) || ps[0]; if (o) o.click(); else redraw(); }
             else { const o = modeChip(m); if (o) o.click(); }
             render(); if (was && m !== 'interface' && !modeChip(m)) redraw(); });
-        slots.querySelectorAll('[data-dom]').forEach((b) => b.onclick = () => { viewer3dDomainMode = b.dataset.dom; render(); redraw(); });
-        slots.querySelectorAll('[data-pal]').forEach((b) => b.onclick = () => { const o = pals()[+b.dataset.pal]; if (o) pickPal(o); render(); });
-        slots.querySelectorAll('[data-shade]').forEach((b) => b.onclick = () => { setShade(b.dataset.shade); render(); });
+        slots.querySelectorAll('[data-dom]').forEach((b) => b.onclick = () => { if (typeof window.liviaTrack === 'function') window.liviaTrack(`3d/domains/${b.dataset.dom}`); viewer3dDomainMode = b.dataset.dom; render(); redraw(); });
+        slots.querySelectorAll('[data-pal]').forEach((b) => b.onclick = () => { if (typeof window.liviaTrack === 'function') window.liviaTrack('3d/palette'); const o = pals()[+b.dataset.pal]; if (o) pickPal(o); render(); });
+        slots.querySelectorAll('[data-shade]').forEach((b) => b.onclick = () => { if (typeof window.liviaTrack === 'function') window.liviaTrack(`3d/shade/${b.dataset.shade}`); setShade(b.dataset.shade); render(); });
         slots.querySelectorAll('[data-scope]').forEach((b) => b.onclick = () => {
             const wantComp = b.dataset.scope === 'complete';
+            if (typeof window.liviaTrack === 'function') window.liviaTrack(`3d/scope/${wantComp ? 'complete' : 'lir'}`);
             const cbs = document.querySelectorAll('.show-complete-cb');
             cbs.forEach((c) => { c.checked = wantComp; });
             if (typeof toggleShowComplete === 'function' && cbs[0]) toggleShowComplete(cbs[0]);
@@ -3153,6 +3155,7 @@ function mountViewer3dColorBar() {
         const grayBtn = slots.querySelector('[data-gray]');
         if (grayBtn) grayBtn.onclick = () => {
             const wantGray = !(typeof grayNonLir !== 'undefined' && grayNonLir);
+            if (typeof window.liviaTrack === 'function') window.liviaTrack('3d/gray-nonlir');
             const cbs = document.querySelectorAll('.gray-nonlir-cb');
             cbs.forEach((c) => { c.checked = wantGray; });
             if (typeof toggleGrayNonLir === 'function' && cbs[0]) toggleGrayNonLir(cbs[0]);
@@ -3308,6 +3311,7 @@ function mountViewer3dFindBar(frameId) {
     const runSearch = () => {
         const q = (inp.value || '').trim();
         if (!q) { clearMolstarHighlight(id); return; }
+        if (typeof window.liviaTrack === 'function') window.liviaTrack('3d/find');
         const st = _getV3dState(id);
         st.query = q;
         const seqs = parseChainSequences(st.structData, st.fmt);
@@ -3332,12 +3336,12 @@ function mountViewer3dFindBar(frameId) {
     const atomsCb = resDiv.querySelector('#v3d-find-atoms');
     if (atomsCb) {
         atomsCb.checked = !!_getV3dState(id).showHighlightAtoms;
-        atomsCb.onchange = () => setMolstarHighlightAtoms(id, atomsCb.checked);
+        atomsCb.onchange = () => { if (typeof window.liviaTrack === 'function') window.liviaTrack('3d/find-atoms'); setMolstarHighlightAtoms(id, atomsCb.checked); };
     }
     const isoCb = resDiv.querySelector('#v3d-find-iso');
     if (isoCb) {
         isoCb.checked = !!_getV3dState(id).isolateHighlight;
-        isoCb.onchange = () => setMolstarIsolateHighlight(id, isoCb.checked);
+        isoCb.onchange = () => { if (typeof window.liviaTrack === 'function') window.liviaTrack('3d/find-isolate'); setMolstarIsolateHighlight(id, isoCb.checked); };
     }
     inp.addEventListener('keydown', (e) => {
         if (e.key === 'Enter') { e.preventDefault(); runSearch(); }
@@ -3434,6 +3438,7 @@ function mountViewer3dPngButton() {
     let resetTimer = null;
     btn.onclick = async () => {
         if (btn.disabled) return;
+        if (typeof window.liviaTrack === 'function') window.liviaTrack('3d/png');
         clearTimeout(resetTimer);
         const stem = (document.getElementById('result-title')?.textContent || document.getElementById('title')?.textContent || 'livia_3d')
             .replace(/Interaction Analysis Summary\s*[—:-]?\s*/i, '').trim() || 'livia_3d';
@@ -3619,46 +3624,55 @@ function setMolstarRenderStyle(frameId, opts) {
 function mountViewer3dStylePop(frameId) {
     const id = frameId || 'viewer3d-frame';
     if (id !== 'viewer3d-frame') return;
-    if (document.getElementById('v3d-pop-style')) return;
+    if (document.getElementById('v3d-style-bar')) return;
     const findBar = document.getElementById('viewer3d-findbar');
     const rstBtn = document.getElementById('v3d-find-rst');
     if (!findBar) return;
-    const pop = document.createElement('details');
-    pop.className = 'livia-pop';
-    pop.id = 'v3d-pop-style';
-    pop.innerHTML = `<summary id="v3d-style-sum" title="Rendering style and camera projection">Style &#9662;</summary>`
-        + `<div class="livia-pop-panel" style="min-width:230px;">`
-        + `<div class="v3d-pop-sec">Rendering</div>`
-        + `<span class="v3d-seg" role="group" aria-label="Rendering style">`
-        + `<button type="button" data-rstyle="illustrative">Illustrative</button>`
-        + `<button type="button" data-rstyle="soft3d">Soft 3D</button>`
-        + `<button type="button" data-rstyle="crisp3d">Crisp 3D</button>`
+    if (!document.getElementById('v3d-style-css')) {
+        const s = document.createElement('style'); s.id = 'v3d-style-css';
+        s.textContent = `.v3d-style-inline { display:inline-flex; flex-wrap:wrap; align-items:center; gap:0.35rem; vertical-align:middle; }
+.v3d-style-inline .v3d-seg { display:inline-flex; align-items:center; vertical-align:middle; }
+.v3d-style-inline .v3d-seg button { height:28px; box-sizing:border-box; display:inline-flex; align-items:center; line-height:1; }
+.v3d-style-inline label.v3d-ortho-cb { display:inline-flex !important; align-items:center; gap:0.3rem; height:28px; box-sizing:border-box; margin:0 !important; padding:0 0.52rem; border:1px solid #DCE3EB; border-radius:6px; background:#fff; color:#17263A; font-family:inherit; font-size:0.76rem; font-weight:600; line-height:1; cursor:pointer; user-select:none; white-space:nowrap; }
+.v3d-style-inline label.v3d-ortho-cb:hover { border-color:#2471A3; color:#2471A3; }
+.v3d-style-inline label.v3d-ortho-cb:has(input:checked) { background:#1A5276; border-color:#1A5276; color:#fff; }
+.v3d-style-inline label.v3d-ortho-cb input { margin:0; width:13px; height:13px; cursor:pointer; accent-color:#1A5276; flex-shrink:0; }`;
+        document.head.appendChild(s);
+    }
+    const wrap = document.createElement('span');
+    wrap.className = 'v3d-style-inline';
+    wrap.id = 'v3d-style-bar';
+    wrap.innerHTML = `<span class="v3d-seg" role="group" aria-label="Rendering style">`
+        + `<button type="button" data-rstyle="illustrative" title="Flat cartoon with crisp black outlines">Illustrative</button>`
+        + `<button type="button" data-rstyle="soft3d" title="Soft matte 3D shading without black outlines">Soft 3D</button>`
+        + `<button type="button" data-rstyle="crisp3d" title="High-contrast 3D lighting with soft shadows">Crisp 3D</button>`
         + `</span>`
-        + `<div class="v3d-pop-sec">Projection</div>`
-        + `<label class="v3d-cb"><input type="checkbox" id="v3d-style-ortho"> Orthographic</label>`
-        + `</div>`;
-    if (rstBtn && rstBtn.parentElement === findBar) findBar.insertBefore(pop, rstBtn);
-    else findBar.appendChild(pop);
-    pop.querySelectorAll('[data-rstyle]').forEach((b) => {
-        b.onclick = () => setMolstarRenderStyle(id, { style: b.dataset.rstyle });
+        + `<label class="v3d-find-cb v3d-ortho-cb" title="Orthographic camera projection (flat, zero perspective)"><input type="checkbox" id="v3d-style-ortho"> Ortho</label>`;
+    if (rstBtn && rstBtn.parentElement === findBar) findBar.insertBefore(wrap, rstBtn);
+    else findBar.appendChild(wrap);
+    wrap.querySelectorAll('[data-rstyle]').forEach((b) => {
+        b.onclick = () => {
+            if (typeof window.liviaTrack === 'function') window.liviaTrack(`3d/style/${b.dataset.rstyle}`);
+            setMolstarRenderStyle(id, { style: b.dataset.rstyle });
+        };
     });
-    const orthoCb = pop.querySelector('#v3d-style-ortho');
-    if (orthoCb) orthoCb.onchange = () => setMolstarRenderStyle(id, { ortho: orthoCb.checked });
+    const orthoCb = wrap.querySelector('#v3d-style-ortho');
+    if (orthoCb) orthoCb.onchange = () => {
+        if (typeof window.liviaTrack === 'function') window.liviaTrack(`3d/ortho/${orthoCb.checked ? 'on' : 'off'}`);
+        setMolstarRenderStyle(id, { ortho: orthoCb.checked });
+    };
     _syncViewer3dStyleUi(id);
 }
 function _syncViewer3dStyleUi(frameId) {
     const id = frameId || 'viewer3d-frame';
     if (id !== 'viewer3d-frame') return;
-    if (!document.getElementById('v3d-pop-style')) mountViewer3dStylePop(id);
-    const pop = document.getElementById('v3d-pop-style');
-    const sum = document.getElementById('v3d-style-sum');
+    if (!document.getElementById('v3d-style-bar')) mountViewer3dStylePop(id);
+    const bar = document.getElementById('v3d-style-bar');
     const orthoCb = document.getElementById('v3d-style-ortho');
-    if (!pop) return;
+    if (!bar) return;
     const st = _getV3dState(id);
     const cur = st.renderStyle || 'illustrative';
-    const names = { illustrative: 'Style', soft3d: 'Soft 3D', crisp3d: 'Crisp 3D' };
-    if (sum) sum.innerHTML = `${names[cur] || 'Style'}${st.cameraOrtho ? ' \u00b7 Ortho' : ''} &#9662;`;
-    pop.querySelectorAll('[data-rstyle]').forEach((b) => {
+    bar.querySelectorAll('[data-rstyle]').forEach((b) => {
         const on = b.dataset.rstyle === cur;
         b.classList.toggle('on', on);
         b.setAttribute('aria-pressed', on ? 'true' : 'false');
@@ -3739,8 +3753,8 @@ function mountViewer3dSurfaceBar(frameId) {
             + `</span>`
             + `<span class="v3d-surf-tag">Color</span>`
             + `<span class="v3d-seg" role="group" aria-label="Surface color">`
-            + `<button type="button" data-scol="match" title="Match cartoon coloring">Match</button>`
-            + `<button type="button" data-scol="chain" title="Solid color per chain">Chain</button>`
+            + `<button type="button" data-scol="match" title="Match top coloring mode (same as Chain when top mode is Chain)">Match</button>`
+            + `<button type="button" data-scol="chain" title="Solid color per chain (independent of top coloring mode)">Chain</button>`
             + `<button type="button" data-scol="white" title="Neutral off-white surface">White</button>`
             + `<button type="button" data-scol="gray" title="Neutral gray surface">Gray</button>`
             + `</span>`
@@ -3749,14 +3763,14 @@ function mountViewer3dSurfaceBar(frameId) {
             + `<label class="v3d-surf-lbl" title="Surface opacity (20% to 100%)">Opacity <input type="range" id="v3d-surf-op" min="20" max="100" step="5" value="100"> <span id="v3d-surf-op-v">100%</span></label>`
             + `</div>`;
         frame.parentElement.insertBefore(bar, frame);
-        bar.querySelector('#v3d-surf-all').onclick = () => setMolstarAllSurface(id, true);
-        bar.querySelector('#v3d-surf-none').onclick = () => setMolstarAllSurface(id, false);
-        bar.querySelector('#v3d-surf-inv').onclick = () => invertMolstarSurface(id);
+        bar.querySelector('#v3d-surf-all').onclick = () => { if (typeof window.liviaTrack === 'function') window.liviaTrack('3d/surface/all'); setMolstarAllSurface(id, true); };
+        bar.querySelector('#v3d-surf-none').onclick = () => { if (typeof window.liviaTrack === 'function') window.liviaTrack('3d/surface/none'); setMolstarAllSurface(id, false); };
+        bar.querySelector('#v3d-surf-inv').onclick = () => { if (typeof window.liviaTrack === 'function') window.liviaTrack('3d/surface/invert'); invertMolstarSurface(id); };
         bar.querySelector('#v3d-surf-hide').onclick = () => toggleViewer3dSurfaceBar(id, false);
-        bar.querySelector('#v3d-surf-type-gauss').onclick = () => setMolstarSurfaceOptions(id, { type: 'gaussian' });
-        bar.querySelector('#v3d-surf-type-mol').onclick = () => setMolstarSurfaceOptions(id, { type: 'molecular' });
+        bar.querySelector('#v3d-surf-type-gauss').onclick = () => { if (typeof window.liviaTrack === 'function') window.liviaTrack('3d/surface/type-gaussian'); setMolstarSurfaceOptions(id, { type: 'gaussian' }); };
+        bar.querySelector('#v3d-surf-type-mol').onclick = () => { if (typeof window.liviaTrack === 'function') window.liviaTrack('3d/surface/type-molecular'); setMolstarSurfaceOptions(id, { type: 'molecular' }); };
         bar.querySelectorAll('[data-scol]').forEach((b) => {
-            b.onclick = () => setMolstarSurfaceColor(id, b.dataset.scol);
+            b.onclick = () => { if (typeof window.liviaTrack === 'function') window.liviaTrack(`3d/surface/color-${b.dataset.scol}`); setMolstarSurfaceColor(id, b.dataset.scol); };
         });
         const hexIn = bar.querySelector('#v3d-surf-hex');
         let hexTimer = 0;
@@ -3766,10 +3780,11 @@ function mountViewer3dSurfaceBar(frameId) {
         };
         hexIn.onchange = () => {
             clearTimeout(hexTimer);
+            if (typeof window.liviaTrack === 'function') window.liviaTrack('3d/surface/color-custom');
             setMolstarSurfaceColor(id, 'custom', hexIn.value);
         };
         const keepCb = bar.querySelector('#v3d-surf-cartoon');
-        keepCb.onchange = () => setMolstarSurfaceOptions(id, { keepCartoon: keepCb.checked });
+        keepCb.onchange = () => { if (typeof window.liviaTrack === 'function') window.liviaTrack('3d/surface/keep-cartoon'); setMolstarSurfaceOptions(id, { keepCartoon: keepCb.checked }); };
         const opIn = bar.querySelector('#v3d-surf-op');
         let opTimer = 0;
         opIn.oninput = () => {
@@ -3781,6 +3796,7 @@ function mountViewer3dSurfaceBar(frameId) {
         };
         opIn.onchange = () => {
             clearTimeout(opTimer);
+            if (typeof window.liviaTrack === 'function') window.liviaTrack('3d/surface/opacity');
             setMolstarSurfaceOptions(id, { opacity: (parseFloat(opIn.value) || 100) / 100 });
         };
     }
@@ -3854,7 +3870,7 @@ function _syncViewer3dSurfaceUi(frameId) {
             b.appendChild(dot);
             const txt = document.createElement('span');
             b.appendChild(txt);
-            b.onclick = () => setMolstarChainSurface(id, info.chain, !st.surfaceChains.has(info.chain));
+            b.onclick = () => { if (typeof window.liviaTrack === 'function') window.liviaTrack('3d/surface/chain'); setMolstarChainSurface(id, info.chain, !st.surfaceChains.has(info.chain)); };
             host.appendChild(b);
         }
     }
