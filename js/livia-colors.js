@@ -29,6 +29,7 @@ let grayNonLir = false;
 
 // ── Callback for page-specific reload after color change ──
 let onColorChange = null;
+let on3dColorModeChange = null;
 
 // ── Validate a hex color string (returns normalized "#rrggbb" or null) ──
 function _normalizeHex(s) {
@@ -158,7 +159,8 @@ function applyCxcPreset(mode, el) {
     cxcColorMode = mode;
     document.querySelectorAll('.preset-chip').forEach(p => p.classList.remove('active'));
     if (el) el.classList.add('active');
-    if (onColorChange) onColorChange();
+    if (typeof on3dColorModeChange === 'function') on3dColorModeChange();
+    else if (onColorChange) onColorChange();
 }
 
 // ── Toggle complete structure display ──

@@ -351,8 +351,8 @@
         }
     </style>
 <script src="js/canvas2svg.js?v=20260720" defer></script>
-<script src="js/livia-maps.js?v=20261203" defer></script>
-<script src="js/clip-resolver.js?v=20261203" defer></script>
+<script src="js/livia-maps.js?v=20270101b" defer></script>
+<script src="js/clip-resolver.js?v=20270101b" defer></script>
 <script src="js/remotezip.js?v=20261203" defer></script>
 <script src="js/livia-wasm.js?v=20261203" defer></script>
 </head>
@@ -1085,13 +1085,13 @@
 </div>
 </div>
 
-<script src="js/livia-core.js?v=20261203"></script>
-<script src="js/livia-reported.js?v=20261203"></script>
-<script src="js/livia-afk.js?v=20261210"></script>
+<script src="js/livia-core.js?v=20270101b"></script>
+<script src="js/livia-reported.js?v=20270101b"></script>
+<script src="js/livia-afk.js?v=20270101b"></script>
 <script src="js/livia-scripts.js?v=20260627"></script>
 <script src="js/livia-viewer.js?v=20270101f"></script>
 <script src="js/livia-util.js?v=20261203"></script>
-<script src="js/livia-colors.js?v=20261010a"></script>
+<script src="js/livia-colors.js?v=20270101b"></script>
 <script src="js/livia-subnav.js?v=20261203"></script>
 <script>
 // ── Security, escaping, lazy JSZip loader, offline mode & cutoff-sync helpers ──
@@ -2166,6 +2166,143 @@ function _applyWorkerResult(res) {
     for (const [p, b] of Object.entries(res.bins || {})) uniState.loadedFiles[p] = b;
     for (const [p, b] of Object.entries(res.pngs || {})) uniState.loadedImages[p] = URL.createObjectURL(new Blob([b], { type: 'image/png' }));
     for (const [p, pae] of Object.entries(res.paes || {})) _preparsedPAE.set(p, pae);
+}
+// Parallel WASM model-scoring worker pool (terminates cleanly in finally; falls back to main thread on any error).
+async function _scoreModelsParallel(jobs, paeCutoff, cbCutoff) {
+    if (!jobs || jobs.length < 2) return null;
+    if (typeof Worker === 'undefined' || typeof Blob === 'undefined' || typeof location === 'undefined' || !/^https?:$/i.test(location.protocol)) return null;
+    const wasmUrl = new URL('js/livia-wasm.js?v=20261203', location.href).href;
+    const nWorkers = Math.min(4, Math.max(2, (navigator.hardwareConcurrency || 4) - 1), jobs.length);
+    const workerSrc = `
+'use strict';
+let _readyP = null;
+function ensureW(url) {
+    if (_readyP) return _readyP;
+    try { importScripts(url); } catch (e) { return Promise.resolve(false); }
+    _readyP = (self.LiviaWasm && self.LiviaWasm.ready)
+        ? self.LiviaWasm.ready().then(() => !!(self.LiviaWasm && self.LiviaWasm.isReady())).catch(() => false)
+        : Promise.resolve(false);
+    return _readyP;
+}
+self.onmessage = async (ev) => {
+    const m = ev.data || {};
+    try {
+        const okW = await ensureW(m.wasmUrl);
+        if (!okW || !self.LiviaWasm.parseStructureAll || !self.LiviaWasm.computeModelPairs) {
+            self.postMessage({ mi: m.mi, ok: false, reason: 'no-wasm' });
+            return;
+        }
+        const ps = self.LiviaWasm.parseStructureAll(m.structText, !!m.isPdb);
+        if (!ps || ps.hasPtmOrCov) {
+            self.postMessage({ mi: m.mi, ok: false, reason: ps && ps.hasPtmOrCov ? 'ptm-or-cov' : 'parse-null' });
+            return;
+        }
+        let chainNames, sizes, nTotal, types;
+        if (m.prepChainNames && m.prepChainNames.length) {
+            chainNames = m.prepChainNames;
+            sizes = m.prepChainSizes;
+            nTotal = m.prepTokenCount;
+            const st = {};
+            if (ps.chainTypes) ps.chainNames.forEach((n, i) => { st[n] = ps.chainTypes[i]; });
+            types = chainNames.map((n, i) => st[n] || (sizes[i] === 1 ? 'ion' : 'protein'));
+        } else if (m.chainIds && m.chainIds.length) {
+            const cm = new Map();
+            for (const c of m.chainIds) cm.set(c, (cm.get(c) || 0) + 1);
+            chainNames = [...cm.keys()];
+            sizes = [...cm.values()];
+            nTotal = m.chainIds.length;
+            const st = {};
+            if (ps.chainTypes) ps.chainNames.forEach((n, i) => { st[n] = ps.chainTypes[i]; });
+            types = chainNames.map((n, i) => st[n] || (sizes[i] === 1 ? 'ion' : 'protein'));
+        } else {
+            chainNames = ps.chainNames;
+            sizes = ps.chainSizes;
+            types = ps.chainTypes || chainNames.map(() => 'protein');
+            nTotal = sizes.reduce((a, b) => a + b, 0);
+        }
+        const paeDim = m.paeDim;
+        if (paeDim !== nTotal) nTotal = paeDim;
+        const cumSum = [];
+        let acc = 0;
+        for (const s of sizes) { acc += s; cumSum.push(acc); }
+        const starts = [0, ...cumSum.slice(0, -1)];
+        const plddtFlat = ps.getAlignedPlddt(chainNames, sizes);
+        const paeObj = { _flat: m.paeFlat, _dim: paeDim, length: paeDim };
+        let iptmMatrix = m.iptmMatrix || null;
+        let estIptm = false;
+        if (!iptmMatrix && (chainNames.length >= 3 || m.globalIptm === undefined)) {
+            const ends = cumSum.map(c => Math.min(c, nTotal));
+            iptmMatrix = self.LiviaWasm.paeChainPairIptm(paeObj, starts, ends, chainNames.length) || null;
+            if (iptmMatrix) estIptm = true;
+        }
+        const wRes = self.LiviaWasm.computeModelPairs({
+            pae: paeObj, nTotal, chainNames, starts, sizes,
+            cbFlat: ps.cbFlat, caFlat: ps.caFlat, plddtFlat,
+            structText: m.structText, iptmMatrix, globalIptm: m.globalIptm || 0,
+            paeCutoff: m.paeCutoff, cbCutoff: m.cbCutoff, sparseMaps: true,
+        });
+        if (!wRes || !wRes.sparseClis) {
+            self.postMessage({ mi: m.mi, ok: false, reason: 'compute-null' });
+            return;
+        }
+        const serPairs = {};
+        const xfer = [];
+        for (const k of Object.keys(wRes.pairs)) {
+            const p = wRes.pairs[k];
+            const lirI = Int32Array.from(p.lirI);
+            const lirJ = Int32Array.from(p.lirJ);
+            const clirI = Int32Array.from(p.clirI);
+            const clirJ = Int32Array.from(p.clirJ);
+            serPairs[k] = Object.assign({}, p, { lirI, lirJ, clirI, clirJ });
+            xfer.push(lirI.buffer, lirJ.buffer, clirI.buffer, clirJ.buffer);
+        }
+        if (plddtFlat && plddtFlat.buffer) xfer.push(plddtFlat.buffer);
+        if (wRes.sparseClis.idx && wRes.sparseClis.idx.buffer) xfer.push(wRes.sparseClis.idx.buffer);
+        if (wRes.sparseClis.val && wRes.sparseClis.val.buffer) xfer.push(wRes.sparseClis.val.buffer);
+        self.postMessage({
+            mi: m.mi, ok: true, chainNames, sizes, types, nTotal, starts, cumSum,
+            iptmMatrix, estIptm, plddtFlat, pairs: serPairs, sparseClis: wRes.sparseClis,
+        }, xfer);
+    } catch (err) {
+        self.postMessage({ mi: m.mi, ok: false, reason: err && err.message ? err.message : String(err) });
+    }
+};`;
+    let workerUrl = null;
+    const workers = [];
+    try {
+        workerUrl = URL.createObjectURL(new Blob([workerSrc], { type: 'application/javascript' }));
+        for (let i = 0; i < nWorkers; i++) workers.push(new Worker(workerUrl));
+        const out = new Array(jobs.length).fill(null);
+        let nextIdx = 0;
+        const runWorker = (w) => new Promise((resolve) => {
+            const dispatch = () => {
+                if (nextIdx >= jobs.length) { resolve(); return; }
+                const ji = nextIdx++;
+                const j = jobs[ji];
+                const flatCopy = j.pae._flat.slice();
+                w.onmessage = (ev) => {
+                    if (ev.data && ev.data.ok) out[ji] = ev.data;
+                    dispatch();
+                };
+                w.onerror = () => { out[ji] = null; resolve(); };
+                w.postMessage({
+                    mi: j.mi, wasmUrl, structText: j.structText, isPdb: j.isPdb,
+                    paeFlat: flatCopy, paeDim: j.pae._dim,
+                    prepChainNames: j.prepChainNames, prepChainSizes: j.prepChainSizes, prepTokenCount: j.prepTokenCount,
+                    chainIds: j.chainIds, iptmMatrix: j.iptmMatrix, globalIptm: j.globalIptm,
+                    paeCutoff, cbCutoff,
+                }, [flatCopy.buffer]);
+            };
+            dispatch();
+        });
+        await Promise.all(workers.map(runWorker));
+        return out;
+    } catch (_e) {
+        return null;
+    } finally {
+        for (const w of workers) { try { w.terminate(); } catch (_e) {} }
+        if (workerUrl) { try { URL.revokeObjectURL(workerUrl); } catch (_e) {} }
+    }
 }
 const _MAX_ARCHIVE_ENTRIES = 2000;
 const _MAX_ENTRY_BYTES = 256 * 1024 * 1024;
@@ -5003,33 +5140,21 @@ async function processFiles(epoch) {
         const useWasm = !!(window.LiviaWasm && window.LiviaWasm.isReady());
         const _tProcStart = performance.now();
         let _lastYield = _tProcStart;
-        let _msPae = 0, _msStruct = 0, _msCompute = 0, _usedWasmStruct = false, _usedWasmPae = false;
+        let _msPae = 0, _msStruct = 0, _msCompute = 0, _usedWasmStruct = false, _usedWasmPae = false, _usedWorkerPool = false;
 
         let globalConfidenceScores = {};
-
+        const _preloadedModels = new Array(modelIndices.length);
+        let _canPool = useWasm && modelIndices.length >= 2 && typeof Worker !== 'undefined' && typeof Blob !== 'undefined' && typeof location !== 'undefined' && /^https?:$/i.test(location.protocol);
+        let _maxPoolDim = 0;
         for (let mi = 0; mi < modelIndices.length; mi++) {
             if (stale()) return;
             const idx = modelIndices[mi];
             const model = models[idx];
-            setStatus(`Analyzing model ${mi + 1} of ${modelIndices.length}...`, 'loading');
-            if (performance.now() - _lastYield > 16) {
-                await new Promise(r => requestAnimationFrame(r));
-                if (stale()) return;
-                _lastYield = performance.now();
-            }
-
-            // Load structure
             const structText = uniState.loadedFiles[model.structurePath];
             if (!structText) throw new Error(`Structure file not found: ${model.structurePath}`);
-            // Keyed POSITIONALLY (mi), like modelData / modelPairs / the summary table's data-model: every
-            // consumer looks a structure up with the selected model's index. Model ids are not positions —
-            // ColabFold's are its ranks ('001'…'005'), and a sorted id list puts '10' before '2' — so keying
-            // by id sent the 3D viewer, contact maps, scripts and structure download to the first model.
             uniState.structureContents[mi] = structText;
             uniState.structureFilenames[mi] = model.structurePath.split('/').pop();
             uniState.structureFormat = model.format;
-
-            // Extract PAE
             const _tPae0 = performance.now();
             const pae = await extractPAE(model.paeSource, uniState.platform);
             if (stale()) return;
@@ -5037,27 +5162,115 @@ async function processFiles(epoch) {
             if (!pae) {
                 throw new Error(`Could not extract PAE matrix from ${model.paeSource || 'any file'}. PAE data is required for LIS/cLIS/iLIS calculation.`);
             }
-            if (pae._flat instanceof Float32Array) _usedWasmPae = true;
-
-            // Extract confidence scores
+            if (!(pae._flat instanceof Float32Array)) _canPool = false;
+            else {
+                _usedWasmPae = true;
+                if (pae._dim > _maxPoolDim) _maxPoolDim = pae._dim;
+            }
             const scores = extractConfidenceScores(model.confidencePath, uniState.platform);
-            // Also merge from full confidence file if separate (Tamarind AF3)
             if (model.confidencePathFull && model.confidencePathFull !== model.confidencePath) {
                 const fullScores = extractConfidenceScores(model.confidencePathFull, uniState.platform) || {};
                 for (const [k, v] of Object.entries(fullScores)) {
                     if (scores[k] === undefined) scores[k] = v;
                 }
             }
-            // Flag iPTM-as-ranking-score formats so the table can disclose via tooltip
             if (scores.ipTMNote === 'iptm_plus_ptm') uniState.ipTMIsRankingScore = true;
             if (mi === 0) globalConfidenceScores = scores;
+            let chainIds = null, prepChainNames = null, prepChainSizes = null, prepTokenCount = 0;
+            if (uniState.platform === 'alphafold3' && model.paeSource) {
+                const prep = _preparsedPAE.get(model.paeSource);
+                if (prep && prep.chainNames && prep.chainNames.length > 0) {
+                    prepChainNames = prep.chainNames;
+                    prepChainSizes = prep.chainSizes;
+                    prepTokenCount = prep.tokenCount || prep.chainSizes.reduce((a, b) => a + b, 0);
+                } else if (prep && prep.tokenChainIds) {
+                    chainIds = prep.tokenChainIds;
+                } else {
+                    try {
+                        const fd = _paeJson.get(model.paeSource) || JSON.parse(uniState.loadedFiles[model.paeSource]);
+                        if (fd.token_chain_ids) chainIds = fd.token_chain_ids;
+                    } catch(e) {}
+                }
+            }
+            _paeJson.delete(model.paeSource);
+            _preloadedModels[mi] = { mi, idx, model, structText, pae, scores, chainIds, prepChainNames, prepChainSizes, prepTokenCount };
+        }
+        let _pooledResults = null;
+        if (_maxPoolDim < 2500) _canPool = false;
+        if (_canPool) {
+            setStatus(`Analyzing ${modelIndices.length} models in parallel...`, 'loading');
+            const _tPool0 = performance.now();
+            const jobs = _preloadedModels.map(pm => ({
+                mi: pm.mi, structText: pm.structText, isPdb: pm.model.format === 'pdb', pae: pm.pae,
+                prepChainNames: pm.prepChainNames, prepChainSizes: pm.prepChainSizes, prepTokenCount: pm.prepTokenCount,
+                chainIds: pm.chainIds, iptmMatrix: pm.scores.chainPairIptm || null, globalIptm: pm.scores.ipTM,
+            }));
+            _pooledResults = await _scoreModelsParallel(jobs, paeCutoff, cbCutoff);
+            if (stale()) return;
+            if (_pooledResults && _pooledResults.some(Boolean)) {
+                _usedWorkerPool = true;
+                _usedWasmStruct = true;
+                _msCompute += performance.now() - _tPool0;
+            }
+        }
 
+        for (let mi = 0; mi < modelIndices.length; mi++) {
+            if (stale()) return;
+            const pm = _preloadedModels[mi];
+            const { idx, model, structText, pae, scores, chainIds, prepChainNames, prepChainSizes, prepTokenCount } = pm;
+            setStatus(`Analyzing model ${mi + 1} of ${modelIndices.length}...`, 'loading');
+            if (performance.now() - _lastYield > 16) {
+                await new Promise(r => requestAnimationFrame(r));
+                if (stale()) return;
+                _lastYield = performance.now();
+            }
+            const _poolItem = _pooledResults ? _pooledResults[mi] : null;
+            let chainNames, sizes, nTotal, types, cumSum, starts, nc = 0, chainInfo = { ptm: {}, covalentLinks: {} };
+            let plddtFlat = null, iptmMatrix = scores.chainPairIptm || null, globalIptm = scores.ipTM || 0;
+            let pairs = {}, lisMap = null, clisMap = null;
+            let coords = null, caCoords = null, bfsAll = null, _tCmp0 = 0;
+
+            if (_poolItem && _poolItem.ok) {
+                chainNames = _poolItem.chainNames;
+                sizes = _poolItem.sizes;
+                types = _poolItem.types;
+                nTotal = _poolItem.nTotal;
+                starts = _poolItem.starts;
+                cumSum = _poolItem.cumSum;
+                plddtFlat = _poolItem.plddtFlat;
+                iptmMatrix = _poolItem.iptmMatrix;
+                if (_poolItem.estIptm) uniState.ipTMIsEstimate = true;
+                lisMap = _makeVirtualLisMap(pae, nTotal, paeCutoff);
+                clisMap = _makeSparseClisMap(_poolItem.sparseClis);
+                for (const k of Object.keys(_poolItem.pairs)) {
+                    const p = _poolItem.pairs[k];
+                    const lirI = new Set(p.lirI), lirJ = new Set(p.lirJ), clirI = new Set(p.clirI), clirJ = new Set(p.clirJ);
+                    const geomPair = wmeanNum(p.geom_plddt_i, p.geom_plddt_j, p.geomIfISize, p.geomIfJSize);
+                    const clirPair = wmeanNum(p.cLIpLDDT_i, p.cLIpLDDT_j, clirI.size, clirJ.size);
+                    pairs[k] = {
+                        ci: p.ci, cj: p.cj,
+                        LIS: p.LIS, cLIS: p.cLIS, iLIS: p.iLIS,
+                        iLIA: p.iLIA, iLISA: p.iLISA, ipTM: p.ipTM,
+                        ipSAE: p.ipSAE, actifpTM: p.actifpTM,
+                        LIA: p.LIA, cLIA: p.cLIA,
+                        LIpLDDT_i: p.LIpLDDT_i, LIpLDDT_j: p.LIpLDDT_j,
+                        cLIpLDDT_i: p.cLIpLDDT_i, cLIpLDDT_j: p.cLIpLDDT_j,
+                        pDockQ: calcPdockq(geomPair, p.geomNContacts),
+                        LIpDockQ: calcPdockq(clirPair, p.LIpDockQN),
+                        pDockQ2_i: p.pDockQ2_i ?? 0,
+                        pDockQ2_j: p.pDockQ2_j ?? 0,
+                        LIpDockQ2_i: p.LIpDockQ2_i ?? 0,
+                        LIpDockQ2_j: p.LIpDockQ2_j ?? 0,
+                        lirI, lirJ, clirI, clirJ,
+                        lenI: p.lenI, lenJ: p.lenJ,
+                    };
+                }
+            } else {
             // Single-pass Rust/WASM structure parse (replaces 4-5 separate JS scans of CIF/PDB)
             const _tStr0 = performance.now();
             const parsedStruct = (useWasm && window.LiviaWasm.parseStructureAll)
                 ? window.LiviaWasm.parseStructureAll(structText, model.format === 'pdb')
                 : null;
-            let chainInfo;
             if (parsedStruct) {
                 _usedWasmStruct = true;
                 if (parsedStruct.hasPtmOrCov) {
@@ -5075,28 +5288,7 @@ async function processFiles(epoch) {
                 chainInfo = getChainsFromStructure(structText, model.format);
             }
 
-            // For AF3, we can get chain IDs from full_data JSON (zero-alloc chainNames/chainSizes from WASM PAE parser)
-            let chainIds = null;
-            let prepChainNames = null, prepChainSizes = null, prepTokenCount = 0;
-            if (uniState.platform === 'alphafold3' && model.paeSource) {
-                const prep = _preparsedPAE.get(model.paeSource);
-                if (prep && prep.chainNames && prep.chainNames.length > 0) {
-                    prepChainNames = prep.chainNames;
-                    prepChainSizes = prep.chainSizes;
-                    prepTokenCount = prep.tokenCount || prep.chainSizes.reduce((a, b) => a + b, 0);
-                } else if (prep && prep.tokenChainIds) {
-                    chainIds = prep.tokenChainIds;
-                } else {
-                    try {
-                        const fd = _paeJson.get(model.paeSource) || JSON.parse(uniState.loadedFiles[model.paeSource]);
-                        if (fd.token_chain_ids) chainIds = fd.token_chain_ids;
-                    } catch(e) {}
-                }
-            }
-            _paeJson.delete(model.paeSource);   // read twice, then released: a parsed file is tens of MB
-
             // Build chain boundaries
-            let chainNames, sizes, nTotal, types;
             if (prepChainNames) {
                 chainNames = prepChainNames;
                 sizes = prepChainSizes;
@@ -5131,13 +5323,13 @@ async function processFiles(epoch) {
                 nTotal = paeSize;
             }
 
-            const cumSum = [];
+            cumSum = [];
             let acc = 0;
             for (const s of sizes) { acc += s; cumSum.push(acc); }
-            const starts = [0, ...cumSum.slice(0, -1)];
+            starts = [0, ...cumSum.slice(0, -1)];
+            nc = chainNames.length;
 
             // Coordinates and per-residue B-factors (pLDDT)
-            let coords = null, caCoords = null, bfsAll = null, plddtFlat = null;
             if (parsedStruct) {
                 plddtFlat = parsedStruct.getAlignedPlddt(chainNames, sizes);
                 // Warm B-factor & coords caches for the default active model so 3D/contact/chord render without re-parsing CIF
@@ -5158,10 +5350,10 @@ async function processFiles(epoch) {
             }
             _msStruct += performance.now() - _tStr0;
 
-            const _tCmp0 = performance.now();
+            _tCmp0 = performance.now();
             // ipTM: per-chain-pair matrix (AF3) or global value (ColabFold/Boltz/etc)
-            let iptmMatrix = scores.chainPairIptm || null;
-            const globalIptm = scores.ipTM || 0;
+            iptmMatrix = scores.chainPairIptm || null;
+            globalIptm = scores.ipTM || 0;
 
             if (!iptmMatrix && (chainNames.length >= 3 || scores.ipTM === undefined)) {
                 if (useWasm) {
@@ -5173,11 +5365,6 @@ async function processFiles(epoch) {
                 }
                 uniState.ipTMIsEstimate = true;
             }
-
-            let pairs = {};
-            let lisMap = null;
-            let clisMap = null;
-            const nc = chainNames.length;
 
             if (useWasm) {
                 const wRes = window.LiviaWasm.computeModelPairs(parsedStruct ? {
@@ -5399,6 +5586,8 @@ async function processFiles(epoch) {
                 }
                 clisMap = _makeSparseClisMap({ n: nTotal, idx: Uint32Array.from(sIdxList), val: Float32Array.from(sValList) });
             }
+            }
+            nc = chainNames.length;
 
             // Build one grid per metric (Score Matrix can display any of them)
             const MG = {}; const MKEYS = ['iLIS','iLIA','iLISA','ipTM','ipSAE','actifpTM','LIS','cLIS','LIR','cLIR','pDockQ','LIpDockQ','pDockQ2','LIpDockQ2'];
@@ -5451,7 +5640,7 @@ async function processFiles(epoch) {
             if (!uniState.ptmResidues) uniState.ptmResidues = chainInfo.ptm || {};   // modified/PTM residues → shown as sticks in 3D
             if (!uniState.covalentLinks) uniState.covalentLinks = chainInfo.covalentLinks || {};   // _struct_conn glycan/ligand -> polymer attachments
 
-            _msCompute += performance.now() - _tCmp0;
+            if (!_poolItem) _msCompute += performance.now() - _tCmp0;
 
             // Build flat per-residue pLDDT array (0-100 scale, NaN if absent) for PAE pLDDT track & tooltips
             const plddtArr = new Float32Array(nTotal);
@@ -5502,6 +5691,7 @@ async function processFiles(epoch) {
             msTotal: Math.round((performance.now() - _tProcStart) * 10) / 10,
             usedWasmPae: _usedWasmPae,
             usedWasmStruct: _usedWasmStruct,
+            usedWorkerPool: _usedWorkerPool,
             wasmVersion: window.LiviaWasm ? window.LiviaWasm.version : 'none',
         };
 
@@ -7279,7 +7469,7 @@ function _flushCardNow(cardId) {
 function _bindDeferredCardFlushers() {
     if (_cardFlushObserverBound || typeof document === 'undefined') return;
     _cardFlushObserverBound = true;
-    const ids = ['score-matrix-card', 'pae-maps-card', 'seq-viewer-card', 'contact-map-card', 'chord-card', 'viewer3d-card', 'script-card', 'per-residue-card'];
+    const ids = ['score-matrix-card', 'pae-maps-card', 'lis-maps-card', 'clis-maps-card', 'seq-viewer-card', 'contact-map-card', 'chord-card', 'viewer3d-card', 'script-card', 'per-residue-card'];
     if (typeof IntersectionObserver === 'function') {
         const io = new IntersectionObserver((entries) => {
             for (const ent of entries) {
@@ -12630,14 +12820,10 @@ function drawAllMaps(deferSecondary) {
     uniState._lastMapSig = _currentMapSig();
     if (deferSecondary) {
         const epoch = uniState.loadEpoch;
-        requestAnimationFrame(() => {
-            if (uniState.loadEpoch !== epoch || uniState.lightweight) return;
-            drawLisMaps();
-            requestAnimationFrame(() => {
-                if (uniState.loadEpoch !== epoch || uniState.lightweight) return;
-                drawClisMaps();
-            });
-        });
+        _scheduleSecondaryCards([
+            { cardId: 'lis-maps-card', fn: () => { if (uniState.loadEpoch === epoch && !uniState.lightweight) drawLisMaps(); } },
+            { cardId: 'clis-maps-card', fn: () => { if (uniState.loadEpoch === epoch && !uniState.lightweight) drawClisMaps(); } },
+        ]);
     } else {
         drawLisMaps();
         drawClisMaps();
@@ -13902,13 +14088,21 @@ function drawPerResLisChart(container, cd, selectedIdx, singleModel) {
     ctx.fillStyle = '#fafafa';
     ctx.fillRect(PAD.left, PAD.top, plotW, plotH);
 
-    // LIR/cLIR bar (using chain-specific colors)
+    // LIR/cLIR bar (run-length merged so thousands of residues emit a handful of fillRect calls)
     const barY = H - PAD.bottom + 2, barH = 6;
+    let runCol = '', runStart = 0;
+    const flushRun = (endR) => {
+        if (!runCol) return;
+        const x0 = xScale(runStart - 1), x1 = xScale(endR);
+        ctx.fillStyle = runCol;
+        ctx.fillRect(x0, barY, x1 - x0 + 0.5, barH);
+        runCol = '';
+    };
     for (let r = 1; r <= n; r++) {
-        const x0 = xScale(r - 1), x1 = xScale(r);
-        if (cd.clir.has(r)) { ctx.fillStyle = cd.clirColor; ctx.fillRect(x0, barY, x1 - x0 + 0.5, barH); }
-        else if (cd.lir.has(r)) { ctx.fillStyle = cd.lirColor; ctx.fillRect(x0, barY, x1 - x0 + 0.5, barH); }
+        const col = cd.clir.has(r) ? cd.clirColor : cd.lir.has(r) ? cd.lirColor : '';
+        if (col !== runCol) { flushRun(r - 1); runCol = col; runStart = r; }
     }
+    flushRun(n);
 
     // Y-axis gridlines
     ctx.strokeStyle = '#e0e0e0'; ctx.lineWidth = 0.5;
@@ -14017,13 +14211,21 @@ function drawPerResPlddtChart(container, cd, selectedIdx, singleModel) {
     ctx.fillStyle = '#fafafa';
     ctx.fillRect(PAD.left, PAD.top, plotW, plotH);
 
-    // LIR/cLIR bar (using chain-specific colors)
+    // LIR/cLIR bar (run-length merged so thousands of residues emit a handful of fillRect calls)
     const barY = H - PAD.bottom + 2, barH = 6;
+    let runCol = '', runStart = 0;
+    const flushRun = (endR) => {
+        if (!runCol) return;
+        const x0 = xScale(runStart - 1), x1 = xScale(endR);
+        ctx.fillStyle = runCol;
+        ctx.fillRect(x0, barY, x1 - x0 + 0.5, barH);
+        runCol = '';
+    };
     for (let r = 1; r <= n; r++) {
-        const x0 = xScale(r - 1), x1 = xScale(r);
-        if (cd.clir.has(r)) { ctx.fillStyle = cd.clirColor; ctx.fillRect(x0, barY, x1 - x0 + 0.5, barH); }
-        else if (cd.lir.has(r)) { ctx.fillStyle = cd.lirColor; ctx.fillRect(x0, barY, x1 - x0 + 0.5, barH); }
+        const col = cd.clir.has(r) ? cd.clirColor : cd.lir.has(r) ? cd.lirColor : '';
+        if (col !== runCol) { flushRun(r - 1); runCol = col; runStart = r; }
     }
+    flushRun(n);
 
     // Y-axis gridlines
     ctx.strokeStyle = '#e0e0e0'; ctx.lineWidth = 0.5;

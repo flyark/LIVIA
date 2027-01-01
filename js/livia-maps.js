@@ -599,6 +599,7 @@
         ro.observe(host.parentElement);
     }
 
+    const _seqEsc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     function seqFlow(residues, decorate, opts) {
         opts = opts || {};
         const group = opts.group || 10;
@@ -606,29 +607,25 @@
         div.className = 'seq-flow';
         if (!residues || !residues.length) return div;
 
-        let block = null;
-        residues.forEach((res, i) => {
+        const html = [];
+        let openBlock = false;
+        for (let i = 0; i < residues.length; i++) {
+            const res = residues[i];
             if (i % group === 0) {
-                if (block) div.appendChild(document.createElement('wbr'));
-                block = document.createElement('span');
-                block.className = 'seq-g';
-                // Ruler reads the LAST residue number in the block, so it stays
-                // correct for constructs that do not start at 1. A trailing group of
-                // one or two residues sits so close to the previous marker that the
-                // two numbers collide, and the chain length is already in the label.
+                if (openBlock) html.push('</span><wbr>');
                 const last = Math.min(i + group, residues.length) - 1;
-                if (i === 0 || last - i + 1 >= 3) block.dataset.n = residues[last].resnum;
-                div.appendChild(block);
+                const dn = (i === 0 || last - i + 1 >= 3) ? ` data-n="${_seqEsc(residues[last].resnum)}"` : '';
+                html.push(`<span class="seq-g"${dn}>`);
+                openBlock = true;
             }
             const d = (decorate && decorate(res, i)) || {};
-            const el = document.createElement('span');
-            el.className = 'seq-res' + (d.clir ? ' clir' : '');
-            if (d.bg) el.style.background = d.bg;
-            if (d.tip) el.dataset.t = d.tip;
-            if (res.resnum != null) el.dataset.r = res.resnum;
-            el.textContent = res.aa;
-            block.appendChild(el);
-        });
+            const cls = d.clir ? 'seq-res clir' : 'seq-res';
+            const st = d.bg ? ` style="background:${_seqEsc(d.bg)}"` : '';
+            const dt = d.tip ? ` data-t="${_seqEsc(d.tip)}"` : '';
+            const dr = res.resnum != null ? ` data-r="${_seqEsc(res.resnum)}"` : '';
+            html.push(`<span class="${cls}"${st}${dt}${dr}>${_seqEsc(res.aa)}</span>`);
+        }
+        if (openBlock) html.push('</span>');
 
         // Pad a short trailing group out to a full group's width. Without this it is
         // narrower than the rest and squeezes onto a line that is otherwise full, so
@@ -638,12 +635,8 @@
         // and carries no text, so find-in-page is unaffected. There is no <wbr> before
         // it, so it cannot be separated from the group it belongs to.
         const rem = residues.length % group;
-        if (rem) {
-            const pad = document.createElement('span');
-            pad.className = 'seq-pad';
-            pad.style.width = (group - rem) + 'ch';
-            div.appendChild(pad);
-        }
+        if (rem) html.push(`<span class="seq-pad" style="width:${group - rem}ch"></span>`);
+        div.innerHTML = html.join('');
 
         // Center the grid, keep the residues left-aligned inside it. Sizing the host
         // to a whole number of blocks is what makes both true at once: the leftover

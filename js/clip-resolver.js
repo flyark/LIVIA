@@ -88,12 +88,21 @@
     return run;
   }
   const _now = () => (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
-  async function _json(url, tries) {                 // retry on 429/5xx/network (transient rate-limits)
+  async function _json(url, tries) {                 // retry on 429/5xx/network (transient rate-limits) + persistent LiviaCache when available
+    const cache = (typeof window !== 'undefined' && window.LiviaCache) || null;
+    if (cache) {
+      const hit = await cache.get('clip-json', url);
+      if (hit !== null && hit !== undefined) return hit;
+    }
     tries = tries || 3;
     for (let i = 0; i < tries; i++) {
       try {
         const r = await _throttle(() => _fetch(url));
-        if (r.ok) return r.json();
+        if (r.ok) {
+          const data = await r.json();
+          if (cache && data != null) cache.set('clip-json', url, data);
+          return data;
+        }
         if (r.status !== 429 && r.status < 500) throw new Error(url + ' → ' + r.status);
       } catch (e) { if (i === tries - 1) throw e; }
       await _sleep(400 * (i + 1));

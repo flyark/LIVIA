@@ -61,17 +61,85 @@ function bindActions(){
 // MIST answers JSON, sometimes behind an HTML preamble ending in <br>.
 function fpJson(text){ if (!text) return null; const m = text.match(/<br>\s*([\[{])/); const i = m ? text.indexOf(m[1], m.index) : text.search(/[\[{]/); if (i < 0) return null; try { return JSON.parse(text.slice(i)); } catch (e) { return null; } }
 async function mistInteractions(geneId){   // all MIST interactions for one gene id (or [])
-    const resp = await fetchTextViaProxy('https://www.flyrnai.org/tools/mist/api/get_interactions/' + geneId + '/ppi,interolog,genetic,interolog-genetic');
-    const data = fpJson(resp); return (data && data.mist_data && data.mist_data.results) || [];
+    const gid = String(geneId || '').trim();
+    if (!gid) return [];
+    const cache = (typeof window !== 'undefined' && window.LiviaCache) || null;
+    if (cache) {
+        const hit = await cache.get('mist', gid);
+        if (Array.isArray(hit)) return hit;
+    }
+    const resp = await fetchTextViaProxy('https://www.flyrnai.org/tools/mist/api/get_interactions/' + gid + '/ppi,interolog,genetic,interolog-genetic');
+    const data = fpJson(resp);
+    const out = (data && data.mist_data && data.mist_data.results) || null;
+    if (Array.isArray(out)) {
+        if (cache) cache.set('mist', gid, out);
+        return out;
+    }
+    return [];
+}
+function _parseXrefEntry(d){
+    const xrefs = (d && d.uniProtKBCrossReferences) || [];
+    const gid = xrefs.find(r => r.database === 'GeneID');
+    const bg = xrefs.find(r => r.database === 'BioGRID');
+    const bgN = bg && (bg.properties || []).find(p => p.key === 'Interactions');
+    return { geneId: gid ? gid.id : null, bioGridId: bg ? bg.id : null, bioGridN: bgN ? bgN.value : null, taxId: (d && d.organism && d.organism.taxonId) || null };
 }
 async function accToXrefs(acc){   // NCBI Gene ID (for MIST) + BioGRID id/interactor-count + taxon id (for the pairwise check) — one combined UniProt call
-    try { const d = await (await fetch('https://rest.uniprot.org/uniprotkb/' + encodeURIComponent(acc) + '?fields=xref_geneid,xref_biogrid,organism_id&format=json')).json();
-          const xrefs = d.uniProtKBCrossReferences || [];
-          const gid = xrefs.find(r => r.database === 'GeneID');
-          const bg = xrefs.find(r => r.database === 'BioGRID');
-          const bgN = bg && (bg.properties || []).find(p => p.key === 'Interactions');
-          return { geneId: gid ? gid.id : null, bioGridId: bg ? bg.id : null, bioGridN: bgN ? bgN.value : null, taxId: (d.organism && d.organism.taxonId) || null }; }
+    const cache = (typeof window !== 'undefined' && window.LiviaCache) || null;
+    if (cache) {
+        const hit = await cache.get('uniprot-xref', acc);
+        if (hit) return hit;
+    }
+    try {
+        const d = await (await fetch('https://rest.uniprot.org/uniprotkb/' + encodeURIComponent(acc) + '?fields=xref_geneid,xref_biogrid,organism_id&format=json')).json();
+        const out = _parseXrefEntry(d);
+        if (cache && (out.geneId || out.bioGridId || out.taxId)) cache.set('uniprot-xref', acc, out);
+        return out;
+    }
     catch (e){ return { geneId: null, bioGridId: null, bioGridN: null, taxId: null }; }
+}
+async function batchAccToXrefs(accs){
+    const out = new Map();
+    const uniq = [...new Set((accs || []).filter(Boolean))];
+    if (!uniq.length) return out;
+    const cache = (typeof window !== 'undefined' && window.LiviaCache) || null;
+    const missing = [];
+    await Promise.all(uniq.map(async (acc) => {
+        if (cache) {
+            const hit = await cache.get('uniprot-xref', acc);
+            if (hit) { out.set(acc, hit); return; }
+        }
+        missing.push(acc);
+    }));
+    if (missing.length >= 2) {
+        for (let i = 0; i < missing.length; i += 25) {
+            const chunk = missing.slice(i, i + 25);
+            try {
+                const url = 'https://rest.uniprot.org/uniprotkb/accessions?accessions=' + encodeURIComponent(chunk.join(',')) + '&fields=xref_geneid,xref_biogrid,organism_id&format=json';
+                const r = await fetch(url);
+                if (r.ok) {
+                    const data = await r.json();
+                    for (const entry of ((data && data.results) || [])) {
+                        const parsed = _parseXrefEntry(entry);
+                        const keys = [entry.primaryAccession].concat(entry.secondaryAccessions || []).filter(Boolean);
+                        for (const k of keys) {
+                            if (chunk.includes(k)) {
+                                out.set(k, parsed);
+                                if (cache && (parsed.geneId || parsed.bioGridId || parsed.taxId)) cache.set('uniprot-xref', k, parsed);
+                            }
+                        }
+                    }
+                }
+            } catch (_e) {}
+        }
+    }
+    const stillMissing = missing.filter(a => !out.has(a));
+    if (stillMissing.length) {
+        await Promise.all(stillMissing.map(async (acc) => {
+            out.set(acc, await accToXrefs(acc));
+        }));
+    }
+    return out;
 }
 // Which of these subunit pairs does BioGRID report as interacting? Gene IDs rather than UniProt's BioGRID
 // links: only reviewed UniProt entries link to BioGRID, so most subunits of e.g. a fly complex would drop
@@ -80,6 +148,12 @@ async function biogridPairCheck(subs){
     const ids = [...new Set(subs.map(s => s.geneId).filter(Boolean).map(String))];
     const taxa = [...new Set(subs.map(s => s.taxId).filter(Boolean).map(String))];
     if (ids.length < 2 || !taxa.length) return null;
+    const cache = (typeof window !== 'undefined' && window.LiviaCache) || null;
+    const cKey = ids.slice().sort().join(',') + '|' + taxa.slice().sort().join('|');
+    if (cache) {
+        const hit = await cache.get('biogrid', cKey);
+        if (hit && hit.pairs) return { pairs: new Map(Object.entries(hit.pairs)), biogridIds: hit.biogridIds || {} };
+    }
     try {
         const qs = '/?biogrid=1&ids=' + encodeURIComponent(ids.join(',')) + '&taxId=' + encodeURIComponent(taxa.join('|'));
         const resp = (typeof liviaFetchProxy === 'function')
@@ -88,6 +162,7 @@ async function biogridPairCheck(subs){
         if (!resp) return { error: 'BioGRID proxy unreachable' };
         const data = await resp.json();
         if (!resp.ok || data.error) return { error: data.error || ('proxy returned ' + resp.status) };
+        if (cache) cache.set('biogrid', cKey, { pairs: data.pairs || {}, biogridIds: data.biogridIds || {} });
         return { pairs: new Map(Object.entries(data.pairs || {})), biogridIds: data.biogridIds || {} };
     } catch (e){ return { error: String(e.message || e) }; }
 }
@@ -244,11 +319,13 @@ async function query(o){
     if (!content || !subs.length) return;
     if (linkEl) linkEl.innerHTML = '';
     content.innerHTML = '<span style="color:#6B6B6B; font-size:0.85rem;">Querying MIST for ' + subs.map(s => esc(s.sym)).join(', ') + '…</span>';
-    await Promise.all(subs.map(async s => {                            // accession → NCBI Gene ID (MIST) + BioGRID xref + taxon
-        if (!s.acc) return;
-        const x = await accToXrefs(s.acc);
+    const xrefMap = await batchAccToXrefs(subs.map(s => s.acc));
+    for (const s of subs) {
+        if (!s.acc) continue;
+        const x = xrefMap.get(s.acc);
+        if (!x) continue;
         s.geneId = s.geneId || x.geneId; s.taxId = s.taxId || x.taxId; s.bioGridId = x.bioGridId; s.bioGridN = x.bioGridN;
-    }));
+    }
     if (stale()) return;
     const withId = subs.filter(s => s.geneId);
     // BioGRID's physical evidence joins MIST's PPI, its genetic evidence MIST's Genetic (GI).

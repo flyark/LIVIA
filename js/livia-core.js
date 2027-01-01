@@ -371,3 +371,88 @@ function hideEmptyColumns(table) {
     if (note) { note.textContent = gone.length ? `Not in this file: ${gone.join(', ')}.` : ''; note.hidden = !gone.length; }
     return gone;
 }
+
+// ── Shared Cross-Browser API Cache (memory + IndexedDB, silent fallback in Private Mode / file:// / offline) ──
+const LiviaCache = (() => {
+    const DB_NAME = 'livia-api-cache-v1', STORE = 'kv', MAX_ENTRIES = 500, OPEN_MS = 350, READ_MS = 200;
+    const DEFAULT_TTL = 7 * 86400e3;
+    const mem = new Map();
+    let dbP = null, failed = false, writes = 0;
+    const keyOf = (ns, k) => `${ns}\u0000${k}`;
+    const open = () => {
+        if (failed || typeof indexedDB === 'undefined') return Promise.resolve(null);
+        if (dbP) return dbP;
+        dbP = new Promise((resolve) => {
+            let done = false;
+            const fin = (v) => { if (!done) { done = true; resolve(v); } };
+            const t = setTimeout(() => { failed = true; fin(null); }, OPEN_MS);
+            try {
+                const req = indexedDB.open(DB_NAME, 1);
+                req.onupgradeneeded = () => { try { req.result.createObjectStore(STORE, { keyPath: 'k' }); } catch (_e) {} };
+                req.onsuccess = () => { clearTimeout(t); fin(req.result); };
+                req.onerror = () => { clearTimeout(t); failed = true; fin(null); };
+                req.onblocked = () => { clearTimeout(t); failed = true; fin(null); };
+            } catch (_e) { clearTimeout(t); failed = true; fin(null); }
+        });
+        return dbP;
+    };
+    const prune = (db) => {
+        try {
+            const st = db.transaction(STORE, 'readwrite').objectStore(STORE);
+            const rq = st.getAll();
+            rq.onsuccess = () => {
+                try {
+                    const all = rq.result || [];
+                    if (all.length <= MAX_ENTRIES) return;
+                    all.sort((a, b) => (a.ts || 0) - (b.ts || 0));
+                    const drop = all.length - Math.floor(MAX_ENTRIES * 0.8);
+                    for (let i = 0; i < drop; i++) st.delete(all[i].k);
+                } catch (_e) {}
+            };
+        } catch (_e) {}
+    };
+    const get = async (ns, key, maxAgeMs = DEFAULT_TTL) => {
+        const ck = keyOf(ns, key);
+        const now = Date.now();
+        const mh = mem.get(ck);
+        if (mh) {
+            if (now - mh.ts <= maxAgeMs) return mh.v;
+            mem.delete(ck);
+        }
+        try {
+            const db = await open(); if (!db) return null;
+            const rec = await new Promise((resolve) => {
+                let done = false;
+                const fin = (v) => { if (!done) { done = true; resolve(v); } };
+                const t = setTimeout(() => fin(null), READ_MS);
+                try {
+                    const req = db.transaction(STORE, 'readonly').objectStore(STORE).get(ck);
+                    req.onsuccess = () => { clearTimeout(t); fin(req.result || null); };
+                    req.onerror = () => { clearTimeout(t); fin(null); };
+                } catch (_e) { clearTimeout(t); fin(null); }
+            });
+            if (rec && now - (rec.ts || 0) <= maxAgeMs) {
+                if (mem.size >= MAX_ENTRIES) mem.delete(mem.keys().next().value);
+                mem.set(ck, { ts: rec.ts, v: rec.v });
+                return rec.v;
+            }
+        } catch (_e) {}
+        return null;
+    };
+    const set = (ns, key, val) => {
+        if (val == null) return;
+        const ck = keyOf(ns, key), ts = Date.now();
+        if (mem.size >= MAX_ENTRIES) mem.delete(mem.keys().next().value);
+        mem.set(ck, { ts, v: val });
+        if (failed || typeof indexedDB === 'undefined') return;
+        open().then((db) => {
+            if (!db) return;
+            try {
+                db.transaction(STORE, 'readwrite').objectStore(STORE).put({ k: ck, ts, v: val });
+                if (++writes % 25 === 0) prune(db);
+            } catch (_e) {}
+        }).catch(() => {});
+    };
+    return { get, set };
+})();
+if (typeof window !== 'undefined') window.LiviaCache = LiviaCache;

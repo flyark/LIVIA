@@ -588,20 +588,30 @@
 </div>
 </div>
 
-<script src="js/livia-core.js?v=20261208c"></script>
-<script src="js/livia-reported.js?v=20261208c"></script>
-<script src="js/livia-afk.js?v=20261210"></script>
+<script src="js/livia-core.js?v=20270101b"></script>
+<script src="js/livia-reported.js?v=20270101b"></script>
+<script src="js/livia-afk.js?v=20270101b"></script>
 <script src="js/livia-scripts.js?v=20261203"></script>
 <script src="js/livia-viewer.js?v=20270101f"></script>
 <script src="js/livia-predictome.js?v=20261209b"></script>
 <script src="js/livia-util.js?v=20261209b"></script>
-<script src="js/livia-colors.js?v=20261203"></script>
+<script src="js/livia-colors.js?v=20270101b"></script>
 <script src="js/canvas2svg.js?v=20260720"></script>
-<script src="js/livia-maps.js?v=20261203"></script>
+<script src="js/livia-maps.js?v=20270101b"></script>
 <script src="js/livia-subnav.js?v=20261203"></script>
 <script>
 // Wire shared module callbacks
 onColorChange = () => { if (flyParsed && flyCurrentRank) { loadRank(flyCurrentRank); updateCombinedChord(); renderChainToggleBar(); } };
+let _flyCxcScriptT = null;
+on3dColorModeChange = () => {
+    if (!flyParsed || !flyCurrentRank || !flyPdbText) { if (onColorChange) onColorChange(); return; }
+    const target = flyCurrentRank === 'avg' ? flyAverageRow : (flyParsed.rows.find(r => parseInt(r['Rank']) === flyCurrentRank) || flyParsed.rows[0]);
+    if (!target) return;
+    const colors = { lir_a: document.getElementById('color-lir-a')?.value || '#80CBC4', clir_a: document.getElementById('color-clir-a')?.value || '#00897B', lir_b: document.getElementById('color-lir-b')?.value || '#FFAB91', clir_b: document.getElementById('color-clir-b')?.value || '#E64A19' };
+    updateViewer3d(target, colors, flyPdbText);
+    clearTimeout(_flyCxcScriptT);
+    _flyCxcScriptT = setTimeout(() => { if (typeof updateScriptPreview === 'function') updateScriptPreview(); }, 0);
+};
 attachChainColorUpload(document.getElementById('chain-color-upload'), {   // CSV/paste chain colors (A/B or gene symbol)
     geneOf: () => { try { if (!flyParsed || !flyCurrentRank) return {}; const isAvg = flyCurrentRank === 'avg'; const t = isAvg ? flyAverageRow : (flyParsed.rows.find(r => parseInt(r['Rank']) === flyCurrentRank) || flyParsed.rows[0]); return t ? { A: t['Symbol 1'], B: t['Symbol 2'] } : {}; } catch (e) { return {}; } },
 });

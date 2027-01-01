@@ -515,14 +515,14 @@
 </div>
 </div>
 
-<script src="js/livia-core.js?v=20261208c"></script>
-<script src="js/livia-afk.js?v=20261210"></script>
+<script src="js/livia-core.js?v=20270101b"></script>
+<script src="js/livia-afk.js?v=20270101b"></script>
 <script src="js/livia-scripts.js?v=20260627"></script>
 <script src="js/livia-viewer.js?v=20270101f"></script>
 <script src="js/livia-util.js?v=20261209b"></script>
-<script src="js/livia-colors.js?v=20261010a"></script>
+<script src="js/livia-colors.js?v=20270101b"></script>
 <script src="js/canvas2svg.js?v=20260720"></script>
-<script src="js/livia-maps.js?v=20261203"></script>
+<script src="js/livia-maps.js?v=20270101b"></script>
 <script src="js/livia-subnav.js?v=20261203"></script>
 <script>
 // ── Safe 5-char HTML escaping & accession helpers ──
@@ -1141,13 +1141,13 @@ function applyCxcPreset(mode, el) {
     const vr = monRegions.filter(r => !isNaN(parseInt(r.start)) && !isNaN(parseInt(r.end)))
         .map(r => ({ name: r.name, start: parseInt(r.start), end: parseInt(r.end), color: r.color }));
     if (monPairResults && monPairResults.length > 0 && vr.length >= 2) {
-        generateAndShowScript(vr);
         updateViewer3d(vr);
+        setTimeout(() => generateAndShowScript(vr), 0);
     } else if (monPdbText) {
         // Single-domain / no pairs: still update the 3D viewer AND the script for whole-structure
         // color modes (pLDDT / by-chain / by-polymer), so the pLDDT preset takes effect here too.
         updateViewer3d(vr);
-        generateAndShowScript(vr);
+        setTimeout(() => generateAndShowScript(vr), 0);
     }
 }
 

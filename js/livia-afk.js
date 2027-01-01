@@ -344,9 +344,17 @@
   }
 
   async function apiJson(path, opts) {
+    const cache = (typeof window !== 'undefined' && window.LiviaCache) || null;
+    const ck = `${path}|${(opts && opts.body) || ''}`;
+    if (cache) {
+      const hit = await cache.get('afk', ck);
+      if (hit !== null && hit !== undefined) return hit;
+    }
     const res = await fetch(`${AFK_API}${path}`, opts);
     if (!res.ok) throw new Error(`AFDB Kinome HTTP ${res.status}`);
-    return res.json();
+    const data = await res.json();
+    if (cache && data != null) cache.set('afk', ck, data);
+    return data;
   }
 
   async function fetchPhosphoSites(accs) {
