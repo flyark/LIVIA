@@ -1541,14 +1541,15 @@ function _surfaceParams(stype, op, colorTheme) {
     var isGauss = stype !== 'molecular';
     var lowGpu = !!(_glCaps && (_glCaps.software || !_glCaps.webgl2));
     var wantIgnoreLight = ((_renderCfg && _renderCfg.style) || 'illustrative') === 'illustrative';
+    var mat = { metalness: 0, roughness: 1, bumpiness: 0 };
     return {
         type: {
             name: isGauss ? 'gaussian-surface' : 'molecular-surface',
             params: isGauss
                 ? (lowGpu
-                    ? { alpha: op, ignoreHydrogens: true, ignoreLight: wantIgnoreLight, resolution: 1.5, smoothness: 1.5, floodfill: 'off', tryUseGpu: false }
-                    : { alpha: op, ignoreHydrogens: true, ignoreLight: wantIgnoreLight, resolution: 1.0, smoothness: 1.5, floodfill: 'off', tryUseGpu: true })
-                : { alpha: op, ignoreHydrogens: true, ignoreLight: wantIgnoreLight }
+                    ? { alpha: op, ignoreHydrogens: true, ignoreLight: wantIgnoreLight, material: mat, resolution: 1.5, smoothness: 1.5, floodfill: 'off', tryUseGpu: false }
+                    : { alpha: op, ignoreHydrogens: true, ignoreLight: wantIgnoreLight, material: mat, resolution: 1.0, smoothness: 1.5, floodfill: 'off', tryUseGpu: true })
+                : { alpha: op, ignoreHydrogens: true, ignoreLight: wantIgnoreLight, material: mat }
         },
         colorTheme: _cloneColorTheme(colorTheme),
         sizeTheme: { name: 'physical', params: { scale: 1 } }
@@ -3008,6 +3009,73 @@ function mountViewer3dPngButton() {
     };
     bar.insertBefore(btn, bar.firstChild);
 }
+function _refreshPageScripts() {
+    try {
+        if (typeof updateScriptPreview === 'function') updateScriptPreview();
+        else if (typeof generateAndDisplayScript === 'function') generateAndDisplayScript();
+    } catch (_e) {}
+}
+function getMolstarScriptSyncLines(scriptType, visibleChains, chainColorFn, hexToRgbFn, frameId) {
+    const id = frameId || 'viewer3d-frame';
+    const ss = getMolstarSurfaceState(id);
+    const rs = getMolstarRenderState(id);
+    const out = [];
+    const allowed = new Set(visibleChains || []);
+    const active = (ss && Array.isArray(ss.chains)) ? ss.chains.filter(ch => allowed.has(ch)) : [];
+    const toRgb = typeof hexToRgbFn === 'function' ? hexToRgbFn : (typeof hexToRgbFloat === 'function' ? hexToRgbFloat : null);
+    if (active.length) {
+        const op = Math.max(0.2, Math.min(1, Number(ss.opacity) || 1));
+        const transPct = Math.round((1 - op) * 100);
+        const transFrac = (1 - op).toFixed(2);
+        const keepCart = !!ss.keepCartoon;
+        const cMode = ss.colorMode || 'match';
+        const surfHexFor = (ch) => {
+            if (cMode === 'white') return '#F1F5F9';
+            if (cMode === 'gray') return '#CBD5E1';
+            if (cMode === 'custom') return /^#[0-9a-fA-F]{6}$/.test(ss.customColor || '') ? ss.customColor : '#E8ECF2';
+            if (cMode === 'chain') {
+                if (typeof chainColorFn === 'function') return chainColorFn(ch) || '';
+                return (ss.chainColors && ss.chainColors[ch]) || '';
+            }
+            return '';
+        };
+        out.push('', '# \u2500\u2500 Surface display \u2500\u2500');
+        if (scriptType === 'pymol') {
+            for (const ch of active) {
+                out.push(`show surface, chain ${ch}`);
+                if (!keepCart) out.push(`hide cartoon, chain ${ch}`);
+                const hx = surfHexFor(ch);
+                if (hx && toRgb) {
+                    out.push(`set_color surf_${ch}, ${toRgb(hx)}`);
+                    out.push(`set surface_color, surf_${ch}, chain ${ch}`);
+                }
+                if (op < 0.995) out.push(`set transparency, ${transFrac}, chain ${ch}`);
+            }
+        } else {
+            for (const ch of active) {
+                out.push(`surface #1/${ch}`);
+                if (!keepCart) out.push(`hide #1/${ch} cartoons`);
+                const hx = surfHexFor(ch);
+                if (hx) out.push(`color #1/${ch} ${hx} surfaces`);
+                if (op < 0.995) out.push(`transparency #1/${ch} ${transPct} surfaces`);
+            }
+        }
+    }
+    const sLines = [];
+    if (scriptType === 'pymol') {
+        if (rs && rs.style === 'soft3d') {
+            sLines.push('set ray_trace_mode, 0', 'set specular, 0', 'set spec_count, 0', 'set ambient, 0.5');
+        }
+        if (rs && rs.ortho) sLines.push('set orthographic, on');
+    } else {
+        if (rs && rs.style === 'soft3d') {
+            sLines.push('graphics silhouettes false', 'material dull');
+        }
+        if (rs && rs.ortho) sLines.push('camera ortho');
+    }
+    if (sLines.length) out.push('', '# \u2500\u2500 Rendering style \u2500\u2500', ...sLines);
+    return out;
+}
 function _pushSurfaceState(frameId) {
     const id = frameId || 'viewer3d-frame';
     const st = _getV3dState(id);
@@ -3015,7 +3083,7 @@ function _pushSurfaceState(frameId) {
     if (frame && frame.contentWindow) {
         _postToFrame(frame, { type: 'updateSurfaceState', surfaceState: _getSurfacePayload(st) });
     }
-    try { if (typeof updateScriptPreview === 'function') updateScriptPreview(); } catch (_e) {}
+    _refreshPageScripts();
 }
 function setMolstarChainSurface(frameId, chain, on) {
     const id = frameId || 'viewer3d-frame';
@@ -3092,7 +3160,7 @@ function setMolstarRenderStyle(frameId, opts) {
     if (frame && frame.contentWindow) {
         _postToFrame(frame, { type: 'updateRenderStyle', renderStyle: _getRenderPayload(st) });
     }
-    try { if (typeof updateScriptPreview === 'function') updateScriptPreview(); } catch (_e) {}
+    _refreshPageScripts();
 }
 function mountViewer3dStylePop(frameId) {
     const id = frameId || 'viewer3d-frame';

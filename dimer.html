@@ -470,6 +470,9 @@
                     <button type="button" class="preset-chip" onclick="applyPreset('#cfd8dc','#546e7a','#f8bbd0','#c2185b',this)"><span class="preset-strip"><span style="background:#cfd8dc"></span><span style="background:#546e7a"></span><span style="background:#c2185b"></span><span style="background:#f8bbd0"></span></span>Slate / Rose</button>
                     <button type="button" class="preset-chip" onclick="applyPreset('#c5cae9','#303f9f','#ffe0b2','#e65100',this)"><span class="preset-strip"><span style="background:#c5cae9"></span><span style="background:#303f9f"></span><span style="background:#e65100"></span><span style="background:#ffe0b2"></span></span>Indigo / Tangerine</button>
                     <button type="button" class="preset-chip" onclick="applyPreset('#a8d5ba','#2e7d32','#ef9a9a','#c62828',this)"><span class="preset-strip"><span style="background:#a8d5ba"></span><span style="background:#2e7d32"></span><span style="background:#c62828"></span><span style="background:#ef9a9a"></span></span>Green / Red</button>
+                    <button type="button" class="preset-chip" onclick="applyPreset('#D8DEE6','#8C96A5','#90CAF9','#1E64B5',this)"><span class="preset-strip"><span style="background:#D8DEE6"></span><span style="background:#8C96A5"></span><span style="background:#1E64B5"></span><span style="background:#90CAF9"></span></span>Stone / Cobalt</button>
+                    <button type="button" class="preset-chip" onclick="applyPreset('#D8DEE6','#8C96A5','#F6B092','#D95338',this)"><span class="preset-strip"><span style="background:#D8DEE6"></span><span style="background:#8C96A5"></span><span style="background:#D95338"></span><span style="background:#F6B092"></span></span>Stone / Coral</button>
+                    <button type="button" class="preset-chip" onclick="applyPreset('#C8DDF2','#6C9BD2','#F7D1BE','#E07A5F',this)"><span class="preset-strip"><span style="background:#C8DDF2"></span><span style="background:#6C9BD2"></span><span style="background:#E07A5F"></span><span style="background:#F7D1BE"></span></span>Powder / Peach</button>
                 </div>
                 <label style="margin-top:0.5rem">Presets &mdash; high contrast (all 4 colors distinct)</label>
                 <div class="presets-row">
@@ -594,7 +597,7 @@
 <script src="js/livia-reported.js?v=20261208c"></script>
 <script src="js/livia-afk.js?v=20261210"></script>
 <script src="js/livia-scripts.js?v=20260627"></script>
-<script src="js/livia-viewer.js?v=20270101d"></script>
+<script src="js/livia-viewer.js?v=20270101e"></script>
 <script src="js/livia-util.js?v=20261209b"></script>
 <script src="js/livia-colors.js?v=20261010a"></script>
 <script src="js/canvas2svg.js?v=20260720"></script>
@@ -3792,6 +3795,10 @@ function generateAndDisplayScript() {
         lines.push(`color #1${clirJSpec} ${colors.clir_b}`);
         lines.push('');
     }
+    if (typeof getMolstarScriptSyncLines === 'function') {
+        const sLines = getMolstarScriptSyncLines('chimerax', [v.ci, v.cj], ch => ch === v.ci ? colors.clir_a : colors.clir_b, null);
+        if (sLines.length) lines.push(...sLines, '');
+    }
     lines.push('# \u2500\u2500 Final \u2500\u2500', 'view', 'lighting soft depthCue true', '');
     lines.push('# \u2500\u2500 Save figure \u2500\u2500');
     lines.push(`# save chain${v.ci}_chain${v.cj}.png transparentBackground true`);
@@ -3904,6 +3911,11 @@ function generatePml(v, structFilename, colors) {
         if (lirJSpec) lines.push(`color lir_j, ${lirJSpec}`);
         if (clirISpec) lines.push(`color clir_i, ${clirISpec}`);
         if (clirJSpec) lines.push(`color clir_j, ${clirJSpec}`);
+    }
+
+    if (typeof getMolstarScriptSyncLines === 'function') {
+        const sLines = getMolstarScriptSyncLines('pymol', [v.ci, v.cj], ch => ch === v.ci ? colors.clir_a : colors.clir_b, hexToRgbFloat);
+        if (sLines.length) lines.push(...sLines);
     }
 
     lines.push('');
