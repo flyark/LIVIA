@@ -1061,7 +1061,7 @@
 <script src="js/livia-reported.js?v=20261203"></script>
 <script src="js/livia-afk.js?v=20261210"></script>
 <script src="js/livia-scripts.js?v=20260627"></script>
-<script src="js/livia-viewer.js?v=20270101"></script>
+<script src="js/livia-viewer.js?v=20270101b"></script>
 <script src="js/livia-util.js?v=20261203"></script>
 <script src="js/livia-colors.js?v=20261010a"></script>
 <script src="js/livia-subnav.js?v=20261203"></script>
@@ -2636,7 +2636,7 @@ function setStatus(msg, type = '') {
 // ============================================================================
 
 function applyPreset(la, ca, lb, cb, el) {
-    uniState.cxcColorMode = '';
+    if (uniState.cxcColorMode !== 'bychain') uniState.cxcColorMode = '';
     uniState._colorsChanged = true;
     document.getElementById('color-lir-a').value = la;
     document.getElementById('color-clir-a').value = ca;
@@ -2648,7 +2648,11 @@ function applyPreset(la, ca, lb, cb, el) {
     setColorHex('hex-clir-b', cb);
     const s = document.getElementById('color-strip').children;
     s[0].style.background = la; s[1].style.background = ca; s[2].style.background = cb; s[3].style.background = lb;
-    if (el) { document.querySelectorAll('.preset-chip').forEach(p => p.classList.remove('active')); el.classList.add('active'); }
+    if (el) {
+        const keepByChain = uniState.cxcColorMode === 'bychain';
+        document.querySelectorAll('.preset-chip').forEach(p => { if (keepByChain && p.classList.contains('cxc-chip')) return; p.classList.remove('active'); });
+        el.classList.add('active');
+    }
     if (uniState.multiChainColors) uniState.multiChainColors._active = false;
     const selectedRow = document.querySelector('#pairs-tbody tr.selected');
     if (selectedRow) selectedRow.click();
@@ -2658,7 +2662,10 @@ function applyCxcPreset(mode, el) {
     uniState.cxcColorMode = mode;
     uniState._colorsChanged = true;
     if (uniState.multiChainColors) uniState.multiChainColors._active = false;   // a coloring mode overrides the palette; the two are mutually exclusive
-    document.querySelectorAll('.preset-chip').forEach(p => p.classList.remove('active'));   // clears palette + shade chips too
+    document.querySelectorAll('.preset-chip').forEach(p => {
+        if (mode === 'bychain' && (p.classList.contains('palette-chip') || p.closest('#v3d-pop-pal'))) return;
+        p.classList.remove('active');
+    });
     if (el) el.classList.add('active');
     const sel = document.querySelector('#pairs-tbody tr.selected');
     if (sel) sel.click();
@@ -2760,10 +2767,13 @@ function setupMultiChainColors() {
             applyColors(palName);
             document.querySelectorAll('.palette-chip').forEach(c => c.classList.remove('active'));
             chip.classList.add('active');
-            uniState.multiChainColors._active = true;                                    // palette is now the active coloring
-            uniState.cxcColorMode = '';                                                  // clear any coloring mode (pLDDT/bychain/…)
+            const keepByChain = uniState.cxcColorMode === 'bychain';
             uniState._colorsChanged = true;
-            document.querySelectorAll('.cxc-chip').forEach(c => c.classList.remove('active'));
+            if (!keepByChain) {
+                uniState.multiChainColors._active = true;                                // palette is now the active coloring
+                uniState.cxcColorMode = '';                                              // clear any coloring mode (pLDDT/bychain/…)
+                document.querySelectorAll('.cxc-chip').forEach(c => c.classList.remove('active'));
+            }
             rebuildModeChips();
             const sel = document.querySelector('#pairs-tbody tr.selected');
             if (sel) sel.click();
@@ -2990,8 +3000,8 @@ function renderChordChainBar() {
     syncIsolatePairButtons();
 }
 function getChainToggleColor(chainName) {
-    // Multi-chain palette active (Tab10/Tab20 chip in Visualization Script)
-    if (uniState.multiChainColors?._active && uniState.multiChainColors[chainName]) {
+    // Multi-chain palette active (Tab10/Tab20 chip in Visualization Script) or Chain mode
+    if ((uniState.multiChainColors?._active || uniState.cxcColorMode === 'bychain') && uniState.multiChainColors?.[chainName]) {
         return uniState.multiChainColors[chainName];
     }
     // 2-chain (dimer) and selected pair within a multi-chain: use the picker values
@@ -6916,7 +6926,9 @@ function buildColorComponents(v) {
                 addPlddt(c, fillGaps(otherLIR[c]));
             }
         }
-    } else if (mode === 'bychain' || mode === 'bypolymer') {
+    } else if (mode === 'bypolymer') {
+        const POLYMER_COLORS = { protein: '#4C90C8', dna: '#E07A5F', rna: '#81B29A', glycan: '#D4A34A', ligand: '#9B72AA', ion: '#7F8C8D' };
+        const pCol = (c) => POLYMER_COLORS[types[uniState.chainNames?.indexOf(c)] || 'protein'] || '#4C90C8';
         if (grayNonLir && showComplete) {
             const LIR_I_orig = fillGaps(filterSmallSegments(lirI_union));
             const LIR_J_orig = fillGaps(filterSmallSegments(lirJ_union));
@@ -6924,15 +6936,52 @@ function buildColorComponents(v) {
             const nonLirJ = new Set([...lirJFilled].filter(r => !LIR_J_orig.has(r)));
             if (!isNonProteinChain(v.ci)) {
                 if (nonLirI.size > 0) addComp(v.ci, toRanges(nonLirI), '#B0B0B0');
-                addComp(v.ci, toRanges(LIR_I_orig), colors.clir_a);
+                addComp(v.ci, toRanges(LIR_I_orig), pCol(v.ci));
             }
             if (!isNonProteinChain(v.cj)) {
                 if (nonLirJ.size > 0) addComp(v.cj, toRanges(nonLirJ), '#B0B0B0');
-                addComp(v.cj, toRanges(LIR_J_orig), colors.clir_b);
+                addComp(v.cj, toRanges(LIR_J_orig), pCol(v.cj));
             }
         } else {
-            if (!isNonProteinChain(v.ci)) addComp(v.ci, toRanges(lirIFilled), colors.clir_a);
-            if (!isNonProteinChain(v.cj)) addComp(v.cj, toRanges(lirJFilled), colors.clir_b);
+            if (!isNonProteinChain(v.ci)) addComp(v.ci, toRanges(lirIFilled), pCol(v.ci));
+            if (!isNonProteinChain(v.cj)) addComp(v.cj, toRanges(lirJFilled), pCol(v.cj));
+        }
+        for (const c of otherChains) {
+            if (isNonProteinChain(c)) continue;
+            const cc = pCol(c);
+            if (grayNonLir && showComplete) {
+                const lirOrig = fillGaps(otherLIR[c]);
+                const allRes = new Set();
+                const idx = (uniState.chainNames || []).indexOf(c);
+                const sz = (uniState.chainSizes || [])[idx] || 0;
+                for (let i = 1; i <= sz; i++) allRes.add(i);
+                const nonLir = new Set([...allRes].filter(r => !lirOrig.has(r)));
+                if (nonLir.size > 0) addComp(c, toRanges(nonLir), '#B0B0B0');
+                if (lirOrig.size > 0) addComp(c, toRanges(lirOrig), cc);
+            } else {
+                const ranges = toRanges(fillGaps(otherLIR[c]));
+                if (ranges.length > 0) addComp(c, ranges, cc);
+            }
+        }
+    } else if (mode === 'bychain') {
+        const bcColI = (nc > 2 && uniState.multiChainColors && uniState.multiChainColors[v.ci]) || colors.clir_a;
+        const bcColJ = (nc > 2 && uniState.multiChainColors && uniState.multiChainColors[v.cj]) || colors.clir_b;
+        if (grayNonLir && showComplete) {
+            const LIR_I_orig = fillGaps(filterSmallSegments(lirI_union));
+            const LIR_J_orig = fillGaps(filterSmallSegments(lirJ_union));
+            const nonLirI = new Set([...lirIFilled].filter(r => !LIR_I_orig.has(r)));
+            const nonLirJ = new Set([...lirJFilled].filter(r => !LIR_J_orig.has(r)));
+            if (!isNonProteinChain(v.ci)) {
+                if (nonLirI.size > 0) addComp(v.ci, toRanges(nonLirI), '#B0B0B0');
+                addComp(v.ci, toRanges(LIR_I_orig), bcColI);
+            }
+            if (!isNonProteinChain(v.cj)) {
+                if (nonLirJ.size > 0) addComp(v.cj, toRanges(nonLirJ), '#B0B0B0');
+                addComp(v.cj, toRanges(LIR_J_orig), bcColJ);
+            }
+        } else {
+            if (!isNonProteinChain(v.ci)) addComp(v.ci, toRanges(lirIFilled), bcColI);
+            if (!isNonProteinChain(v.cj)) addComp(v.cj, toRanges(lirJFilled), bcColJ);
         }
         for (const c of otherChains) {
             if (isNonProteinChain(c)) continue;
@@ -7045,6 +7094,10 @@ function buildColorComponents(v) {
         const idx = npNames.indexOf(c);
         const sz = (idx >= 0 && npSizes[idx]) ? npSizes[idx] : 1;
         let color = getChainToggleColor(c);
+        if (mode === 'bypolymer') {
+            const POLYMER_COLORS = { protein: '#4C90C8', dna: '#E07A5F', rna: '#81B29A', glycan: '#D4A34A', ligand: '#9B72AA', ion: '#7F8C8D' };
+            color = POLYMER_COLORS[types[idx] || 'ion'] || '#7F8C8D';
+        }
         if (npBfactors) {
             const bf = npBfactors.get(`${c}:1`);
             if (bf !== undefined) color = plddtColor(bf);
@@ -7286,6 +7339,40 @@ function allChainLirSets(results){
   return byChain;
 }
 
+function _surfaceScriptLines(scriptType, visibleChains) {
+    if (typeof getMolstarSurfaceState !== 'function') return [];
+    const ss = getMolstarSurfaceState('viewer3d-frame');
+    if (!ss || !Array.isArray(ss.chains) || !ss.chains.length) return [];
+    const allowed = new Set(visibleChains || []);
+    const types = uniState.chainTypes || [];
+    const names = uniState.chainNames || [];
+    const active = ss.chains.filter(ch => {
+        if (!allowed.has(ch) || uniState.hiddenChains?.has(ch)) return false;
+        const t = types[names.indexOf(ch)] || 'protein';
+        return t === 'protein' || t === 'rna' || t === 'dna';
+    });
+    if (!active.length) return [];
+    const op = Math.max(0.2, Math.min(1, Number(ss.opacity) || 1));
+    const transPct = Math.round((1 - op) * 100);
+    const transFrac = (1 - op).toFixed(2);
+    const keepCart = !!ss.keepCartoon;
+    const out = ['', '# \u2500\u2500 Surface display \u2500\u2500'];
+    if (scriptType === 'pymol') {
+        for (const ch of active) {
+            out.push(`show surface, chain ${ch}`);
+            if (!keepCart) out.push(`hide cartoon, chain ${ch}`);
+            if (op < 0.995) out.push(`set transparency, ${transFrac}, chain ${ch}`);
+        }
+    } else {
+        for (const ch of active) {
+            out.push(`surface #1/${ch}`);
+            if (!keepCart) out.push(`hide #1/${ch} cartoons`);
+            if (op < 0.995) out.push(`transparency #1/${ch} ${transPct} surfaces`);
+        }
+    }
+    return out;
+}
+
 // Wire the two script buttons: full-structure script (opens the full file) and
 // partial-structure script (opens the _partial file). They differ only in the open/load line.
 function updateScriptButtons(v, structFilename, colors) {
@@ -7340,7 +7427,17 @@ function generateCxc(v, structFilename, colors) {
     if (uniState.cxcColorMode === 'plddt') {
         lines.push('color bfactor palette #FF7D45:#FFDB13:#65CBF3:#0053D6 range 50,90');
     } else if (uniState.cxcColorMode === 'bychain') {
-        lines.push('color bychain');
+        const names = uniState.chainNames || [];
+        const nc = names.length;
+        const palCols = names.map((c, ci) => {
+            if (nc <= 2) return ci === 0 ? colors.clir_a : colors.clir_b;
+            return (uniState.multiChainColors && uniState.multiChainColors[c]) || (nc <= 10 ? TAB10 : TAB20)[ci % (nc <= 10 ? TAB10 : TAB20).length];
+        });
+        if (names.length && palCols.every(Boolean)) {
+            for (let ci = 0; ci < names.length; ci++) lines.push(`color #1/${names[ci]} ${palCols[ci]}`);
+        } else {
+            lines.push('color bychain');
+        }
     } else if (uniState.cxcColorMode === 'bypolymer') {
         lines.push('color bypolymer');
     } else if (grayNonLir && showComplete) {
@@ -7438,6 +7535,10 @@ function generateCxc(v, structFilename, colors) {
             }
             lines.push('');
         }
+    }
+    {
+        const sLines = _surfaceScriptLines('chimerax', uniState.chainNames || [v.ci, v.cj]);
+        if (sLines.length) lines.push(...sLines, '');
     }
     lines.push('# \u2500\u2500 Final \u2500\u2500', 'view', 'lighting soft depthCue true', '');
     lines.push('# \u2500\u2500 Save figure \u2500\u2500');
@@ -7657,6 +7758,10 @@ function generatePml(v, structFilename, colors) {
         }
     }
 
+    {
+        const sLines = _surfaceScriptLines('pymol', uniState.chainNames || [v.ci, v.cj]);
+        if (sLines.length) lines.push(...sLines);
+    }
     lines.push('');
     lines.push('orient');
     lines.push('');
@@ -12826,7 +12931,14 @@ function buildAllChainsCxc(overrideFilename, sel) {
         lines.push('color bypolymer', '');
     } else if (colorMode === 'bychain') {
         lines.push('# \u2500\u2500 Color by chain \u2500\u2500');
-        lines.push('color bychain', '');
+        let emitted = false;
+        for (let ci = 0; ci < nc; ci++) {
+            const nm = uniState.chainNames[ci];
+            const hex = getChainColors(ci, nm).clir;
+            if (hex) { lines.push(`color #1/${nm} ${hex}`); emitted = true; }
+        }
+        if (!emitted) lines.push('color bychain');
+        lines.push('');
     } else {
         // Default / Gradient / Solid — LIR light, cLIR dark
         if (grayNonLir && showComplete) {
@@ -12886,6 +12998,11 @@ function buildAllChainsCxc(overrideFilename, sel) {
         lines.push('style sel ball');        // ball-and-stick
         lines.push('color sel byhetero');    // heteroatoms by element (O red, P orange, N blue); carbon keeps the chain color
         lines.push('~select', '');
+    }
+
+    {
+        const sLines = _surfaceScriptLines('chimerax', uniState.chainNames || []);
+        if (sLines.length) lines.push(...sLines, '');
     }
 
     lines.push('# \u2500\u2500 Final \u2500\u2500', 'view', 'lighting soft depthCue true', '');
@@ -13099,6 +13216,11 @@ function buildAllChainsPml(overrideFilename) {
             lines.push(`show sticks, ${ptmSel}`);
             lines.push(`util.cnc (${ptmSel})`);
         }
+    }
+
+    {
+        const sLines = _surfaceScriptLines('pymol', uniState.chainNames || []);
+        if (sLines.length) lines.push(...sLines);
     }
 
     lines.push('', 'orient', '');

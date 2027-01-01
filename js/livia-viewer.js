@@ -159,6 +159,8 @@ function clearViewerCaches() {
             st.surfaceChains.clear();
             st.surfaceOpacity = 1;
             st.surfaceKeepCartoon = false;
+            st.surfaceType = 'gaussian';
+            st.surfaceBarOpen = false;
             if (typeof _syncViewer3dSurfaceUi === 'function') _syncViewer3dSurfaceUi(fid);
         }
     }
@@ -461,31 +463,30 @@ function _getV3dState(frameId) {
     const id = frameId || 'viewer3d-frame';
     let st = _v3dState.get(id);
     if (!st) {
-        st = { structData: '', fmt: 'mmcif', baseComponents: [], highlightSpans: [], pendingFocus: null, query: '', hits: [], activeHitIdx: -1, autoCompleteNote: '', showHighlightAtoms: false, isolateHighlight: false, surfaceChains: new Set(), surfaceOpacity: 1, surfaceKeepCartoon: false };
+        st = { structData: '', fmt: 'mmcif', baseComponents: [], highlightSpans: [], pendingFocus: null, query: '', hits: [], activeHitIdx: -1, autoCompleteNote: '', showHighlightAtoms: false, isolateHighlight: false, surfaceChains: new Set(), surfaceOpacity: 1, surfaceKeepCartoon: false, surfaceType: 'gaussian', surfaceBarOpen: false };
         _v3dState.set(id, st);
     }
     return st;
+}
+function _getSurfacePayload(st) {
+    const chains = st && st.surfaceChains ? [...st.surfaceChains].sort() : [];
+    const opacity = (st && typeof st.surfaceOpacity === 'number' && Number.isFinite(st.surfaceOpacity))
+        ? Math.max(0.2, Math.min(1, st.surfaceOpacity))
+        : 1;
+    const type = (st && st.surfaceType === 'molecular') ? 'molecular' : 'gaussian';
+    return { chains, opacity, keepCartoon: !!(st && st.surfaceKeepCartoon), type };
+}
+function getMolstarSurfaceState(frameId) {
+    const st = _getV3dState(frameId || 'viewer3d-frame');
+    return Object.assign(_getSurfacePayload(st), { barOpen: !!st.surfaceBarOpen });
 }
 
 // ── Build the MVS structureChildren (per-component representations + colors) ──
 function _buildMvsStructureChildren(colorComponents, opts) {
     const structureChildren = [];
-    const surfSet = (opts && opts.surfaceChains && opts.surfaceChains.size) ? opts.surfaceChains : null;
-    const surfOpacity = (opts && typeof opts.surfaceOpacity === 'number' && Number.isFinite(opts.surfaceOpacity))
-        ? Math.max(0.1, Math.min(1, opts.surfaceOpacity))
-        : 1;
-    const surfKeepCartoon = !!(opts && opts.surfaceKeepCartoon);
-    // Count standard cartoon components per chain: continuous per-residue colormaps (e.g. AlphaMissense)
-    // can emit dozens/hundreds of colors on one chain. Collapsing >12 standard cartoon entries on the same
-    // chain into ONE component + ONE cartoon representation with multiple selector-scoped color children
-    // cuts Mol* rebuild time by ~20-50x, keeps the cartoon spline seamless, and avoids mid-rebuild outline flicker.
-    // Chains toggled to Surface mode are always merged so the entire subunit renders as one seamless surface.
-    const chainCartoonCount = {};
-    for (const comp of colorComponents) {
-        if (!comp.isIon && !comp.isHighlightStick && !comp.stick) {
-            chainCartoonCount[comp.chain] = (chainCartoonCount[comp.chain] || 0) + 1;
-        }
-    }
+    // Always unify every standard polymer chain into ONE MVS component + ONE cartoon representation
+    // (with selector-scoped color children). That keeps cartoon splines seamless, cuts recolor time,
+    // and lets the iframe toggle/cache per-chain surfaces in-place without rebuilding the MVS tree.
     const mergedChains = {};
     for (const comp of colorComponents) {
         if (comp.isIon) {
@@ -569,25 +570,9 @@ function _buildMvsStructureChildren(colorComponents, opts) {
             structureChildren.push({ kind: 'component', params: { selector: sel.length === 1 ? sel[0] : sel }, children: [rep] });
             continue;
         }
-        if (chainCartoonCount[comp.chain] > 12 || (surfSet && surfSet.has(comp.chain))) {
-            if (!mergedChains[comp.chain]) mergedChains[comp.chain] = [];
-            mergedChains[comp.chain].push(comp);
-            continue;
-        }
-        const selector = comp.ranges.map(r => ({
-            label_asym_id: comp.chain,
-            beg_label_seq_id: r.start,
-            end_label_seq_id: r.end,
-        }));
-        structureChildren.push({
-            kind: 'component',
-            params: { selector: selector.length === 1 ? selector[0] : selector },
-            children: [{
-                kind: 'representation',
-                params: { type: 'cartoon' },
-                children: [{ kind: 'color', params: { color: comp.color } }]
-            }]
-        });
+        if (!mergedChains[comp.chain]) mergedChains[comp.chain] = [];
+        mergedChains[comp.chain].push(comp);
+        continue;
     }
     for (const ch of Object.keys(mergedChains)) {
         const list = mergedChains[ch];
@@ -613,35 +598,14 @@ function _buildMvsStructureChildren(colorComponents, opts) {
                 });
             }
         }
-        const reps = [];
-        if (surfSet && surfSet.has(ch)) {
-            if (surfKeepCartoon) {
-                reps.push({
-                    kind: 'representation',
-                    params: { type: 'cartoon' },
-                    children: colorChildren,
-                });
-            }
-            const surfChildren = colorChildren.slice();
-            if (surfOpacity < 0.995) {
-                surfChildren.push({ kind: 'opacity', params: { opacity: surfOpacity } });
-            }
-            reps.push({
-                kind: 'representation',
-                params: { type: 'surface' },
-                children: surfChildren,
-            });
-        } else {
-            reps.push({
-                kind: 'representation',
-                params: { type: 'cartoon' },
-                children: colorChildren,
-            });
-        }
         structureChildren.push({
             kind: 'component',
             params: { selector: allSels.length === 1 ? allSels[0] : allSels },
-            children: reps
+            children: [{
+                kind: 'representation',
+                params: { type: 'cartoon' },
+                children: colorChildren,
+            }]
         });
     }
     return structureChildren;
@@ -722,13 +686,13 @@ function applyColorsToMolstarFrame(frameId, colorComponents, fmt, focusSpans) {
     st.pendingFocus = null;
     if (!frame || !frame.contentWindow) return false;
     const merged = _mergeHighlightComponents(st.baseComponents, st.highlightSpans, { showAtoms: !!st.showHighlightAtoms, isolate: !!st.isolateHighlight });
-    const surfOpts = { surfaceChains: st.surfaceChains, surfaceOpacity: st.surfaceOpacity, surfaceKeepCartoon: !!st.surfaceKeepCartoon };
     if (typeof _syncViewer3dSurfaceUi === 'function') _syncViewer3dSurfaceUi(id);
-    const mvsJson = buildMvsJson(merged, st.fmt, surfOpts);
+    const mvsJson = buildMvsJson(merged, st.fmt);
     return _postToFrame(frame, {
         type: 'updateColors',
         mvsStr: JSON.stringify(mvsJson),
         focusSpans: focusTarget || null,
+        surfaceState: _getSurfacePayload(st),
     });
 }
 
@@ -761,8 +725,7 @@ function swapMolstarStructure(frameId, structData, colorComponents, fmt, label) 
     _emitV3dHighlightChange(id);
     if (!frame || !frame.contentWindow) return false;
     const merged = _mergeHighlightComponents(st.baseComponents, st.highlightSpans, { showAtoms: !!st.showHighlightAtoms, isolate: !!st.isolateHighlight });
-    const surfOpts = { surfaceChains: st.surfaceChains, surfaceOpacity: st.surfaceOpacity, surfaceKeepCartoon: !!st.surfaceKeepCartoon };
-    const mvsJson = buildMvsJson(merged, st.fmt, surfOpts);
+    const mvsJson = buildMvsJson(merged, st.fmt);
     const swapFocus = st.pendingFocus || (st.highlightSpans.length ? st.highlightSpans : null);
     st.pendingFocus = null;
     return _postToFrame(frame, {
@@ -772,6 +735,7 @@ function swapMolstarStructure(frameId, structData, colorComponents, fmt, label) 
         fmt: st.fmt,
         label: label || '',
         focusSpans: swapFocus,
+        surfaceState: _getSurfacePayload(st),
     });
 }
 
@@ -1344,7 +1308,7 @@ function downloadMolstarPng(frameId, filename) {
 const MOLSTAR_VERSION = '5.9.0';
 function buildMolstarPage(structData, fmt, colorComponents, parentBaseUrl) {
     let comps = colorComponents || [];
-    let surfOpts = null;
+    let initSurfState = null;
     if (structData !== _MOLSTAR_WARMUP_CIF) {
         _cancelMolstarIdle('viewer3d-frame');
         const st = _getV3dState('viewer3d-frame');
@@ -1358,12 +1322,12 @@ function buildMolstarPage(structData, fmt, colorComponents, parentBaseUrl) {
             st.activeHitIdx = res.hits.length === 1 ? 0 : -1;
         }
         comps = _mergeHighlightComponents(st.baseComponents, st.highlightSpans, { showAtoms: !!st.showHighlightAtoms, isolate: !!st.isolateHighlight });
-        surfOpts = { surfaceChains: st.surfaceChains, surfaceOpacity: st.surfaceOpacity, surfaceKeepCartoon: !!st.surfaceKeepCartoon };
+        initSurfState = _getSurfacePayload(st);
         if (typeof _syncViewer3dFindUi === 'function') _syncViewer3dFindUi('viewer3d-frame');
         if (typeof _syncViewer3dSurfaceUi === 'function') _syncViewer3dSurfaceUi('viewer3d-frame');
     }
     const safeFmt = (fmt === 'pdb' || fmt === 'bcif') ? fmt : 'mmcif';
-    const mvsJson = buildMvsJson(comps, safeFmt, surfOpts);
+    const mvsJson = buildMvsJson(comps, safeFmt);
     const selfHostBase = parentBaseUrl || '';
     let parentOrigin = '*';
     try {
@@ -1447,8 +1411,184 @@ var MOLSTAR_SOURCES = [
 var _viewer = null;
 var _structUrl = null;
 var _ready = false;
+var INITIAL_SURFACE_STATE = ${_safeJsonForScript(initSurfState)};
 var _pendingColorMvs = null;
 var _pendingStructure = null;
+var _chainCells = Object.create(null);
+var _surfReps = new Map();
+var _surfChain = Promise.resolve();
+var _lastSurfCfg = INITIAL_SURFACE_STATE;
+function _chainOfStructure(s) {
+    if (!s || !s.units || !s.units.length) return '';
+    var found = '';
+    for (var ui = 0; ui < s.units.length; ui++) {
+        var u = s.units[ui];
+        if (!u || !u.elements || !u.elements.length || !u.model || !u.model.atomicHierarchy) continue;
+        var ah = u.model.atomicHierarchy;
+        var seg = ah.chainAtomSegments;
+        var cols = ah.chains && ah.chains.label_asym_id;
+        if (!seg || !cols) continue;
+        var cIdx = seg.index[u.elements[0]];
+        var ch = cols.value(cIdx);
+        if (!ch) continue;
+        if (!found) found = String(ch);
+        else if (found !== String(ch)) return '';
+    }
+    return found;
+}
+function _colorSig(ct) {
+    try { return JSON.stringify(ct || {}); } catch (_e) { return ''; }
+}
+function _cloneColorTheme(ct) {
+    return ct ? { name: ct.name, params: ct.params } : ct;
+}
+function _isManagedSurfRef(ref) {
+    for (var rec of _surfReps.values()) { if (rec && rec.ref === ref) return true; }
+    return false;
+}
+function _indexChainCells(state) {
+    var next = Object.create(null);
+    if (!state || !state.cells) return next;
+    state.cells.forEach(function(cell, ref) {
+        if (!cell || !cell.transform || !cell.transform.params || !cell.transform.params.type) return;
+        if (cell.transform.params.type.name !== 'cartoon') return;
+        if (_isManagedSurfRef(ref)) return;
+        var parentRef = cell.transform.parent;
+        var pCell = parentRef ? state.cells.get(parentRef) : null;
+        if (!pCell || !pCell.obj || !pCell.obj.data) return;
+        var ch = _chainOfStructure(pCell.obj.data);
+        if (!ch) return;
+        if (!next[ch]) {
+            next[ch] = { compRef: parentRef, cartRef: ref, cartCell: cell };
+        }
+    });
+    return next;
+}
+function _surfaceParams(stype, op, colorTheme) {
+    var isGauss = stype !== 'molecular';
+    return {
+        type: {
+            name: isGauss ? 'gaussian-surface' : 'molecular-surface',
+            params: isGauss
+                ? { alpha: op, ignoreHydrogens: true, ignoreLight: true, resolution: 1.0, smoothness: 1.5, floodfill: 'off' }
+                : { alpha: op, ignoreHydrogens: true, ignoreLight: true }
+        },
+        colorTheme: _cloneColorTheme(colorTheme),
+        sizeTheme: { name: 'physical', params: { scale: 1 } }
+    };
+}
+function _applyIncrementalSurface(cfg, forceReindex) {
+    if (cfg) _lastSurfCfg = cfg;
+    var activeCfg = cfg || _lastSurfCfg || { chains: [], opacity: 1, keepCartoon: false, type: 'gaussian' };
+    _surfChain = _surfChain.then(async function() {
+        var pl = _viewer && _viewer.plugin;
+        var state = pl && pl.state && pl.state.data;
+        if (!state || !state.cells) return;
+        if (forceReindex || !Object.keys(_chainCells).length) {
+            _chainCells = _indexChainCells(state);
+            for (var kv of [..._surfReps.entries()]) {
+                var r0 = kv[1];
+                var ch0 = kv[0].split('|')[0];
+                var curEntry = _chainCells[ch0];
+                if (!r0 || !state.cells.has(r0.ref) || !curEntry || curEntry.compRef !== r0.compRef) {
+                    _surfReps.delete(kv[0]);
+                }
+            }
+        }
+        var wantSet = new Set(Array.isArray(activeCfg.chains) ? activeCfg.chains : []);
+        var stype = activeCfg.type === 'molecular' ? 'molecular' : 'gaussian';
+        var op = Math.max(0.2, Math.min(1, Number(activeCfg.opacity) || 1));
+        var keepCartoon = !!activeCfg.keepCartoon;
+        // 1) Toggle cartoon visibility directly (instant, zero geometry rebuild)
+        for (var ch of Object.keys(_chainCells)) {
+            var entry = _chainCells[ch];
+            if (!entry || !state.cells.has(entry.cartRef)) continue;
+            var hideCart = wantSet.has(ch) && !keepCartoon;
+            state.updateCellState(entry.cartRef, { isHidden: hideCart });
+        }
+        // 2) Hide deselected/other-type cached surfaces, and collect opacity/color updates
+        var toUpdate = [];
+        for (var entry2 of _surfReps.entries()) {
+            var key = entry2[0];
+            var rec = entry2[1];
+            var bar = key.indexOf('|');
+            var sCh = key.slice(0, bar);
+            var sType = key.slice(bar + 1);
+            if (!state.cells.has(rec.ref)) { _surfReps.delete(key); continue; }
+            if (sType !== stype || !wantSet.has(sCh)) {
+                state.updateCellState(rec.ref, { isHidden: true });
+                continue;
+            }
+            var ce = _chainCells[sCh];
+            var newSig = ce ? _colorSig(ce.cartCell.transform.params.colorTheme) : rec.colorSig;
+            var needAlpha = Math.abs((rec.alpha == null ? 1 : rec.alpha) - op) > 0.004;
+            var needColor = !!(ce && newSig && newSig !== rec.colorSig);
+            if (needAlpha || needColor) {
+                toUpdate.push({ key: key, rec: rec, ce: ce, needAlpha: needAlpha, needColor: needColor, newSig: newSig });
+            }
+            state.updateCellState(rec.ref, { isHidden: false });
+        }
+        if (toUpdate.length) {
+            var ub = state.build();
+            for (var ui = 0; ui < toUpdate.length; ui++) {
+                var uItem = toUpdate[ui];
+                ub.to(uItem.rec.ref).update(function(item) {
+                    return function(old) {
+                        var nextType = old.type;
+                        if (item.needAlpha && old.type) {
+                            nextType = Object.assign({}, old.type, {
+                                params: Object.assign({}, old.type.params || {}, { alpha: op })
+                            });
+                        }
+                        var nextColor = item.needColor && item.ce
+                            ? _cloneColorTheme(item.ce.cartCell.transform.params.colorTheme)
+                            : old.colorTheme;
+                        return Object.assign({}, old, { type: nextType, colorTheme: nextColor });
+                    };
+                }(uItem));
+            }
+            await ub.commit({ revertOnError: false });
+            for (var ui2 = 0; ui2 < toUpdate.length; ui2++) {
+                var done = toUpdate[ui2];
+                if (done.needAlpha) done.rec.alpha = op;
+                if (done.needColor) done.rec.colorSig = done.newSig;
+                state.updateCellState(done.rec.ref, { isHidden: false });
+            }
+        }
+        // 3) Build ONLY newly requested chain surfaces in a single transaction
+        var toBuild = [];
+        for (var wCh of wantSet) {
+            var bKey = wCh + '|' + stype;
+            if (_surfReps.has(bKey)) continue;
+            var be = _chainCells[wCh];
+            if (!be || !state.cells.has(be.compRef) || !state.cells.has(be.cartRef)) continue;
+            toBuild.push({ ch: wCh, key: bKey, entry: be });
+        }
+        if (toBuild.length) {
+            var bb = state.build();
+            var created = [];
+            for (var bi = 0; bi < toBuild.length; bi++) {
+                var itemB = toBuild[bi];
+                var ct = itemB.entry.cartCell.transform.params.colorTheme;
+                var selB = bb.to(itemB.entry.compRef).apply(
+                    itemB.entry.cartCell.transform.transformer,
+                    _surfaceParams(stype, op, ct)
+                );
+                created.push({ key: itemB.key, ref: selB.ref, compRef: itemB.entry.compRef, alpha: op, colorSig: _colorSig(ct) });
+            }
+            await bb.commit({ revertOnError: false });
+            for (var ci = 0; ci < created.length; ci++) {
+                var cr = created[ci];
+                if (state.cells.has(cr.ref)) {
+                    _surfReps.set(cr.key, { ref: cr.ref, compRef: cr.compRef, alpha: cr.alpha, colorSig: cr.colorSig });
+                }
+            }
+        }
+    }).catch(function(err) {
+        console.warn('Incremental surface update failed:', err);
+    });
+    return _surfChain;
+}
 // The structure arrives as a blob URL, which Mol*'s structure panel would show as its name: once a load has built the
 // download cell, its displayed label is replaced with the name the page sent (e.g. "HGTX × Akt, rank 1"). Only the shown label
 // changes (cell.obj.label): updating the transform's params instead would make Mol* rebuild the structure and every
@@ -1924,12 +2064,20 @@ window.addEventListener('message', function(ev) {
         })();
         return;
     }
+    if (ev.data.type === 'updateSurfaceState') {
+        if (!_ready || !_viewer) { _lastSurfCfg = ev.data.surfaceState || _lastSurfCfg; return; }
+        _applyIncrementalSurface(ev.data.surfaceState, false);
+        return;
+    }
     if (ev.data.type === 'loadStructure' && typeof ev.data.structData === 'string' && typeof ev.data.mvsStr === 'string' && ev.data.mvsStr.indexOf('__STRUCT_BLOB_URL__') >= 0) {
         if (!_ready || !_viewer) { _pendingStructure = ev.data; return; }
         _structLabel = ev.data.label || '';
         structData = ev.data.structData;
         if (ev.data.fmt === 'pdb' || ev.data.fmt === 'bcif' || ev.data.fmt === 'mmcif') fmt = ev.data.fmt;
         var loadFocus = ev.data.focusSpans || null;
+        var loadSurf = ev.data.surfaceState || _lastSurfCfg || null;
+        _surfReps.clear();
+        _chainCells = Object.create(null);
         var myGen = ++_camGen;
         _cameraSettled = false;
         try {
@@ -1942,6 +2090,7 @@ window.addEventListener('message', function(ev) {
             var refit = async function() {
                 _restoreCtl(keepCtl);
                 await _applyIllustrativeStyle(_viewer);
+                if (loadSurf) await _applyIncrementalSurface(loadSurf, true);
                 if (myGen !== _camGen) return;
                 var resetCamera = function() {
                     if (myGen !== _camGen) return;
@@ -1973,6 +2122,7 @@ window.addEventListener('message', function(ev) {
     }
     try {
         var updFocus = ev.data.focusSpans || null;
+        var updSurf = ev.data.surfaceState || _lastSurfCfg || null;
         var myGen2 = ++_camGen;
         var newMvs = ev.data.mvsStr.replace('__STRUCT_BLOB_URL__', _structUrl);
         var savedCamera = null;
@@ -2010,6 +2160,7 @@ window.addEventListener('message', function(ev) {
             try {
                 _restoreCtl(keepCtl);
                 await _applyIllustrativeStyle(_viewer);
+                if (updSurf) await _applyIncrementalSurface(updSurf, true);
                 if (myGen2 !== _camGen) return;
                 if (updFocus && updFocus.length) {
                     _focusOnSpans(updFocus, 250);
@@ -2053,10 +2204,12 @@ function _notifyReady() {
             _structUrl = URL.createObjectURL(psBlob);
             var psMvs = _pendingStructure.mvsStr.replace('__STRUCT_BLOB_URL__', _structUrl);
             var psKeepCtl = !!(_viewer.plugin && _viewer.plugin.layout && _viewer.plugin.layout.state && _viewer.plugin.layout.state.showControls);
+            var psSurf = _pendingStructure.surfaceState || _lastSurfCfg || null;
             var psP = _viewer.loadMvsData(psMvs, 'mvsj');
             var psRefit = async function() {
                 _restoreCtl(psKeepCtl);
                 await _applyIllustrativeStyle(_viewer);
+                if (psSurf) await _applyIncrementalSurface(psSurf, true);
                 if (psGen !== _camGen) return;
                 var resetCamera = function() {
                     if (psGen !== _camGen) return;
@@ -2088,11 +2241,13 @@ function _notifyReady() {
             var pmFocus = typeof _pendingColorMvs === 'object' ? _pendingColorMvs.focusSpans : null;
             var newMvs = pmStr.replace('__STRUCT_BLOB_URL__', _structUrl);
             var pcKeepCtl = !!(_viewer.plugin && _viewer.plugin.layout && _viewer.plugin.layout.state && _viewer.plugin.layout.state.showControls);
+            var pcSurf = (typeof _pendingColorMvs === 'object' && _pendingColorMvs && _pendingColorMvs.surfaceState) || _lastSurfCfg || null;
             var p = _viewer.loadMvsData(newMvs, 'mvsj');
             var pcGen = ++_camGen;
             var reapply = async function() {
                 _restoreCtl(pcKeepCtl);
                 await _applyIllustrativeStyle(_viewer);
+                if (pcSurf) await _applyIncrementalSurface(pcSurf, true);
                 if (pcGen !== _camGen) return;
                 if (pmFocus && pmFocus.length) _focusOnSpans(pmFocus, 200);
                 else {
@@ -2177,6 +2332,7 @@ async function init() {
 
     // Apply illustrative style after the actual structure load
     try { await _applyIllustrativeStyle(viewer); } catch(_) {}
+    try { if (INITIAL_SURFACE_STATE && INITIAL_SURFACE_STATE.chains && INITIAL_SURFACE_STATE.chains.length) await _applyIncrementalSurface(INITIAL_SURFACE_STATE, true); } catch(_) {}
     try {
         var sh = viewer.plugin.helpers.viewportScreenshot;
         if (sh) {
@@ -2312,8 +2468,8 @@ function mountViewer3dColorBar() {
         if (typeof applyPreset === 'function') applyPreset(la, ca, lb, cb, null);
     };
     const lighten = (h) => '#' + [1, 3, 5].map((i) => Math.round(parseInt(h.slice(i, i + 2), 16) * 0.45 + 255 * 0.55).toString(16).padStart(2, '0')).join('');
-    const pickPal = (o) => { viewer3dDomainMode = ''; const sh = shadeNow();
-        if (mcRow() || sh === 'gradient') { o.click(); return; }
+    const pickPal = (o) => { const keepByChain = current() === 'bychain'; viewer3dDomainMode = ''; const sh = shadeNow();
+        if (mcRow() || sh === 'gradient' || keepByChain) { o.click(); return; }
         const c = cols(o); if (c.length === 4) setTwo(...shadeCols(sh, c[1], c[2])); else o.click(); };
     const setShade = (sh) => { const mc = mcRow();
         if (mc) { const o = [...mc.querySelectorAll('.mode-chip')].find((x) => chipShade(x) === sh); if (o) o.click(); return; }
@@ -2340,29 +2496,36 @@ function mountViewer3dColorBar() {
         const wasLirOpen = !!(bar.querySelector('#v3d-pop-lir') && bar.querySelector('#v3d-pop-lir').open);
         const cur = current(), P = visPal();
         let h = `<span class="v3d-seg" role="group" aria-label="Color by">${MODES.map(([m, l]) => `<button type="button" data-mode="${m}" class="${cur === m ? 'on' : ''}" aria-pressed="${cur === m}">${l}</button>`).join('')}</span>`;
-        if (cur === 'interface' && P) {
-            const sh = shadeNow(), multi = !!mcRow(), pList = pals();
+        if ((cur === 'interface' || cur === 'bychain') && P) {
+            const sh = shadeNow(), multi = !!mcRow(), pList = pals(), showShade = cur === 'interface';
             let actLabel = 'Palette', actStrip = '';
             const chipHtml = pList.map((o, i) => {
                 const s = o.querySelector('.preset-strip'), t = (o.textContent || '').trim(), c = cols(o);
-                const on = multi || sh === 'gradient' ? o.classList.contains('active') : sameDark(o);
-                const sc = !multi && sh !== 'gradient' && c.length === 4 ? shadeCols(sh, c[1], c[2]) : null;
+                const on = multi || sh === 'gradient' || !showShade ? o.classList.contains('active') : sameDark(o);
+                const sc = showShade && !multi && sh !== 'gradient' && c.length === 4 ? shadeCols(sh, c[1], c[2]) : null;
                 const sp = (x) => `<span style="background:${x}${x === '#ffffff' ? ';box-shadow:inset 0 0 0 1px #C9D2DC' : ''}"></span>`;
                 const strip = sc ? `<span class="preset-strip">${(sh === 'solid' ? [sc[1], sc[3]] : [sc[0], sc[1], sc[3], sc[2]]).map(sp).join('')}</span>` : s ? s.outerHTML : '';
                 if (on) { actLabel = t; actStrip = strip; }
                 return `<button type="button" class="v3d-chip${on ? ' active' : ''}" data-pal="${i}" title="${esc(t)}">${strip}<span>${esc(t)}</span></button>`;
             }).join('');
             const shNames = { gradient: 'Gradient', solid: 'Solid', pale: 'Pale LIR', clir: 'Contacts only' };
-            const palSummaryTxt = !multi && shNames[sh] ? `${actLabel} \u00b7 ${shNames[sh]}` : actLabel;
+            const palSummaryTxt = showShade && !multi && shNames[sh] ? `${actLabel} \u00b7 ${shNames[sh]}` : actLabel;
             h += `<details class="livia-pop" id="v3d-pop-pal"${wasPalOpen ? ' open' : ''}>`
               + `<summary>${actStrip}<span>${esc(palSummaryTxt)} \u25be</span></summary>`
               + `<div class="livia-pop-panel">`
-              + `<div class="v3d-pop-sec">Shade</div>`
-              + `<span class="v3d-seg" role="group" aria-label="Shade">${SHADES.map(([v, l, t]) => `<button type="button" data-shade="${v}" class="${sh === v ? 'on' : ''}" aria-pressed="${sh === v}" title="${t}">${l}</button>`).join('')}</span>`
+              + (showShade
+                  ? `<div class="v3d-pop-sec">Shade</div>`
+                    + `<span class="v3d-seg" role="group" aria-label="Shade">${SHADES.map(([v, l, t]) => `<button type="button" data-shade="${v}" class="${sh === v ? 'on' : ''}" aria-pressed="${sh === v}" title="${t}">${l}</button>`).join('')}</span>`
+                  : '')
               + `<div class="v3d-pop-sec">Palette</div>`
               + `<div class="v3d-pop-grid">${chipHtml}</div>`
               + `<div style="margin-top:0.45rem; padding-top:0.35rem; border-top:1px solid #eef1f5;"><button type="button" class="v3d-more" data-more="1" title="Open all 32 palettes and custom hex pickers in Visualization Script">All palettes &amp; custom hex \u2193</button></div>`
               + `</div></details>`;
+        } else if (cur === 'bypolymer') {
+            const polyLeg = [['Protein', '#4C90C8'], ['DNA', '#E07A5F'], ['RNA', '#81B29A'], ['Glycan', '#D4A34A'], ['Ion', '#7F8C8D']];
+            h += `<span class="v3d-note" style="display:inline-flex;align-items:center;gap:0.5rem;flex-wrap:wrap;">`
+              + polyLeg.map(([l, col]) => `<span><i style="display:inline-block;width:9px;height:9px;border-radius:2px;background:${col};margin-right:3px;vertical-align:-1px;border:1px solid rgba(0,0,0,0.2);"></i>${l}</span>`).join('')
+              + `</span>`;
         } else if (cur === 'domains') {
             h += `<span class="v3d-seg" role="group" aria-label="Domains from">${['uniprot', 'ted'].map((m) => `<button type="button" data-dom="${m}" class="${viewer3dDomainMode === m ? 'on' : ''}" aria-pressed="${viewer3dDomainMode === m}">${m === 'ted' ? 'TED' : 'UniProt/Pfam'}</button>`).join('')}</span>`;
         } else if (cur === 'plddt') {
@@ -2716,6 +2879,15 @@ function mountViewer3dPngButton() {
     };
     bar.insertBefore(btn, bar.firstChild);
 }
+function _pushSurfaceState(frameId) {
+    const id = frameId || 'viewer3d-frame';
+    const st = _getV3dState(id);
+    const frame = document.getElementById(id);
+    if (frame && frame.contentWindow) {
+        _postToFrame(frame, { type: 'updateSurfaceState', surfaceState: _getSurfacePayload(st) });
+    }
+    try { if (typeof updateScriptPreview === 'function') updateScriptPreview(); } catch (_e) {}
+}
 function setMolstarChainSurface(frameId, chain, on) {
     const id = frameId || 'viewer3d-frame';
     const st = _getV3dState(id);
@@ -2724,7 +2896,7 @@ function setMolstarChainSurface(frameId, chain, on) {
     if (on) st.surfaceChains.add(ch);
     else st.surfaceChains.delete(ch);
     _syncViewer3dSurfaceUi(id);
-    if (st.baseComponents && st.baseComponents.length) applyColorsToMolstarFrame(id, st.baseComponents, st.fmt, null);
+    _pushSurfaceState(id);
 }
 function _surfacePolymerChains(st) {
     const map = new Map();
@@ -2744,7 +2916,18 @@ function setMolstarAllSurface(frameId, on) {
         for (const info of _surfacePolymerChains(st)) st.surfaceChains.add(info.chain);
     }
     _syncViewer3dSurfaceUi(id);
-    if (st.baseComponents && st.baseComponents.length) applyColorsToMolstarFrame(id, st.baseComponents, st.fmt, null);
+    _pushSurfaceState(id);
+}
+function invertMolstarSurface(frameId) {
+    const id = frameId || 'viewer3d-frame';
+    const st = _getV3dState(id);
+    const next = new Set();
+    for (const info of _surfacePolymerChains(st)) {
+        if (!st.surfaceChains.has(info.chain)) next.add(info.chain);
+    }
+    st.surfaceChains = next;
+    _syncViewer3dSurfaceUi(id);
+    _pushSurfaceState(id);
 }
 function setMolstarSurfaceOptions(frameId, opts) {
     const id = frameId || 'viewer3d-frame';
@@ -2756,96 +2939,168 @@ function setMolstarSurfaceOptions(frameId, opts) {
         st.surfaceKeepCartoon = opts.keepCartoon;
         if (opts.keepCartoon && st.surfaceOpacity > 0.9) st.surfaceOpacity = 0.45;
     }
-    _syncViewer3dSurfaceUi(id);
-    if (st.surfaceChains.size && st.baseComponents && st.baseComponents.length) {
-        applyColorsToMolstarFrame(id, st.baseComponents, st.fmt, null);
+    if (opts && (opts.type === 'gaussian' || opts.type === 'molecular')) {
+        st.surfaceType = opts.type;
     }
+    _syncViewer3dSurfaceUi(id);
+    _pushSurfaceState(id);
+}
+function toggleViewer3dSurfaceBar(frameId, forceOpen) {
+    const id = frameId || 'viewer3d-frame';
+    const st = _getV3dState(id);
+    st.surfaceBarOpen = typeof forceOpen === 'boolean' ? forceOpen : !st.surfaceBarOpen;
+    _syncViewer3dSurfaceUi(id);
 }
 function mountViewer3dSurfaceBar(frameId) {
     const id = frameId || 'viewer3d-frame';
     if (id !== 'viewer3d-frame') return;
-    if (document.getElementById('v3d-pop-surf')) return;
+    if (document.getElementById('v3d-surf-btn') && document.getElementById('viewer3d-surfbar')) return;
     const findBar = document.getElementById('viewer3d-findbar');
     const rstBtn = document.getElementById('v3d-find-rst');
-    if (!findBar) return;
+    const frame = document.getElementById(id);
+    if (!findBar || !frame || !frame.parentElement) return;
     if (!document.getElementById('v3d-surf-css')) {
         const s = document.createElement('style'); s.id = 'v3d-surf-css';
-        s.textContent = `.v3d-surf-pop { min-width:255px; max-width:340px; }
-#v3d-surf-sum.v3d-surf-on { background:#1A5276; color:#fff; border-color:#1A5276; }
-.v3d-surf-actions { display:flex; gap:0.35rem; align-items:center; flex-wrap:wrap; margin-bottom:0.45rem; }
-.v3d-surf-chains { display:flex; flex-wrap:wrap; gap:0.32rem; margin-bottom:0.5rem; }
-.v3d-surf-chip { display:inline-flex; align-items:center; gap:0.3rem; padding:0.2rem 0.5rem; border:1px solid #cbd5e1; border-radius:6px; background:#fff; color:#17263A; font:inherit; font-size:0.76rem; font-weight:600; cursor:pointer; }
+        s.textContent = `#v3d-surf-btn.v3d-surf-on { background:#1A5276; color:#fff; border-color:#1A5276; }
+#viewer3d-surfbar { display:flex; flex-direction:column; align-items:flex-start; gap:0.36rem; margin:0 0 0.4rem; padding:0.4rem 0.55rem; background:#f8fafc; border:1px solid #DCE3EB; border-radius:6px; font-size:0.78rem; color:#17263A; }
+#viewer3d-surfbar[hidden] { display:none; }
+.v3d-surf-row { display:flex; align-items:center; flex-wrap:wrap; gap:0.32rem 0.5rem; width:100%; }
+.v3d-surf-sep { width:1px; height:18px; background:#DCE3EB; flex-shrink:0; }
+.v3d-surf-chains { display:inline-flex; flex-wrap:wrap; gap:0.28rem; align-items:center; }
+.v3d-surf-chip { display:inline-flex; align-items:center; gap:0.26rem; padding:0.18rem 0.44rem; border:1px solid #cbd5e1; border-radius:5px; background:#fff; color:#17263A; font:inherit; font-size:0.75rem; font-weight:600; cursor:pointer; white-space:nowrap; }
 .v3d-surf-chip:hover { border-color:#2471A3; color:#2471A3; }
 .v3d-surf-chip.on { background:#1A5276; border-color:#1A5276; color:#fff; }
-.v3d-surf-chip i { display:inline-block; width:8px; height:8px; border-radius:50%; border:1px solid rgba(0,0,0,0.2); flex-shrink:0; }
-.v3d-surf-opts { display:flex; align-items:center; gap:0.5rem; flex-wrap:wrap; border-top:1px solid #e2e8f0; padding-top:0.42rem; font-size:0.76rem; color:#334155; }
-.v3d-surf-opts label { display:inline-flex; align-items:center; gap:0.28rem; margin:0; cursor:pointer; white-space:nowrap; }
-.v3d-surf-opts input[type="range"] { width:84px; accent-color:#1A5276; cursor:pointer; }`;
+.v3d-surf-chip i { display:inline-block; width:8px; height:8px; border-radius:50%; border:1px solid rgba(0,0,0,0.22); flex-shrink:0; }
+.v3d-surf-lbl { display:inline-flex; align-items:center; gap:0.26rem; margin:0; cursor:pointer; white-space:nowrap; font-size:0.76rem; color:#17263A; }
+.v3d-surf-lbl input[type="range"] { width:76px; accent-color:#1A5276; cursor:pointer; }
+.v3d-surf-lbl span { min-width:2.3rem; font-variant-numeric:tabular-nums; }`;
         document.head.appendChild(s);
     }
-    const pop = document.createElement('details');
-    pop.className = 'livia-pop';
-    pop.id = 'v3d-pop-surf';
-    pop.innerHTML = `<summary id="v3d-surf-sum" title="Switch individual chains between Cartoon and Surface for figure snapshots">Surface &#9662;</summary>`
-        + `<div class="livia-pop-panel v3d-surf-pop">`
-        + `<div class="v3d-surf-actions">`
-        + `<button type="button" id="v3d-surf-none" class="v3d-find-btn">All cartoon</button>`
-        + `<button type="button" id="v3d-surf-all" class="v3d-find-btn">All surface</button>`
-        + `</div>`
-        + `<div id="v3d-surf-chains" class="v3d-surf-chains"></div>`
-        + `<div class="v3d-surf-opts">`
-        + `<label title="Keep cartoon ribbons visible underneath translucent surface"><input type="checkbox" id="v3d-surf-cartoon"> Keep cartoon</label>`
-        + `<label title="Surface opacity (20% to 100%)">Opacity <input type="range" id="v3d-surf-op" min="20" max="100" step="5" value="100"> <span id="v3d-surf-op-v">100%</span></label>`
-        + `</div></div>`;
-    if (rstBtn && rstBtn.parentElement === findBar) findBar.insertBefore(pop, rstBtn);
-    else findBar.appendChild(pop);
-    pop.querySelector('#v3d-surf-none').onclick = () => setMolstarAllSurface(id, false);
-    pop.querySelector('#v3d-surf-all').onclick = () => setMolstarAllSurface(id, true);
-    const keepCb = pop.querySelector('#v3d-surf-cartoon');
-    keepCb.onchange = () => setMolstarSurfaceOptions(id, { keepCartoon: keepCb.checked });
-    const opIn = pop.querySelector('#v3d-surf-op');
-    opIn.oninput = () => {
-        const v = Math.round(parseFloat(opIn.value) || 100);
-        const lbl = document.getElementById('v3d-surf-op-v');
-        if (lbl) lbl.textContent = v + '%';
-    };
-    opIn.onchange = () => setMolstarSurfaceOptions(id, { opacity: (parseFloat(opIn.value) || 100) / 100 });
+    if (!document.getElementById('v3d-surf-btn')) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.id = 'v3d-surf-btn';
+        btn.className = 'v3d-find-btn';
+        btn.title = 'Toggle inline per-chain Surface/Cartoon bar';
+        btn.innerHTML = 'Surface &#9662;';
+        btn.onclick = () => toggleViewer3dSurfaceBar(id);
+        if (rstBtn && rstBtn.parentElement === findBar) findBar.insertBefore(btn, rstBtn);
+        else findBar.appendChild(btn);
+    }
+    if (!document.getElementById('viewer3d-surfbar')) {
+        const bar = document.createElement('div');
+        bar.id = 'viewer3d-surfbar';
+        bar.className = 'v3d-bar';
+        bar.hidden = true;
+        bar.setAttribute('role', 'region');
+        bar.setAttribute('aria-label', 'Per-chain surface controls');
+        bar.innerHTML = `<div class="v3d-surf-row">`
+            + `<span class="v3d-seg" role="group" aria-label="Surface selection">`
+            + `<button type="button" id="v3d-surf-all" title="Switch all polymer chains to Surface">All</button>`
+            + `<button type="button" id="v3d-surf-none" title="Switch all polymer chains to Cartoon">None</button>`
+            + `<button type="button" id="v3d-surf-inv" title="Invert Surface/Cartoon selection">Invert</button>`
+            + `</span>`
+            + `<span class="v3d-surf-sep" aria-hidden="true"></span>`
+            + `<span id="v3d-surf-chains" class="v3d-surf-chains"></span>`
+            + `</div>`
+            + `<div class="v3d-surf-row">`
+            + `<span class="v3d-seg" role="group" aria-label="Surface type">`
+            + `<button type="button" id="v3d-surf-type-gauss" data-stype="gaussian" title="Fast GPU Gaussian surface">Smooth</button>`
+            + `<button type="button" id="v3d-surf-type-mol" data-stype="molecular" title="Solvent-excluded molecular surface">Molecular</button>`
+            + `</span>`
+            + `<label class="v3d-surf-lbl" title="Keep cartoon ribbons visible underneath translucent surface"><input type="checkbox" id="v3d-surf-cartoon"> Keep cartoon</label>`
+            + `<label class="v3d-surf-lbl" title="Surface opacity (20% to 100%)">Opacity <input type="range" id="v3d-surf-op" min="20" max="100" step="5" value="100"> <span id="v3d-surf-op-v">100%</span></label>`
+            + `</div>`;
+        frame.parentElement.insertBefore(bar, frame);
+        bar.querySelector('#v3d-surf-all').onclick = () => setMolstarAllSurface(id, true);
+        bar.querySelector('#v3d-surf-none').onclick = () => setMolstarAllSurface(id, false);
+        bar.querySelector('#v3d-surf-inv').onclick = () => invertMolstarSurface(id);
+        bar.querySelector('#v3d-surf-type-gauss').onclick = () => setMolstarSurfaceOptions(id, { type: 'gaussian' });
+        bar.querySelector('#v3d-surf-type-mol').onclick = () => setMolstarSurfaceOptions(id, { type: 'molecular' });
+        const keepCb = bar.querySelector('#v3d-surf-cartoon');
+        keepCb.onchange = () => setMolstarSurfaceOptions(id, { keepCartoon: keepCb.checked });
+        const opIn = bar.querySelector('#v3d-surf-op');
+        let opTimer = 0;
+        opIn.oninput = () => {
+            const v = Math.round(parseFloat(opIn.value) || 100);
+            const lbl = document.getElementById('v3d-surf-op-v');
+            if (lbl) lbl.textContent = v + '%';
+            clearTimeout(opTimer);
+            opTimer = setTimeout(() => setMolstarSurfaceOptions(id, { opacity: v / 100 }), 60);
+        };
+        opIn.onchange = () => {
+            clearTimeout(opTimer);
+            setMolstarSurfaceOptions(id, { opacity: (parseFloat(opIn.value) || 100) / 100 });
+        };
+    }
     _syncViewer3dSurfaceUi(id);
 }
 function _syncViewer3dSurfaceUi(frameId) {
     const id = frameId || 'viewer3d-frame';
     if (id !== 'viewer3d-frame') return;
-    if (!document.getElementById('v3d-pop-surf')) mountViewer3dSurfaceBar(id);
-    const sum = document.getElementById('v3d-surf-sum');
+    if (!document.getElementById('v3d-surf-btn') || !document.getElementById('viewer3d-surfbar')) mountViewer3dSurfaceBar(id);
+    const btn = document.getElementById('v3d-surf-btn');
+    const bar = document.getElementById('viewer3d-surfbar');
     const host = document.getElementById('v3d-surf-chains');
     const keepCb = document.getElementById('v3d-surf-cartoon');
     const opIn = document.getElementById('v3d-surf-op');
     const opV = document.getElementById('v3d-surf-op-v');
-    if (!host) return;
+    const gBtn = document.getElementById('v3d-surf-type-gauss');
+    const mBtn = document.getElementById('v3d-surf-type-mol');
+    if (!host || !bar) return;
     const st = _getV3dState(id);
     const chains = _surfacePolymerChains(st);
     const validSet = new Set(chains.map(c => c.chain));
     for (const c of [...st.surfaceChains]) if (!validSet.has(c)) st.surfaceChains.delete(c);
     const nOn = st.surfaceChains.size;
-    if (sum) {
-        sum.innerHTML = nOn ? `Surface (${nOn}) &#9662;` : 'Surface &#9662;';
-        sum.classList.toggle('v3d-surf-on', nOn > 0);
+    const isOpen = !!st.surfaceBarOpen;
+    bar.hidden = !isOpen;
+    if (btn) {
+        const arrow = isOpen ? '&#9652;' : '&#9662;';
+        btn.innerHTML = nOn ? `Surface (${nOn}) ${arrow}` : `Surface ${arrow}`;
+        btn.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+        btn.classList.toggle('v3d-surf-on', nOn > 0 || isOpen);
+    }
+    if (gBtn && mBtn) {
+        const isMol = st.surfaceType === 'molecular';
+        gBtn.classList.toggle('on', !isMol);
+        gBtn.setAttribute('aria-pressed', !isMol ? 'true' : 'false');
+        mBtn.classList.toggle('on', isMol);
+        mBtn.setAttribute('aria-pressed', isMol ? 'true' : 'false');
     }
     if (keepCb) keepCb.checked = !!st.surfaceKeepCartoon;
     const pct = Math.round((st.surfaceOpacity == null ? 1 : st.surfaceOpacity) * 100);
     if (opIn) opIn.value = String(pct);
     if (opV) opV.textContent = pct + '%';
-    host.innerHTML = '';
     if (!chains.length) {
         host.innerHTML = '<span class="v3d-note">Load a structure to toggle chain surfaces.</span>';
         return;
     }
-    for (const info of chains) {
-        const b = document.createElement('button');
-        b.type = 'button';
+    // Update chain chips in-place so clicking never detaches the button or drops focus
+    const existing = [...host.querySelectorAll('.v3d-surf-chip')];
+    const sameOrder = existing.length === chains.length && existing.every((el, idx) => el.dataset.chain === chains[idx].chain);
+    if (!sameOrder) {
+        host.innerHTML = '';
+        for (const info of chains) {
+            const b = document.createElement('button');
+            b.type = 'button';
+            b.className = 'v3d-surf-chip';
+            b.dataset.chain = info.chain;
+            const dot = document.createElement('i');
+            b.appendChild(dot);
+            const txt = document.createElement('span');
+            b.appendChild(txt);
+            b.onclick = () => setMolstarChainSurface(id, info.chain, !st.surfaceChains.has(info.chain));
+            host.appendChild(b);
+        }
+    }
+    const chips = host.querySelectorAll('.v3d-surf-chip');
+    for (let i = 0; i < chains.length; i++) {
+        const info = chains[i];
+        const b = chips[i];
         const on = st.surfaceChains.has(info.chain);
-        b.className = 'v3d-surf-chip' + (on ? ' on' : '');
-        b.dataset.chain = info.chain;
+        b.classList.toggle('on', on);
+        b.setAttribute('aria-pressed', on ? 'true' : 'false');
         let lbl = info.chain;
         try {
             if (typeof chainGeneName === 'function') {
@@ -2853,10 +3108,11 @@ function _syncViewer3dSurfaceUi(frameId) {
                 if (g && g !== info.chain && g.length <= 16) lbl = info.chain + ' ' + g;
             }
         } catch (_e) {}
+        const dot = b.querySelector('i');
+        if (dot) dot.style.background = info.color;
+        const txt = b.querySelector('span');
+        if (txt && txt.textContent !== lbl) txt.textContent = lbl;
         b.title = `Chain ${info.chain}: ${on ? 'Surface (click for Cartoon)' : 'Cartoon (click for Surface)'}`;
-        b.innerHTML = `<i style="background:${_v3dEsc(info.color)}"></i>${_v3dEsc(lbl)}`;
-        b.onclick = () => setMolstarChainSurface(id, info.chain, !st.surfaceChains.has(info.chain));
-        host.appendChild(b);
     }
 }
 if (typeof document !== 'undefined') {

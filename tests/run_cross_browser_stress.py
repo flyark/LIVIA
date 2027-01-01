@@ -426,7 +426,8 @@ def case_post_cache_and_surface(page, base_url: str, target: str) -> str:
         assert "a local file" in origin_txt, f"Expected 'a local file' origin banner, got: {origin_txt!r}"
         pop.close()
 
-    # 2. Verify Surface UI popover mounts, toggles per-subunit chain surface, and updates opacity / keep cartoon
+    # 2. Verify inline Surface bar mounts, expands without obstructing canvas, toggles per-chain surface/invert/type,
+    #    shows Palette picker in Chain mode, and syncs ChimeraX surface scripts
     page.goto(base_url + "universal.html", wait_until="domcontentloaded")
     page.wait_for_function("typeof loadExample === 'function' && typeof setMolstarChainSurface === 'function'", timeout=20000)
     page.evaluate("loadExample('alphafold3')")
@@ -436,8 +437,12 @@ def case_post_cache_and_surface(page, base_url: str, target: str) -> str:
     )
     page.evaluate(
         """() => {
-            document.getElementById('v3d-pop-surf').open = true;
-            document.querySelector('#v3d-surf-chains .v3d-surf-chip').click();
+            document.getElementById('v3d-surf-btn').click();
+            const firstChip = document.querySelector('#v3d-surf-chains .v3d-surf-chip');
+            firstChip.click();
+            // Clicking chip must NOT collapse the bar or detach the chip button
+            if (document.getElementById('viewer3d-surfbar').hidden) throw new Error('Surface bar closed on chip click!');
+            if (!firstChip.isConnected) throw new Error('Surface chip detached on click!');
             const cb = document.getElementById('v3d-surf-cartoon');
             cb.checked = true;
             cb.dispatchEvent(new Event('change', { bubbles: true }));
@@ -446,16 +451,39 @@ def case_post_cache_and_surface(page, base_url: str, target: str) -> str:
     surf_state = page.evaluate(
         """() => {
             const st = _getV3dState('viewer3d-frame');
+            const cxc = (document.getElementById('script-preview') || {}).textContent || '';
             return {
-                sum: (document.getElementById('v3d-surf-sum') || {}).textContent.trim(),
+                barOpen: !document.getElementById('viewer3d-surfbar').hidden,
+                btnTxt: (document.getElementById('v3d-surf-btn') || {}).textContent.trim(),
                 chains: [...st.surfaceChains],
+                type: st.surfaceType,
                 keepCartoon: st.surfaceKeepCartoon,
                 opacity: st.surfaceOpacity,
+                hasCxcSurf: /surface\\s+#1\\//.test(cxc),
             };
         }"""
     )
-    assert len(surf_state["chains"]) == 1 and "Surface (1)" in surf_state["sum"], f"Bad surface state: {surf_state}"
+    assert surf_state["barOpen"] is True, f"Inline surface bar did not stay open: {surf_state}"
+    assert len(surf_state["chains"]) == 1 and "Surface (1)" in surf_state["btnTxt"], f"Bad surface state: {surf_state}"
+    assert surf_state["type"] == "gaussian", f"Expected default gaussian surface, got: {surf_state}"
     assert surf_state["keepCartoon"] is True and surf_state["opacity"] < 0.9, f"Keep cartoon should lower opacity: {surf_state}"
+    assert surf_state["hasCxcSurf"] is True, f"ChimeraX script preview did not sync surface command: {surf_state}"
+    # Verify All + Invert buttons + Chain-mode Palette picker
+    inv_state = page.evaluate(
+        """() => {
+            document.getElementById('v3d-surf-all').click();
+            const nAll = _getV3dState('viewer3d-frame').surfaceChains.size;
+            document.getElementById('v3d-surf-inv').click();
+            const nInv = _getV3dState('viewer3d-frame').surfaceChains.size;
+            const chainBtn = document.querySelector('#v3d-color-slots [data-mode="bychain"]');
+            if (chainBtn) chainBtn.click();
+            const hasPalInChain = !!document.getElementById('v3d-pop-pal');
+            const hasShadeInChain = !!document.querySelector('#v3d-pop-pal [data-shade]');
+            return { nAll, nInv, hasPalInChain, hasShadeInChain };
+        }"""
+    )
+    assert inv_state["nAll"] >= 2 and inv_state["nInv"] == 0, f"All/Invert mismatch: {inv_state}"
+    assert inv_state["hasPalInChain"] is True and inv_state["hasShadeInChain"] is False, f"Chain mode palette wrong: {inv_state}"
     # Check CacheStorage populated when online
     cache_ok = page.evaluate(
         """async () => {
@@ -464,7 +492,7 @@ def case_post_cache_and_surface(page, base_url: str, target: str) -> str:
             return keys.some(k => k.startsWith('livia-molstar-')) ? 'cached' : 'miss';
         }"""
     )
-    return f"null-origin auto-accept OK; Surface toggle={surf_state['chains']} op={surf_state['opacity']}; molstarCache={cache_ok}"
+    return f"null-origin auto-accept OK; Surface inline={surf_state['chains']} {surf_state['type']} op={surf_state['opacity']} cxcSync=OK; All/Inv={inv_state['nAll']}->{inv_state['nInv']}; ChainPal=OK; molstarCache={cache_ok}"
 
 
 def case_clip_egfr_canonical_3d(page, base_url: str, target: str) -> str:
