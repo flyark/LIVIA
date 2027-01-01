@@ -904,7 +904,7 @@
     openCutoffs: function () {
       const pop = document.getElementById('cutoffs-pop');
       if (!pop) return;
-      pop.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      pop.scrollIntoView({ behavior: 'auto', block: 'center' });
       pop.open = true;
       setTimeout(() => { if (window.LiviaUI) window.LiviaUI.positionPop(pop); }, 180);
     },
