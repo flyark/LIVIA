@@ -1089,7 +1089,7 @@
 <script src="js/livia-reported.js?v=20261203"></script>
 <script src="js/livia-afk.js?v=20261210"></script>
 <script src="js/livia-scripts.js?v=20260627"></script>
-<script src="js/livia-viewer.js?v=20270101e"></script>
+<script src="js/livia-viewer.js?v=20270101f"></script>
 <script src="js/livia-util.js?v=20261203"></script>
 <script src="js/livia-colors.js?v=20261010a"></script>
 <script src="js/livia-subnav.js?v=20261203"></script>
@@ -1234,6 +1234,7 @@ let viewer3dBlobUrl = null;  // blob URL for current iframe page
 let viewer3dStructText = null;  // cached structure text — postMessage fast-path detection
 // Warm-up state is tracked by shared livia-viewer.js (warmupMolstarFrame / isMolstarFrameWarmedUp).
 function updateScriptPreview() {
+    if (typeof _flushCardNow === 'function') _pendingCardTasks.delete('script-card');
     if (!uniState.currentPairResult) return;
     const v = uniState.currentPairResult;
     const colors = {
@@ -2686,8 +2687,11 @@ function applyPreset(la, ca, lb, cb, el) {
         el.classList.add('active');
     }
     if (uniState.multiChainColors) uniState.multiChainColors._active = false;
-    const selectedRow = document.querySelector('#pairs-tbody tr.selected');
-    if (selectedRow) selectedRow.click();
+    if (uniState.currentPairKey) refreshColorsFast();
+    else {
+        const selectedRow = document.querySelector('#pairs-tbody tr.selected');
+        if (selectedRow) selectedRow.click();
+    }
 }
 
 function applyCxcPreset(mode, el) {
@@ -2699,8 +2703,11 @@ function applyCxcPreset(mode, el) {
         p.classList.remove('active');
     });
     if (el) el.classList.add('active');
-    const sel = document.querySelector('#pairs-tbody tr.selected');
-    if (sel) sel.click();
+    if (uniState.currentPairKey) refresh3dColorModeOnly();
+    else {
+        const sel = document.querySelector('#pairs-tbody tr.selected');
+        if (sel) sel.click();
+    }
 }
 
 const TAB10 = ['#1f77b4','#ff7f0e','#2ca02c','#d62728','#9467bd','#8c564b','#e377c2','#7f7f7f','#bcbd22','#17becf'];
@@ -2810,8 +2817,11 @@ function setupMultiChainColors() {
                 document.querySelectorAll('.cxc-chip').forEach(c => c.classList.remove('active'));
             }
             rebuildModeChips();
-            const sel = document.querySelector('#pairs-tbody tr.selected');
-            if (sel) sel.click();
+            if (uniState.currentPairKey) refreshColorsFast();
+            else {
+                const sel = document.querySelector('#pairs-tbody tr.selected');
+                if (sel) sel.click();
+            }
         };
         return chip;
     };
@@ -2845,8 +2855,11 @@ function setupMultiChainColors() {
             document.querySelectorAll('.mode-chip').forEach(p => p.classList.remove('active'));
             document.querySelectorAll('.cxc-chip').forEach(c => c.classList.remove('active'));
             chip.classList.add('active');
-            const sel = document.querySelector('#pairs-tbody tr.selected');
-            if (sel) sel.click();
+            if (uniState.currentPairKey) refreshColorsFast();
+            else {
+                const sel = document.querySelector('#pairs-tbody tr.selected');
+                if (sel) sel.click();
+            }
         };
         return chip;
     };
@@ -3078,10 +3091,10 @@ function resetChainVisibility() {
 let _labelRedrawT = 0;
 function redrawMapLabelsSoon() { clearTimeout(_labelRedrawT); _labelRedrawT = setTimeout(redrawMapLabels, 150); }
 function refreshChainVisibilityViews() {
-    // Re-render 3D viewer (Mol* keeps the parsed structure and updates only the changed components and colors)
+    // Re-render 3D viewer immediately (in-place isHidden toggle when topology matches)
     if (uniState.currentPairKey) updateViewer3d(uniState.currentPairKey);
-    // Re-render chord (both Selected Model + All Models Combined)
-    buildChordDiagram();
+    // Defer circular chord redraw when off-screen so rapid chain toggling stays instant
+    _scheduleSecondaryCards([{ cardId: 'chord-card', fn: () => buildChordDiagram() }]);
 }
 
 function getColorsForPair(ci, cj) {
@@ -6836,18 +6849,23 @@ function buildColorComponents(v) {
         components.push({ chain, ranges, color, isIon: BALLSTICK.has(t) });
     };
 
-    // Union LIR/cLIR across all pairs per chain (mistake #27 rule: per-chain UI
-    // should show union-over-partners data, not selected-pair-specific only).
-    // Otherwise selected-pair chains miss cLIR with non-selected partners while
-    // non-selected chains show their full interface — asymmetric and misleading.
-    const allLIR_3d = {}, allCLIR_3d = {};
-    for (const name of (uniState.chainNames || [])) { allLIR_3d[name] = new Set(); allCLIR_3d[name] = new Set(); }
-    for (const pv of Object.values(uniState.results || {})) {
-        if (pv.lirI) for (const r of pv.lirI) allLIR_3d[pv.ci]?.add(r);
-        if (pv.lirJ) for (const r of pv.lirJ) allLIR_3d[pv.cj]?.add(r);
-        if (pv.clirI) for (const r of pv.clirI) allCLIR_3d[pv.ci]?.add(r);
-        if (pv.clirJ) for (const r of pv.clirJ) allCLIR_3d[pv.cj]?.add(r);
+    // Union LIR/cLIR across all pairs per chain (memoized per results object).
+    let _union = uniState.results && uniState.results._chainLirUnion3d;
+    if (!_union) {
+        const allLIR = {}, allCLIR = {};
+        for (const name of (uniState.chainNames || [])) { allLIR[name] = new Set(); allCLIR[name] = new Set(); }
+        for (const pv of Object.values(uniState.results || {})) {
+            if (pv.lirI) for (const r of pv.lirI) allLIR[pv.ci]?.add(r);
+            if (pv.lirJ) for (const r of pv.lirJ) allLIR[pv.cj]?.add(r);
+            if (pv.clirI) for (const r of pv.clirI) allCLIR[pv.ci]?.add(r);
+            if (pv.clirJ) for (const r of pv.clirJ) allCLIR[pv.cj]?.add(r);
+        }
+        _union = { allLIR_3d: allLIR, allCLIR_3d: allCLIR };
+        if (uniState.results && typeof uniState.results === 'object') {
+            try { uniState.results._chainLirUnion3d = _union; } catch (_e) {}
+        }
     }
+    const { allLIR_3d, allCLIR_3d } = _union;
     const lirI_union = allLIR_3d[v.ci] || new Set();
     const lirJ_union = allLIR_3d[v.cj] || new Set();
     const clirI_union = allCLIR_3d[v.ci] || new Set();
@@ -7243,6 +7261,126 @@ function reloadViewer3d() {
     if (uniState.currentPairKey) updateViewer3d(uniState.currentPairKey);
 }
 
+let _deferredRenderGen = 0;
+const _pendingCardTasks = new Map();
+let _cardFlushObserverBound = false;
+function _isCardNearViewport(cardId, margin = 450) {
+    const el = document.getElementById(cardId);
+    if (!el || el.style.display === 'none' || !el.offsetParent) return false;
+    const r = el.getBoundingClientRect();
+    return r.bottom >= -margin && r.top <= (window.innerHeight || 900) + margin;
+}
+function _flushCardNow(cardId) {
+    const fn = _pendingCardTasks.get(cardId);
+    if (!fn) return;
+    _pendingCardTasks.delete(cardId);
+    try { fn(); } catch (e) { console.warn('Deferred card render failed:', cardId, e); }
+}
+function _bindDeferredCardFlushers() {
+    if (_cardFlushObserverBound || typeof document === 'undefined') return;
+    _cardFlushObserverBound = true;
+    const ids = ['score-matrix-card', 'pae-maps-card', 'seq-viewer-card', 'contact-map-card', 'chord-card', 'viewer3d-card', 'script-card', 'per-residue-card'];
+    if (typeof IntersectionObserver === 'function') {
+        const io = new IntersectionObserver((entries) => {
+            for (const ent of entries) {
+                if (ent.isIntersecting && ent.target && ent.target.id) _flushCardNow(ent.target.id);
+            }
+        }, { rootMargin: '500px 0px' });
+        for (const id of ids) {
+            const el = document.getElementById(id);
+            if (el) io.observe(el);
+        }
+    }
+    document.addEventListener('click', (ev) => {
+        const t = ev.target;
+        if (!t || !t.closest) return;
+        const nav = t.closest('.livia-subnav button');
+        if (nav) {
+            for (const id of [..._pendingCardTasks.keys()]) _flushCardNow(id);
+            return;
+        }
+        const sc = t.closest('#script-card');
+        if (sc) _flushCardNow('script-card');
+    }, true);
+}
+function _scheduleSecondaryCards(entries) {
+    _bindDeferredCardFlushers();
+    const gen = ++_deferredRenderGen;
+    const queue = [];
+    for (const ent of entries) {
+        if (!ent || !ent.cardId || typeof ent.fn !== 'function') continue;
+        _pendingCardTasks.set(ent.cardId, ent.fn);
+        if (_isCardNearViewport(ent.cardId)) {
+            _flushCardNow(ent.cardId);
+        } else {
+            queue.push(ent.cardId);
+        }
+    }
+    if (!queue.length) return;
+    const pump = () => {
+        if (gen !== _deferredRenderGen) return;
+        while (queue.length) {
+            const nextId = queue.shift();
+            if (!_pendingCardTasks.has(nextId)) continue;
+            _flushCardNow(nextId);
+            if (queue.length) {
+                setTimeout(() => {
+                    if (gen !== _deferredRenderGen) return;
+                    if (typeof requestAnimationFrame === 'function') requestAnimationFrame(pump);
+                    else pump();
+                }, 0);
+            }
+            return;
+        }
+    };
+    setTimeout(() => {
+        if (gen !== _deferredRenderGen) return;
+        if (typeof requestAnimationFrame === 'function') requestAnimationFrame(pump);
+        else pump();
+    }, 0);
+}
+function _refreshScriptCardForCurrent() {
+    const v = uniState.currentPairResult;
+    if (!v) return;
+    const colors = getColorsForPair(v.ci, v.cj);
+    const seedVal = document.getElementById('seed-select').value;
+    const useIdx = seedVal === 'avg' ? Object.keys(uniState.structureFilenames)[0] : seedVal;
+    const structFilename = uniState.structureFilenames[useIdx] || uniState.structureFilenames[Object.keys(uniState.structureFilenames)[0]];
+    updateScriptButtons(v, structFilename, colors);
+}
+function refresh3dColorModeOnly() {
+    const key = uniState.currentPairKey;
+    if (!key || !uniState.results || !uniState.results[key]) return;
+    uniState._colorsChanged = false;
+    updateViewer3d(key);
+    if (uniState.cxcColorMode === 'bychain') renderChainToggleBar();
+    _scheduleSecondaryCards([{ cardId: 'script-card', fn: _refreshScriptCardForCurrent }]);
+}
+function refreshColorsFast() {
+    const key = uniState.currentPairKey;
+    if (!key || !uniState.results || !uniState.results[key]) return;
+    updateViewer3d(key);
+    renderChainToggleBar();
+    const curSig = typeof _currentMapSig === 'function' ? _currentMapSig() : null;
+    const needMatrix = typeof drawAllScoreMatrices === 'function' && (!curSig || curSig !== uniState._lastMatrixSig || uniState._colorsChanged);
+    const needMaps = !uniState.lightweight && typeof drawAllMaps === 'function' && (!curSig || curSig !== uniState._lastMapSig);
+    uniState._colorsChanged = false;
+    const tasks = [
+        { cardId: 'chord-card', fn: () => buildChordDiagram() },
+        { cardId: 'contact-map-card', fn: () => buildContactMap(key) },
+        { cardId: 'seq-viewer-card', fn: () => buildSequenceViewer(key) },
+        { cardId: 'per-residue-card', fn: () => buildPerResidueCharts(key) },
+        { cardId: 'script-card', fn: _refreshScriptCardForCurrent },
+    ];
+    if (needMatrix) {
+        tasks.push({ cardId: 'score-matrix-card', fn: () => { drawAllScoreMatrices(); uniState._lastMatrixSig = curSig; } });
+    }
+    if (needMaps) {
+        tasks.push({ cardId: 'pae-maps-card', fn: () => { drawAllMaps(); } });
+    }
+    _scheduleSecondaryCards(tasks);
+}
+
 function selectPair(key) {
     const v = uniState.results[key];
     if (!v) return;
@@ -7255,46 +7393,55 @@ function selectPair(key) {
     uniState.currentPairKey = key;
     uniState.currentPairResult = v;
 
-    buildPerResidueCharts(key);
-    buildSequenceViewer(key);
-    buildContactMap(key);
-    buildChordDiagram();
-    // Keep BOTH the Score Matrix and the PAE/LIS/cLIS map labels in sync with chain-color changes
-    // (presets, palette, pickers, custom upload) — those all re-render through here, and the labels read
-    // the live colors. Skip redundant redraws when switching rows on unchanged colors/labels.
+    // Refresh lightweight UI immediately
+    renderModelSelectors();
+    renderChainToggleBar();
     const curSig = typeof _currentMapSig === 'function' ? _currentMapSig() : null;
-    if (typeof drawAllScoreMatrices === 'function' && (!curSig || curSig !== uniState._lastMatrixSig || uniState._colorsChanged)) {
-        drawAllScoreMatrices();
-        uniState._lastMatrixSig = curSig;
-    }
-    if (!uniState.lightweight && typeof drawAllMaps === 'function') {
-        if (!curSig || curSig !== uniState._lastMapSig) drawAllMaps();
-    }
+    const needMatrix = typeof drawAllScoreMatrices === 'function' && (!curSig || curSig !== uniState._lastMatrixSig || uniState._colorsChanged);
+    const needMaps = !uniState.lightweight && typeof drawAllMaps === 'function' && (!curSig || curSig !== uniState._lastMapSig);
     uniState._colorsChanged = false;
-    if (!uniState.lightweight && typeof _renderFocusedMapsPanel === 'function') {
-        _renderFocusedMapsPanel(typeof getMolstarHighlightHits === 'function' ? getMolstarHighlightHits('viewer3d-frame') : []);
+
+    if (_isCardNearViewport('viewer3d-card')) updateViewer3d(key);
+    const tasks = [
+        { cardId: 'viewer3d-card', fn: () => updateViewer3d(key) },
+        { cardId: 'per-residue-card', fn: () => buildPerResidueCharts(key) },
+        { cardId: 'seq-viewer-card', fn: () => buildSequenceViewer(key) },
+        { cardId: 'contact-map-card', fn: () => buildContactMap(key) },
+        { cardId: 'chord-card', fn: () => buildChordDiagram() },
+        { cardId: 'script-card', fn: _refreshScriptCardForCurrent },
+    ];
+    if (needMatrix) {
+        tasks.push({ cardId: 'score-matrix-card', fn: () => { drawAllScoreMatrices(); uniState._lastMatrixSig = curSig; } });
+    }
+    if (needMaps || (!uniState.lightweight && typeof _renderFocusedMapsPanel === 'function')) {
+        tasks.push({ cardId: 'pae-maps-card', fn: () => {
+            if (needMaps) drawAllMaps();
+            if (!uniState.lightweight && typeof _renderFocusedMapsPanel === 'function') {
+                _renderFocusedMapsPanel(typeof getMolstarHighlightHits === 'function' ? getMolstarHighlightHits('viewer3d-frame') : []);
+            }
+        }});
     }
     if (typeof _syncActiveMapModelLabels === 'function') _syncActiveMapModelLabels();
-    updateViewer3d(key);
-    // Refresh chain toggle button colors — preset chips / swap / Tab10 chip all funnel
-    // through here via selectedRow.click(), and the picker hex may have just changed.
-    renderChainToggleBar();
+    _scheduleSecondaryCards(_isCardNearViewport('viewer3d-card') ? tasks.slice(1) : tasks);
+
     if (typeof queryUniversalAfk === 'function') queryUniversalAfk();
     if (typeof _renderAtlasComplexBar === 'function') _renderAtlasComplexBar();
 
-    const colors = getColorsForPair(v.ci, v.cj);
     const seedVal = document.getElementById('seed-select').value;
     const useIdx = seedVal === 'avg' ? Object.keys(uniState.structureFilenames)[0] : seedVal;
     const structFilename = uniState.structureFilenames[useIdx] || uniState.structureFilenames[Object.keys(uniState.structureFilenames)[0]];
-    const isPymol = scriptMode === 'pymol';
-    updateScriptButtons(v, structFilename, colors);   // full + partial scripts + preview
-
     const structContent = uniState.structureContents[useIdx] || uniState.structureContents[Object.keys(uniState.structureContents)[0]];
     const dlStruct = document.getElementById('dl-structure');
-    setBlobHref(dlStruct, structContent);
-    dlStruct.download = structFilename;
-    dlStruct.textContent = `\u2193 Full structure .${uniState.structureFormat}`;
-    dlStruct.className = `btn-download cif`;
+    if (dlStruct && structContent) {
+        const blobKey = structFilename + ':' + structContent.length + ':' + (structContent.slice(0, 64));
+        if (uniState._lastFullStructBlobKey !== blobKey) {
+            uniState._lastFullStructBlobKey = blobKey;
+            setBlobHref(dlStruct, structContent);
+        }
+        dlStruct.download = structFilename;
+        dlStruct.textContent = `\u2193 Full structure .${uniState.structureFormat}`;
+        dlStruct.className = `btn-download cif`;
+    }
 
     // Confident-region structure: lazily trimmed on click so row switching stays instant.
     const dlStructConf = document.getElementById('dl-structure-conf');
@@ -7327,9 +7474,6 @@ function selectPair(key) {
             });
         }
     }
-
-    // Refresh the per-model selector chips (label + per-pair iLIS, selected highlighted)
-    renderModelSelectors();
 }
 
 // ============================================================================

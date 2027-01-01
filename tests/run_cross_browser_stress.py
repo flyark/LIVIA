@@ -578,6 +578,48 @@ def case_post_cache_and_surface(page, base_url: str, target: str) -> str:
     assert inv_state["hideOk"] and inv_state["showOk"], f"Hide/Show bar toggle failed: {inv_state}"
     assert inv_state["nAll"] >= 2 and inv_state["nInv"] == 0, f"All/Invert mismatch: {inv_state}"
     assert inv_state["hasPalInChain"] is True and inv_state["hasShadeInChain"] is False, f"Chain mode palette wrong: {inv_state}"
+    # Verify in-place fastColor path (0 loadMvsData rebuilds, 0 surface rebuilds on mode switches)
+    fast_note = "iframe-pending"
+    mf = None
+    t_end = time.time() + 15
+    while time.time() < t_end:
+        for fr in page.frames:
+            if fr != page.main_frame and fr.url.startswith("blob:"):
+                try:
+                    if fr.evaluate("() => !!(window._ready && window.__liviaPerf)"):
+                        mf = fr
+                        break
+                except Exception:
+                    pass
+        if mf is not None:
+            break
+        time.sleep(0.25)
+    if mf is not None:
+        page.evaluate("() => { document.getElementById('v3d-surf-all').click(); }")
+        mf.evaluate("() => _surfChain")
+        p0 = mf.evaluate("() => Object.assign({}, window.__liviaPerf)")
+        page.evaluate(
+            """() => {
+                const p = document.querySelector('#v3d-color-slots [data-mode="plddt"]');
+                const c = document.querySelector('#v3d-color-slots [data-mode="bychain"]');
+                const y = document.querySelector('#v3d-color-slots [data-mode="bypolymer"]');
+                if (p) p.click();
+                if (c) c.click();
+                if (y) y.click();
+            }"""
+        )
+        t_fc = time.time() + 10
+        while time.time() < t_fc:
+            p1 = mf.evaluate("() => Object.assign({}, window.__liviaPerf)")
+            if p1["fastColorCount"] >= p0["fastColorCount"] + 3:
+                break
+            time.sleep(0.05)
+        mf.evaluate("() => _surfChain")
+        p1 = mf.evaluate("() => Object.assign({}, window.__liviaPerf)")
+        assert p1["loadMvsCount"] == p0["loadMvsCount"], f"Unexpected loadMvs rebuild: {p0} -> {p1}"
+        assert p1["surfaceBuildCount"] == p0["surfaceBuildCount"], f"Unexpected surface rebuild: {p0} -> {p1}"
+        assert p1["fastColorCount"] >= p0["fastColorCount"] + 3, f"Fast color path did not fire: {p0} -> {p1}"
+        fast_note = f"fastColor=+{p1['fastColorCount'] - p0['fastColorCount']}/0mvs/0surf"
     # Check CacheStorage populated when online
     cache_ok = page.evaluate(
         """async () => {
@@ -586,7 +628,7 @@ def case_post_cache_and_surface(page, base_url: str, target: str) -> str:
             return keys.some(k => k.startsWith('livia-molstar-')) ? 'cached' : 'miss';
         }"""
     )
-    return f"null-origin auto-accept OK; OptionA+GraySurf+Soft3D+Ortho cxcSync=OK; All/Inv={inv_state['nAll']}->{inv_state['nInv']}; Stone/Cobalt=OK; ChainPal=OK; molstarCache={cache_ok}"
+    return f"null-origin auto-accept OK; OptionA+GraySurf+Soft3D+Ortho cxcSync=OK; All/Inv={inv_state['nAll']}->{inv_state['nInv']}; Stone/Cobalt=OK; ChainPal=OK; {fast_note}; molstarCache={cache_ok}"
 
 
 def case_clip_egfr_canonical_3d(page, base_url: str, target: str) -> str:

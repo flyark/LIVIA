@@ -505,6 +505,101 @@ function getMolstarRenderState(frameId) {
     return _getRenderPayload(_getV3dState(frameId || 'viewer3d-frame'));
 }
 
+function _mergeIntRanges(ranges) {
+    const clean = [];
+    for (const r of (ranges || [])) {
+        if (!r) continue;
+        const a = +r.start, b = +(r.end == null ? r.start : r.end);
+        if (!Number.isFinite(a) || !Number.isFinite(b)) continue;
+        clean.push({ start: Math.min(a, b), end: Math.max(a, b) });
+    }
+    if (clean.length <= 1) return clean;
+    clean.sort((x, y) => x.start - y.start || x.end - y.end);
+    const out = [clean[0]];
+    for (let i = 1; i < clean.length; i++) {
+        const last = out[out.length - 1], cur = clean[i];
+        if (cur.start <= last.end + 1) {
+            if (cur.end > last.end) last.end = cur.end;
+        } else {
+            out.push(cur);
+        }
+    }
+    return out;
+}
+function _v3dHexToInt(hex, fallback) {
+    if (typeof hex === 'string') {
+        const s = hex.trim();
+        if (/^#[0-9a-fA-F]{6}$/.test(s)) return parseInt(s.slice(1), 16);
+        if (/^#[0-9a-fA-F]{3}$/.test(s)) return parseInt(s[1] + s[1] + s[2] + s[2] + s[3] + s[3], 16);
+    }
+    return fallback;
+}
+function _buildFastColorPayload(colorComponents) {
+    const chains = {};
+    const mergedChains = {};
+    const specials = [];
+    for (const comp of (colorComponents || [])) {
+        if (!comp) continue;
+        if (comp.isIon || comp.stick || comp.isHighlightStick) {
+            specials.push(comp);
+            continue;
+        }
+        if (!comp.chain || !comp.ranges || !comp.ranges.length) continue;
+        if (!mergedChains[comp.chain]) mergedChains[comp.chain] = [];
+        mergedChains[comp.chain].push(comp);
+    }
+    for (const ch of Object.keys(mergedChains)) {
+        const list = mergedChains[ch];
+        const allRanges = [];
+        const byCol = new Map();
+        for (const item of list) {
+            const colInt = _v3dHexToInt(item.color, 0xCCCCCC);
+            for (const r of item.ranges) {
+                const a = +r.start, b = +(r.end == null ? r.start : r.end);
+                if (!Number.isFinite(a) || !Number.isFinite(b)) continue;
+                const lo = Math.min(a, b), hi = Math.max(a, b);
+                allRanges.push({ start: lo, end: hi });
+                if (!byCol.has(colInt)) byCol.set(colInt, []);
+                byCol.get(colInt).push({ start: lo, end: hi });
+            }
+        }
+        const merged = _mergeIntRanges(allRanges);
+        const rangesSig = merged.map(r => r.start + '-' + r.end).join(',');
+        if (byCol.size === 1) {
+            const onlyCol = byCol.keys().next().value;
+            chains[ch] = { rangesSig, uniform: onlyCol, sig: 'u:' + onlyCol };
+            continue;
+        }
+        let baseCol = 0xCCCCCC, baseSpan = -1;
+        const colEntries = [];
+        for (const [colInt, rList] of byCol.entries()) {
+            const mr = _mergeIntRanges(rList);
+            const sp = mr.reduce((s, r) => s + (r.end - r.start + 1), 0);
+            if (sp > baseSpan) { baseSpan = sp; baseCol = colInt; }
+            colEntries.push([colInt, mr]);
+        }
+        const rules = [];
+        for (const [colInt, mr] of colEntries) {
+            if (colInt === baseCol) continue;
+            for (const r of mr) rules.push([r.start, r.end, colInt]);
+        }
+        rules.sort((x, y) => x[0] - y[0] || x[1] - y[1] || x[2] - y[2]);
+        let h = 2166136261 >>> 0;
+        h = Math.imul(h ^ baseCol, 16777619) >>> 0;
+        for (let i = 0; i < rules.length; i++) {
+            h = Math.imul(h ^ rules[i][0], 16777619) >>> 0;
+            h = Math.imul(h ^ rules[i][1], 16777619) >>> 0;
+            h = Math.imul(h ^ rules[i][2], 16777619) >>> 0;
+        }
+        chains[ch] = { rangesSig, base: baseCol, rules, sig: 'm:' + baseCol + ':' + rules.length + ':' + h.toString(36) };
+    }
+    let specialSig = '';
+    if (specials.length) {
+        try { specialSig = JSON.stringify(specials); } catch (_e) { specialSig = String(specials.length); }
+    }
+    return { chains, specialSig };
+}
+
 // ── Build the MVS structureChildren (per-component representations + colors) ──
 function _buildMvsStructureChildren(colorComponents, opts) {
     const structureChildren = [];
@@ -598,28 +693,42 @@ function _buildMvsStructureChildren(colorComponents, opts) {
         mergedChains[comp.chain].push(comp);
         continue;
     }
+    const deferMulti = !!(opts && opts.deferMultiColor);
     for (const ch of Object.keys(mergedChains)) {
         const list = mergedChains[ch];
         // Largest coverage color first as the representation base color, remaining colors as selector overrides
         let baseIdx = 0, baseSpan = -1;
+        const rawAll = [];
+        let extraRangeCount = 0;
         for (let i = 0; i < list.length; i++) {
             const sp = list[i].ranges.reduce((s, r) => s + (r.end - r.start + 1), 0);
             if (sp > baseSpan) { baseSpan = sp; baseIdx = i; }
+            for (const r of list[i].ranges) rawAll.push(r);
         }
-        const allSels = [];
-        const colorChildren = [{ kind: 'color', params: { color: list[baseIdx].color } }];
         for (let i = 0; i < list.length; i++) {
-            const sels = list[i].ranges.map(r => ({
-                label_asym_id: ch,
-                beg_label_seq_id: r.start,
-                end_label_seq_id: r.end,
-            }));
-            allSels.push(...sels);
-            if (i !== baseIdx) {
-                colorChildren.push({
-                    kind: 'color',
-                    params: { selector: sels.length === 1 ? sels[0] : sels, color: list[i].color }
-                });
+            if (i !== baseIdx) extraRangeCount += list[i].ranges.length;
+        }
+        const mergedAll = _mergeIntRanges(rawAll);
+        const allSels = mergedAll.map(r => ({
+            label_asym_id: ch,
+            beg_label_seq_id: r.start,
+            end_label_seq_id: r.end,
+        }));
+        const colorChildren = [{ kind: 'color', params: { color: list[baseIdx].color } }];
+        if (!(deferMulti && extraRangeCount > 16)) {
+            for (let i = 0; i < list.length; i++) {
+                if (i === baseIdx) continue;
+                const sels = _mergeIntRanges(list[i].ranges).map(r => ({
+                    label_asym_id: ch,
+                    beg_label_seq_id: r.start,
+                    end_label_seq_id: r.end,
+                }));
+                if (sels.length) {
+                    colorChildren.push({
+                        kind: 'color',
+                        params: { selector: sels.length === 1 ? sels[0] : sels, color: list[i].color }
+                    });
+                }
             }
         }
         structureChildren.push({
@@ -711,10 +820,12 @@ function applyColorsToMolstarFrame(frameId, colorComponents, fmt, focusSpans) {
     if (!frame || !frame.contentWindow) return false;
     const merged = _mergeHighlightComponents(st.baseComponents, st.highlightSpans, { showAtoms: !!st.showHighlightAtoms, isolate: !!st.isolateHighlight });
     if (typeof _syncViewer3dSurfaceUi === 'function') _syncViewer3dSurfaceUi(id);
-    const mvsJson = buildMvsJson(merged, st.fmt);
+    const fastColor = _buildFastColorPayload(merged);
+    const mvsJson = buildMvsJson(merged, st.fmt, { deferMultiColor: true });
     return _postToFrame(frame, {
         type: 'updateColors',
         mvsStr: JSON.stringify(mvsJson),
+        fastColor,
         focusSpans: focusTarget || null,
         surfaceState: _getSurfacePayload(st),
         renderStyle: _getRenderPayload(st),
@@ -750,13 +861,15 @@ function swapMolstarStructure(frameId, structData, colorComponents, fmt, label) 
     _emitV3dHighlightChange(id);
     if (!frame || !frame.contentWindow) return false;
     const merged = _mergeHighlightComponents(st.baseComponents, st.highlightSpans, { showAtoms: !!st.showHighlightAtoms, isolate: !!st.isolateHighlight });
-    const mvsJson = buildMvsJson(merged, st.fmt);
+    const fastColor = _buildFastColorPayload(merged);
+    const mvsJson = buildMvsJson(merged, st.fmt, { deferMultiColor: true });
     const swapFocus = st.pendingFocus || (st.highlightSpans.length ? st.highlightSpans : null);
     st.pendingFocus = null;
     return _postToFrame(frame, {
         type: 'loadStructure',
         structData: structData,
         mvsStr: JSON.stringify(mvsJson),
+        fastColor,
         fmt: st.fmt,
         label: label || '',
         focusSpans: swapFocus,
@@ -1356,7 +1469,8 @@ function buildMolstarPage(structData, fmt, colorComponents, parentBaseUrl) {
         if (typeof _syncViewer3dStyleUi === 'function') _syncViewer3dStyleUi('viewer3d-frame');
     }
     const safeFmt = (fmt === 'pdb' || fmt === 'bcif') ? fmt : 'mmcif';
-    const mvsJson = buildMvsJson(comps, safeFmt);
+    const initFastColor = _buildFastColorPayload(comps);
+    const mvsJson = buildMvsJson(comps, safeFmt, { deferMultiColor: true });
     const selfHostBase = parentBaseUrl || '';
     let parentOrigin = '*';
     try {
@@ -1442,6 +1556,7 @@ var _structUrl = null;
 var _ready = false;
 var INITIAL_SURFACE_STATE = ${_safeJsonForScript(initSurfState)};
 var INITIAL_RENDER_STYLE = ${_safeJsonForScript(initRenderStyle)};
+var INITIAL_FAST_COLOR = ${_safeJsonForScript(initFastColor)};
 var _renderCfg = INITIAL_RENDER_STYLE || { style: 'illustrative', ortho: false };
 var _pendingColorMvs = null;
 var _pendingStructure = null;
@@ -1449,6 +1564,133 @@ var _chainCells = Object.create(null);
 var _surfReps = new Map();
 var _surfChain = Promise.resolve();
 var _lastSurfCfg = INITIAL_SURFACE_STATE;
+var _liviaColorVer = 0;
+var _liviaColorTables = new Map();
+var _liviaThemeRegistered = false;
+var _chainTopo = Object.create(null);
+var _lastSpecialSig = '';
+var _hiddenByToggle = new Set();
+var _totalPolymerRes = 0;
+var _lastStyleSig = '';
+var _lastIgnoreLight = null;
+var _perfCounters = window.__liviaPerf = { loadMvsCount: 0, fastColorCount: 0, surfaceBuildCount: 0 };
+function _liviaResidueColorFactory(ctx, props) {
+    var ver = (props && props.ver) || 0;
+    var entry = _liviaColorTables.get(ver) || null;
+    var defCol = (entry && entry.base != null) ? entry.base : 0xCCCCCC;
+    var map = entry ? entry.map : null;
+    return {
+        factory: _liviaResidueColorFactory,
+        granularity: 'group',
+        color: function(loc) {
+            if (!map || !loc) return defCol;
+            var u = loc.unit, el = loc.element;
+            if (!u && loc.aUnit) { u = loc.aUnit; el = loc.aUnit.elements[loc.aIndex]; }
+            if (!u || el == null || !u.model || !u.model.atomicHierarchy) return defCol;
+            var ah = u.model.atomicHierarchy;
+            var rIdx = ah.residueAtomSegments.index[el];
+            var seqId = ah.residues.label_seq_id.value(rIdx);
+            var c = map.get(seqId);
+            return c !== undefined ? c : defCol;
+        },
+        props: { ver: ver },
+        description: 'Per-residue color map'
+    };
+}
+function _registerLiviaColorTheme(plugin) {
+    if (_liviaThemeRegistered) return true;
+    try {
+        var reg = plugin && plugin.representation && plugin.representation.structure && plugin.representation.structure.themes && plugin.representation.structure.themes.colorThemeRegistry;
+        if (!reg) return false;
+        if (!reg.has || !reg.has('livia-residue')) {
+            reg.add({
+                name: 'livia-residue',
+                label: 'LIVIA Residue',
+                category: 'Miscellaneous',
+                factory: _liviaResidueColorFactory,
+                getParams: function() { return { ver: { type: 'number', defaultValue: 0, isHidden: true } }; },
+                defaultValues: { ver: 0 },
+                isApplicable: function(ctx) { return !!ctx.structure; }
+            });
+        }
+        _liviaThemeRegistered = true;
+        return true;
+    } catch (e) {
+        console.warn('Could not register custom color theme:', e);
+        return false;
+    }
+}
+function _makeChainColorTheme(spec) {
+    if (!spec) return null;
+    if (spec.uniform != null) return { name: 'uniform', params: { value: spec.uniform } };
+    var map = new Map();
+    var rules = spec.rules || [];
+    for (var i = 0; i < rules.length; i++) {
+        var r = rules[i];
+        var s = r[0], e = r[1], col = r[2];
+        for (var q = s; q <= e; q++) map.set(q, col);
+    }
+    var ver = ++_liviaColorVer;
+    _liviaColorTables.set(ver, { base: spec.base != null ? spec.base : 0xCCCCCC, map: map });
+    if (_liviaColorTables.size > 160) {
+        var firstKey = _liviaColorTables.keys().next().value;
+        _liviaColorTables.delete(firstKey);
+    }
+    return { name: 'livia-residue', params: { ver: ver } };
+}
+function _hasMultiColorRules(fastColor) {
+    if (!fastColor || !fastColor.chains) return false;
+    var ks = Object.keys(fastColor.chains);
+    for (var i = 0; i < ks.length; i++) {
+        var sp = fastColor.chains[ks[i]];
+        if (sp && sp.rules && sp.rules.length > 0) return true;
+    }
+    return false;
+}
+function _recordTopology(fastColor) {
+    _chainTopo = Object.create(null);
+    _lastSpecialSig = (fastColor && fastColor.specialSig) || '';
+    _hiddenByToggle.clear();
+    if (!fastColor || !fastColor.chains) return;
+    var ks = Object.keys(fastColor.chains);
+    for (var i = 0; i < ks.length; i++) {
+        var ch = ks[i];
+        _chainTopo[ch] = fastColor.chains[ch].rangesSig || '';
+    }
+}
+function _canFastRecolor(fastColor) {
+    if (!_ready || !_viewer || !_liviaThemeRegistered || !fastColor || !fastColor.chains) return false;
+    if ((fastColor.specialSig || '') !== _lastSpecialSig) return false;
+    var pl = _viewer.plugin;
+    var state = pl && pl.state && pl.state.data;
+    if (!state || !state.cells) return false;
+    if (!Object.keys(_chainCells).length) _chainCells = _indexChainCells(state);
+    if (!Object.keys(_chainCells).length) return false;
+    var ks = Object.keys(fastColor.chains);
+    for (var i = 0; i < ks.length; i++) {
+        var ch = ks[i];
+        var entry = _chainCells[ch];
+        if (!entry || !state.cells.has(entry.cartRef)) return false;
+        if (_chainTopo[ch] !== (fastColor.chains[ch].rangesSig || '')) return false;
+    }
+    return true;
+}
+function _surfaceLogicalColor(ch, cfg, cartEntry) {
+    var mode = (cfg && cfg.colorMode) || 'match';
+    if (mode === 'white') return { theme: { name: 'uniform', params: { value: 0xF1F5F9 } }, sig: 'u:' + 0xF1F5F9 };
+    if (mode === 'gray') return { theme: { name: 'uniform', params: { value: 0xCBD5E1 } }, sig: 'u:' + 0xCBD5E1 };
+    if (mode === 'custom') {
+        var hv = _hexToInt(cfg && cfg.customColor, 0xE8ECF2);
+        return { theme: { name: 'uniform', params: { value: hv } }, sig: 'u:' + hv };
+    }
+    if (mode === 'chain') {
+        var cv = _hexToInt(cfg && cfg.chainColors && cfg.chainColors[ch], 0x64748B);
+        return { theme: { name: 'uniform', params: { value: cv } }, sig: 'u:' + cv };
+    }
+    var baseTheme = (cartEntry && cartEntry.logicalColorTheme) || (cartEntry && cartEntry.cartCell && cartEntry.cartCell.transform.params.colorTheme);
+    var baseSig = (cartEntry && cartEntry.logicalColorSig) || _colorSig(baseTheme);
+    return { theme: _cloneColorTheme(baseTheme), sig: baseSig };
+}
 function _hexToInt(hex, fallback) {
     if (typeof hex === 'string' && /^#[0-9a-fA-F]{6}$/.test(hex)) return parseInt(hex.slice(1), 16);
     return fallback;
@@ -1489,9 +1731,24 @@ function _isManagedSurfRef(ref) {
     for (var rec of _surfReps.values()) { if (rec && rec.ref === ref) return true; }
     return false;
 }
+function _countStructureResidues(s) {
+    if (!s || !s.units || !s.units.length) return 0;
+    var seen = new Set();
+    var total = 0;
+    for (var ui = 0; ui < s.units.length; ui++) {
+        var u = s.units[ui];
+        if (!u || !u.elements || !u.elements.length || !u.model || !u.model.atomicHierarchy) continue;
+        var rIdxArr = u.model.atomicHierarchy.residueAtomSegments.index;
+        seen.clear();
+        for (var ei = 0; ei < u.elements.length; ei++) seen.add(rIdxArr[u.elements[ei]]);
+        total += seen.size;
+    }
+    return total;
+}
 function _indexChainCells(state) {
     var next = Object.create(null);
-    if (!state || !state.cells) return next;
+    var totRes = 0;
+    if (!state || !state.cells) { _totalPolymerRes = 0; return next; }
     state.cells.forEach(function(cell, ref) {
         if (!cell || !cell.transform || !cell.transform.params || !cell.transform.params.type) return;
         if (cell.transform.params.type.name !== 'cartoon') return;
@@ -1502,9 +1759,18 @@ function _indexChainCells(state) {
         var ch = _chainOfStructure(pCell.obj.data);
         if (!ch) return;
         if (!next[ch]) {
-            next[ch] = { compRef: parentRef, cartRef: ref, cartCell: cell };
+            totRes += _countStructureResidues(pCell.obj.data);
+            var ct = cell.transform.params.colorTheme;
+            next[ch] = {
+                compRef: parentRef,
+                cartRef: ref,
+                cartCell: cell,
+                logicalColorTheme: _cloneColorTheme(ct),
+                logicalColorSig: _colorSig(ct),
+            };
         }
     });
+    _totalPolymerRes = totRes;
     return next;
 }
 var _glCaps = { ok: false, webgl2: false, software: false, renderer: '' };
@@ -1540,6 +1806,7 @@ function _detectWebGL() {
 function _surfaceParams(stype, op, colorTheme) {
     var isGauss = stype !== 'molecular';
     var lowGpu = !!(_glCaps && (_glCaps.software || !_glCaps.webgl2));
+    var gaussRes = lowGpu ? 1.5 : (_totalPolymerRes > 4500 ? 1.5 : (_totalPolymerRes > 2000 ? 1.25 : 1.0));
     var wantIgnoreLight = ((_renderCfg && _renderCfg.style) || 'illustrative') === 'illustrative';
     var mat = { metalness: 0, roughness: 1, bumpiness: 0 };
     return {
@@ -1548,12 +1815,121 @@ function _surfaceParams(stype, op, colorTheme) {
             params: isGauss
                 ? (lowGpu
                     ? { alpha: op, ignoreHydrogens: true, ignoreLight: wantIgnoreLight, material: mat, resolution: 1.5, smoothness: 1.5, floodfill: 'off', tryUseGpu: false }
-                    : { alpha: op, ignoreHydrogens: true, ignoreLight: wantIgnoreLight, material: mat, resolution: 1.0, smoothness: 1.5, floodfill: 'off', tryUseGpu: true })
+                    : { alpha: op, ignoreHydrogens: true, ignoreLight: wantIgnoreLight, material: mat, resolution: gaussRes, smoothness: 1.5, floodfill: 'off', tryUseGpu: true })
                 : { alpha: op, ignoreHydrogens: true, ignoreLight: wantIgnoreLight, material: mat }
         },
         colorTheme: _cloneColorTheme(colorTheme),
         sizeTheme: { name: 'physical', params: { scale: 1 } }
     };
+}
+function _applyFastColorUpdate(fastColor, updSurf, updFocus, myGen, skipSurface) {
+    if (updSurf) _lastSurfCfg = updSurf;
+    var activeCfg = updSurf || _lastSurfCfg || { chains: [], opacity: 1, keepCartoon: false, type: 'gaussian', colorMode: 'match' };
+    _surfChain = _surfChain.then(async function() {
+        var pl = _viewer && _viewer.plugin;
+        var state = pl && pl.state && pl.state.data;
+        if (!state || !state.cells || !fastColor || !fastColor.chains) return;
+        if (!Object.keys(_chainCells).length) _chainCells = _indexChainCells(state);
+        var visibleSet = new Set(Object.keys(fastColor.chains));
+        _hiddenByToggle.clear();
+        var allCh = Object.keys(_chainCells);
+        for (var hi = 0; hi < allCh.length; hi++) {
+            if (!visibleSet.has(allCh[hi])) _hiddenByToggle.add(allCh[hi]);
+        }
+        var wantSet = new Set(Array.isArray(activeCfg.chains) ? activeCfg.chains : []);
+        var stype = activeCfg.type === 'molecular' ? 'molecular' : 'gaussian';
+        var op = Math.max(0.2, Math.min(1, Number(activeCfg.opacity) || 1));
+        var keepCartoon = !!activeCfg.keepCartoon;
+        var wantIgnoreLight = ((_renderCfg && _renderCfg.style) || 'illustrative') === 'illustrative';
+        var ub = state.build();
+        var nUpdates = 0;
+        var updatedCarts = [];
+        var updatedSurfs = [];
+        for (var ch of visibleSet) {
+            var entry = _chainCells[ch];
+            if (!entry || !state.cells.has(entry.cartRef)) continue;
+            var spec = fastColor.chains[ch];
+            var nextSig = spec.sig || '';
+            var cartTheme = entry.logicalColorTheme;
+            if (nextSig !== entry.logicalColorSig) {
+                cartTheme = _makeChainColorTheme(spec);
+                if (cartTheme) {
+                    nUpdates++;
+                    ub.to(entry.cartRef).update(function(ct) {
+                        return function(old) { return Object.assign({}, old, { colorTheme: ct }); };
+                    }(cartTheme));
+                    updatedCarts.push({ entry: entry, theme: cartTheme, sig: nextSig });
+                }
+            }
+            if (!skipSurface && wantSet.has(ch)) {
+                var sKey = ch + '|' + stype;
+                var rec = _surfReps.get(sKey);
+                if (rec && state.cells.has(rec.ref)) {
+                    var fakeEntry = { logicalColorTheme: cartTheme, logicalColorSig: nextSig, cartCell: entry.cartCell };
+                    var surfCol = _surfaceLogicalColor(ch, activeCfg, fakeEntry);
+                    var needAlpha = Math.abs((rec.alpha == null ? 1 : rec.alpha) - op) > 0.004;
+                    var needColor = !!(surfCol.theme && surfCol.sig && surfCol.sig !== rec.colorSig);
+                    var needLight = rec.ignoreLight !== wantIgnoreLight;
+                    if (needAlpha || needColor || needLight) {
+                        nUpdates++;
+                        ub.to(rec.ref).update(function(sTheme, nA, nC, nL) {
+                            return function(old) {
+                                var nextType = old.type;
+                                if ((nA || nL) && old.type) {
+                                    var patch = {};
+                                    if (nA) patch.alpha = op;
+                                    if (nL) patch.ignoreLight = wantIgnoreLight;
+                                    nextType = Object.assign({}, old.type, {
+                                        params: Object.assign({}, old.type.params || {}, patch)
+                                    });
+                                }
+                                return Object.assign({}, old, {
+                                    type: nextType,
+                                    colorTheme: nC && sTheme ? sTheme : old.colorTheme
+                                });
+                            };
+                        }(surfCol.theme, needAlpha, needColor, needLight));
+                        updatedSurfs.push({ rec: rec, alpha: op, sig: surfCol.sig, needAlpha: needAlpha, needColor: needColor, needLight: needLight });
+                    }
+                }
+            }
+        }
+        if (nUpdates > 0) {
+            await ub.commit({ revertOnError: false });
+            for (var ci = 0; ci < updatedCarts.length; ci++) {
+                updatedCarts[ci].entry.logicalColorTheme = updatedCarts[ci].theme;
+                updatedCarts[ci].entry.logicalColorSig = updatedCarts[ci].sig;
+            }
+            for (var si = 0; si < updatedSurfs.length; si++) {
+                var ds = updatedSurfs[si];
+                if (ds.needAlpha) ds.rec.alpha = ds.alpha;
+                if (ds.needColor) ds.rec.colorSig = ds.sig;
+                if (ds.needLight) ds.rec.ignoreLight = wantIgnoreLight;
+            }
+        }
+        if (!skipSurface) {
+            for (var ch2 of Object.keys(_chainCells)) {
+                var e2 = _chainCells[ch2];
+                if (!e2 || !state.cells.has(e2.cartRef)) continue;
+                var isHid = _hiddenByToggle.has(ch2);
+                state.updateCellState(e2.cartRef, { isHidden: isHid || (wantSet.has(ch2) && !keepCartoon) });
+            }
+            for (var sEntry of _surfReps.entries()) {
+                var sk = sEntry[0], sr = sEntry[1];
+                if (!state.cells.has(sr.ref)) { _surfReps.delete(sk); continue; }
+                var bar = sk.indexOf('|');
+                var sc = sk.slice(0, bar), st = sk.slice(bar + 1);
+                var showSurf = !_hiddenByToggle.has(sc) && st === stype && wantSet.has(sc);
+                state.updateCellState(sr.ref, { isHidden: !showSurf });
+            }
+            await _applyIllustrativeStyle(_viewer, false);
+        }
+        if (!skipSurface) _perfCounters.fastColorCount++;
+        if (updFocus && updFocus.length && myGen === _camGen) _focusOnSpans(updFocus, 180);
+    }).catch(function(err) {
+        console.warn('Fast color update failed:', err);
+    });
+    return _surfChain;
 }
 function _applyIncrementalSurface(cfg, forceReindex) {
     if (cfg) _lastSurfCfg = cfg;
@@ -1582,10 +1958,10 @@ function _applyIncrementalSurface(cfg, forceReindex) {
         for (var ch of Object.keys(_chainCells)) {
             var entry = _chainCells[ch];
             if (!entry || !state.cells.has(entry.cartRef)) continue;
-            var hideCart = wantSet.has(ch) && !keepCartoon;
+            var hideCart = _hiddenByToggle.has(ch) || (wantSet.has(ch) && !keepCartoon);
             state.updateCellState(entry.cartRef, { isHidden: hideCart });
         }
-        // 2) Hide deselected/other-type cached surfaces, and collect opacity/color/lighting updates
+        // 2) Hide deselected/other-type/toggled-off cached surfaces, and collect opacity/color/lighting updates
         var toUpdate = [];
         for (var entry2 of _surfReps.entries()) {
             var key = entry2[0];
@@ -1594,13 +1970,14 @@ function _applyIncrementalSurface(cfg, forceReindex) {
             var sCh = key.slice(0, bar);
             var sType = key.slice(bar + 1);
             if (!state.cells.has(rec.ref)) { _surfReps.delete(key); continue; }
-            if (sType !== stype || !wantSet.has(sCh)) {
+            if (_hiddenByToggle.has(sCh) || sType !== stype || !wantSet.has(sCh)) {
                 state.updateCellState(rec.ref, { isHidden: true });
                 continue;
             }
             var ce = _chainCells[sCh];
-            var targetTheme = ce ? _resolveSurfaceColorTheme(sCh, activeCfg, ce.cartCell.transform.params.colorTheme) : null;
-            var newSig = targetTheme ? _colorSig(targetTheme) : rec.colorSig;
+            var surfCol = ce ? _surfaceLogicalColor(sCh, activeCfg, ce) : { theme: null, sig: rec.colorSig };
+            var targetTheme = surfCol.theme;
+            var newSig = surfCol.sig || rec.colorSig;
             var needAlpha = Math.abs((rec.alpha == null ? 1 : rec.alpha) - op) > 0.004;
             var needColor = !!(targetTheme && newSig && newSig !== rec.colorSig);
             var needLight = rec.ignoreLight !== wantIgnoreLight;
@@ -1638,9 +2015,10 @@ function _applyIncrementalSurface(cfg, forceReindex) {
                 state.updateCellState(done.rec.ref, { isHidden: false });
             }
         }
-        // 3) Build ONLY newly requested chain surfaces in a single transaction
+        // 3) Build ONLY newly requested visible chain surfaces in a single transaction
         var toBuild = [];
         for (var wCh of wantSet) {
+            if (_hiddenByToggle.has(wCh)) continue;
             var bKey = wCh + '|' + stype;
             if (_surfReps.has(bKey)) continue;
             var be = _chainCells[wCh];
@@ -1652,21 +2030,25 @@ function _applyIncrementalSurface(cfg, forceReindex) {
             var created = [];
             for (var bi = 0; bi < toBuild.length; bi++) {
                 var itemB = toBuild[bi];
-                var ct = _resolveSurfaceColorTheme(itemB.ch, activeCfg, itemB.entry.cartCell.transform.params.colorTheme);
+                var bCol = _surfaceLogicalColor(itemB.ch, activeCfg, itemB.entry);
                 var selB = bb.to(itemB.entry.compRef).apply(
                     itemB.entry.cartCell.transform.transformer,
-                    _surfaceParams(stype, op, ct)
+                    _surfaceParams(stype, op, bCol.theme)
                 );
-                created.push({ key: itemB.key, ref: selB.ref, compRef: itemB.entry.compRef, alpha: op, colorSig: _colorSig(ct), ignoreLight: wantIgnoreLight });
+                created.push({ key: itemB.key, ref: selB.ref, compRef: itemB.entry.compRef, alpha: op, colorSig: bCol.sig, ignoreLight: wantIgnoreLight });
             }
             await bb.commit({ revertOnError: false });
+            var builtNow = 0;
             for (var ci = 0; ci < created.length; ci++) {
                 var cr = created[ci];
                 if (state.cells.has(cr.ref)) {
                     _surfReps.set(cr.key, { ref: cr.ref, compRef: cr.compRef, alpha: cr.alpha, colorSig: cr.colorSig, ignoreLight: cr.ignoreLight });
+                    builtNow++;
                 }
             }
+            _perfCounters.surfaceBuildCount += builtNow;
         }
+        await _applyIllustrativeStyle(_viewer, false);
     }).catch(function(err) {
         console.warn('Incremental surface update failed:', err);
     });
@@ -1814,19 +2196,33 @@ function _bootMolstar() {
 
 // Apply Mol*'s "Illustrative" style preset (matches the UI's Apply Style → Illustrative button)
 // Equivalent to: ignoreLight on components + outline + occlusion + shadow off
-async function _applyIllustrativeStyle(viewer) {
+async function _applyIllustrativeStyle(viewer, force) {
     try {
         var plugin = viewer.plugin;
         var style = (_renderCfg && _renderCfg.style) || 'illustrative';
         var ortho = !!(_renderCfg && _renderCfg.ortho);
         var wantOutline = style !== 'soft3d';
         var wantIgnoreLight = style === 'illustrative';
+        var lowGpu = !!(_glCaps && (_glCaps.software || !_glCaps.webgl2));
+        var activeSurfCount = 0;
+        if (_lastSurfCfg && Array.isArray(_lastSurfCfg.chains)) {
+            for (var si = 0; si < _lastSurfCfg.chains.length; si++) {
+                if (!_hiddenByToggle.has(_lastSurfCfg.chains[si])) activeSurfCount++;
+            }
+        }
+        var heavyScene = !lowGpu && (_totalPolymerRes > 3000 || activeSurfCount >= 6);
+        var styleSig = style + '|' + (ortho ? 1 : 0) + '|' + (lowGpu ? 1 : 0) + '|' + (heavyScene ? 1 : 0);
+        if (!force && styleSig === _lastStyleSig && _lastIgnoreLight === wantIgnoreLight) return;
         var c3d = plugin.canvas3d;
-        if (c3d) {
+        if (c3d && (force || styleSig !== _lastStyleSig)) {
             var pp = c3d.props.postprocessing || {};
             var clip = (c3d.props && c3d.props.cameraClipping) || {};
             var camProps = (c3d.props && c3d.props.camera) || {};
-            var lowGpu = !!(_glCaps && (_glCaps.software || !_glCaps.webgl2));
+            var occSamples = heavyScene ? 16 : 32;
+            var occRes = heavyScene ? 0.5 : 1;
+            var baseOcc = (pp.occlusion && pp.occlusion.name === 'on')
+                ? Object.assign({}, pp.occlusion.params, { samples: occSamples, resolutionScale: occRes })
+                : { multiScale: { name: 'off', params: {} }, radius: 5, bias: 0.8, blurKernelSize: 15, blurDepthBias: 0.5, samples: occSamples, resolutionScale: occRes, color: 0x000000, transparentThreshold: 0.4 };
             c3d.setProps({
                 cameraClipping: Object.assign({}, clip, { radius: 0 }),
                 camera: Object.assign({}, camProps, { mode: ortho ? 'orthographic' : 'perspective' }),
@@ -1840,19 +2236,17 @@ async function _applyIllustrativeStyle(viewer) {
                         : { name: 'off', params: {} },
                     occlusion: lowGpu
                         ? { name: 'off', params: {} }
-                        : {
-                            name: 'on',
-                            params: (pp.occlusion && pp.occlusion.name === 'on') ? pp.occlusion.params
-                                  : { multiScale: { name: 'off', params: {} }, radius: 5, bias: 0.8, blurKernelSize: 15, blurDepthBias: 0.5, samples: 32, resolutionScale: 1, color: 0x000000, transparentThreshold: 0.4 }
-                        },
+                        : { name: 'on', params: baseOcc },
                     shadow: { name: 'off', params: {} }
                 }
             });
         }
-        if (plugin.managers && plugin.managers.structure && plugin.managers.structure.component) {
+        if ((force || _lastIgnoreLight !== wantIgnoreLight) && plugin.managers && plugin.managers.structure && plugin.managers.structure.component) {
             var compMgr = plugin.managers.structure.component;
             await compMgr.setOptions(Object.assign({}, compMgr.state.options, { ignoreLight: wantIgnoreLight }));
         }
+        _lastStyleSig = styleSig;
+        _lastIgnoreLight = wantIgnoreLight;
     } catch(e) { console.warn('Render style error:', e); }
 }
 
@@ -2179,8 +2573,11 @@ window.addEventListener('message', function(ev) {
         if (ev.data.fmt === 'pdb' || ev.data.fmt === 'bcif' || ev.data.fmt === 'mmcif') fmt = ev.data.fmt;
         var loadFocus = ev.data.focusSpans || null;
         var loadSurf = ev.data.surfaceState || _lastSurfCfg || null;
+        var loadFast = ev.data.fastColor || null;
         _surfReps.clear();
         _chainCells = Object.create(null);
+        _lastStyleSig = '';
+        _lastIgnoreLight = null;
         var myGen = ++_camGen;
         _cameraSettled = false;
         try {
@@ -2189,10 +2586,17 @@ window.addEventListener('message', function(ev) {
             _structUrl = URL.createObjectURL(newBlob);
             var newMvs = ev.data.mvsStr.replace('__STRUCT_BLOB_URL__', _structUrl);
             var keepCtl = !!(_viewer.plugin && _viewer.plugin.layout && _viewer.plugin.layout.state && _viewer.plugin.layout.state.showControls);
+            _perfCounters.loadMvsCount++;
             var p = _viewer.loadMvsData(newMvs, 'mvsj');
             var refit = async function() {
                 _restoreCtl(keepCtl);
-                await _applyIllustrativeStyle(_viewer);
+                var stData = _viewer && _viewer.plugin && _viewer.plugin.state && _viewer.plugin.state.data;
+                if (stData) _chainCells = _indexChainCells(stData);
+                _recordTopology(loadFast);
+                if (loadFast && _liviaThemeRegistered && _hasMultiColorRules(loadFast)) {
+                    await _applyFastColorUpdate(loadFast, null, null, myGen, true);
+                }
+                await _applyIllustrativeStyle(_viewer, true);
                 if (loadSurf) await _applyIncrementalSurface(loadSurf, true);
                 if (myGen !== _camGen) return;
                 var resetCamera = function() {
@@ -2226,7 +2630,13 @@ window.addEventListener('message', function(ev) {
     try {
         var updFocus = ev.data.focusSpans || null;
         var updSurf = ev.data.surfaceState || _lastSurfCfg || null;
+        var updFast = ev.data.fastColor || null;
+        if (ev.data.renderStyle) _renderCfg = ev.data.renderStyle;
         var myGen2 = ++_camGen;
+        if (updFast && ev.data.resetCamera !== true && _cameraSettled && _canFastRecolor(updFast)) {
+            _applyFastColorUpdate(updFast, updSurf, updFocus, myGen2, false);
+            return;
+        }
         var newMvs = ev.data.mvsStr.replace('__STRUCT_BLOB_URL__', _structUrl);
         var savedCamera = null;
         var wantReset = ev.data.resetCamera === true || !_cameraSettled;
@@ -2258,11 +2668,18 @@ window.addEventListener('message', function(ev) {
             paused = false;
             _resumeDraw();
         };
+        _perfCounters.loadMvsCount++;
         var p = _viewer.loadMvsData(newMvs, 'mvsj');
         var reapply = async function() {
             try {
                 _restoreCtl(keepCtl);
-                await _applyIllustrativeStyle(_viewer);
+                var stData2 = _viewer && _viewer.plugin && _viewer.plugin.state && _viewer.plugin.state.data;
+                if (stData2) _chainCells = _indexChainCells(stData2);
+                _recordTopology(updFast);
+                if (updFast && _liviaThemeRegistered && _hasMultiColorRules(updFast)) {
+                    await _applyFastColorUpdate(updFast, null, null, myGen2, true);
+                }
+                await _applyIllustrativeStyle(_viewer, true);
                 if (updSurf) await _applyIncrementalSurface(updSurf, true);
                 if (myGen2 !== _camGen) return;
                 if (updFocus && updFocus.length) {
@@ -2308,10 +2725,18 @@ function _notifyReady() {
             var psMvs = _pendingStructure.mvsStr.replace('__STRUCT_BLOB_URL__', _structUrl);
             var psKeepCtl = !!(_viewer.plugin && _viewer.plugin.layout && _viewer.plugin.layout.state && _viewer.plugin.layout.state.showControls);
             var psSurf = _pendingStructure.surfaceState || _lastSurfCfg || null;
+            var psFast = _pendingStructure.fastColor || null;
+            _perfCounters.loadMvsCount++;
             var psP = _viewer.loadMvsData(psMvs, 'mvsj');
             var psRefit = async function() {
                 _restoreCtl(psKeepCtl);
-                await _applyIllustrativeStyle(_viewer);
+                var stP = _viewer && _viewer.plugin && _viewer.plugin.state && _viewer.plugin.state.data;
+                if (stP) _chainCells = _indexChainCells(stP);
+                _recordTopology(psFast);
+                if (psFast && _liviaThemeRegistered && _hasMultiColorRules(psFast)) {
+                    await _applyFastColorUpdate(psFast, null, null, psGen, true);
+                }
+                await _applyIllustrativeStyle(_viewer, true);
                 if (psSurf) await _applyIncrementalSurface(psSurf, true);
                 if (psGen !== _camGen) return;
                 var resetCamera = function() {
@@ -2345,11 +2770,19 @@ function _notifyReady() {
             var newMvs = pmStr.replace('__STRUCT_BLOB_URL__', _structUrl);
             var pcKeepCtl = !!(_viewer.plugin && _viewer.plugin.layout && _viewer.plugin.layout.state && _viewer.plugin.layout.state.showControls);
             var pcSurf = (typeof _pendingColorMvs === 'object' && _pendingColorMvs && _pendingColorMvs.surfaceState) || _lastSurfCfg || null;
+            var pcFast = (typeof _pendingColorMvs === 'object' && _pendingColorMvs && _pendingColorMvs.fastColor) || null;
+            _perfCounters.loadMvsCount++;
             var p = _viewer.loadMvsData(newMvs, 'mvsj');
             var pcGen = ++_camGen;
             var reapply = async function() {
                 _restoreCtl(pcKeepCtl);
-                await _applyIllustrativeStyle(_viewer);
+                var stC = _viewer && _viewer.plugin && _viewer.plugin.state && _viewer.plugin.state.data;
+                if (stC) _chainCells = _indexChainCells(stC);
+                _recordTopology(pcFast);
+                if (pcFast && _liviaThemeRegistered && _hasMultiColorRules(pcFast)) {
+                    await _applyFastColorUpdate(pcFast, null, null, pcGen, true);
+                }
+                await _applyIllustrativeStyle(_viewer, true);
                 if (pcSurf) await _applyIncrementalSurface(pcSurf, true);
                 if (pcGen !== _camGen) return;
                 if (pmFocus && pmFocus.length) _focusOnSpans(pmFocus, 200);
@@ -2394,6 +2827,7 @@ async function init() {
         viewportShowAnimation: false,
     });
     _viewer = viewer;
+    _registerLiviaColorTheme(viewer.plugin);
     try {
         var glCanvas = document.querySelector('#viewer1 canvas');
         if (glCanvas) {
@@ -2441,6 +2875,7 @@ async function init() {
 
     // Load structure, awaiting promise so reject (not just sync throw) triggers fallback.
     try {
+        _perfCounters.loadMvsCount++;
         var p = viewer.loadMvsData(mvsStr, 'mvsj');
         if (p && typeof p.then === 'function') await p;
     } catch(e) {
@@ -2455,8 +2890,16 @@ async function init() {
         }
     }
 
-    // Apply illustrative style after the actual structure load
-    try { await _applyIllustrativeStyle(viewer); } catch(_) {}
+    // Index chains, apply deferred per-residue colors, illustrative style, and initial surfaces
+    try {
+        var initStData = viewer.plugin && viewer.plugin.state && viewer.plugin.state.data;
+        if (initStData) _chainCells = _indexChainCells(initStData);
+        _recordTopology(INITIAL_FAST_COLOR);
+        if (INITIAL_FAST_COLOR && _liviaThemeRegistered && _hasMultiColorRules(INITIAL_FAST_COLOR)) {
+            await _applyFastColorUpdate(INITIAL_FAST_COLOR, null, null, 0, true);
+        }
+    } catch(_) {}
+    try { await _applyIllustrativeStyle(viewer, true); } catch(_) {}
     try { if (INITIAL_SURFACE_STATE && INITIAL_SURFACE_STATE.chains && INITIAL_SURFACE_STATE.chains.length) await _applyIncrementalSurface(INITIAL_SURFACE_STATE, true); } catch(_) {}
     try {
         var sh = viewer.plugin.helpers.viewportScreenshot;
@@ -2545,6 +2988,7 @@ function mountViewer3dColorBar() {
 .v3d-bar label.v3d-cb { display:inline-flex; align-items:center; gap:0.32rem; margin:0; font-size:0.8rem; cursor:pointer; user-select:none; color:#334155; }
 .v3d-lir-row { display:flex; flex-wrap:wrap; align-items:center; gap:0.45rem 0.6rem; margin-bottom:0.45rem; }
 .v3d-key { display:flex; flex-wrap:wrap; gap:0.25rem 0.9rem; align-items:center; margin-top:0.45rem; font-size:0.8rem; color:#444; }
+.v3d-key[hidden] { display:none; }
 .v3d-key i { display:inline-block; width:11px; height:11px; border-radius:2px; margin-right:0.3rem; vertical-align:-1px; border:1px solid rgba(0,0,0,0.25); }
 .v3d-key .muted { color:#888; }
 @media (max-width:640px) {
@@ -2741,8 +3185,6 @@ function mountViewer3dColorBar() {
 function applyViewer3dDomains(base, structText, fmt, chains) {
     const key = document.getElementById('viewer3d-domkey');
     if (!viewer3dDomainMode || !structText) { if (key) key.hidden = true; return base; }
-    const res = parseBfactorsPerResidue(structText, fmt === 'mmcif' || fmt === 'cif' ? 'cif' : 'pdb'), per = new Map();
-    for (const k of res.keys()) { const i = k.lastIndexOf(':'), ch = k.slice(0, i), rn = +k.slice(i + 1); if (!per.has(ch)) per.set(ch, new Set()); per.get(ch).add(rn); }
     const drawn = base.filter(c => !c.isIon && !c.stick);
     let shown = [...new Set(drawn.map(c => c.chain))];
     if (!shown.length) shown = (chains || []).map(c => c.chain);   // a page that drew nothing yet (a monomer without regions): every chain it names
@@ -2752,6 +3194,14 @@ function applyViewer3dDomains(base, structText, fmt, chains) {
         const s = inView.get(c.chain); if (s.all) continue;
         if (!c.ranges) { s.all = true; continue; }
         for (const g of c.ranges) for (let r = +g.start; r <= +g.end; r++) s.add(r); }
+    let per = null;
+    const ensurePer = () => {
+        if (per) return per;
+        const res = parseBfactorsPerResidue(structText, fmt === 'mmcif' || fmt === 'cif' ? 'cif' : 'pdb');
+        per = new Map();
+        for (const k of res.keys()) { const i = k.lastIndexOf(':'), ch = k.slice(0, i), rn = +k.slice(i + 1); if (!per.has(ch)) per.set(ch, new Set()); per.get(ch).add(rn); }
+        return per;
+    };
     const out = base.filter(c => c.isIon || c.stick), items = [];
     const runs = (list) => { const r = []; for (const n of list) { const last = r[r.length - 1]; if (last && n === last.end + 1) last.end = n; else r.push({ start: n, end: n }); } return r; };
     let n = 0;
@@ -2763,7 +3213,11 @@ function applyViewer3dDomains(base, structText, fmt, chains) {
             items.push({ col, chain: spec.label || ch, name: d.cath && !String(d.name || '').includes(d.cath) ? `${d.name || 'TED'} (${d.cath})` : d.name, start: d.start, end: d.end });
             for (const sg of (d.segments && d.segments.length ? d.segments : [{ start: d.start, end: d.end }])) for (let r = +sg.start; r <= +sg.end; r++) if (!owner.has(r)) owner.set(r, col); });
         n += doms.length;
-        const vis = inView.get(ch), resid = [...(per.get(ch) || [])].filter(r => !vis || vis.all || vis.has(r)).sort((a, b) => a - b), byCol = new Map();
+        const vis = inView.get(ch);
+        const resid = (vis && !vis.all)
+            ? [...vis].sort((a, b) => a - b)
+            : [...(ensurePer().get(ch) || [])].sort((a, b) => a - b);
+        const byCol = new Map();
         for (const r of resid) { const c = owner.get(r) || '#FFFFFF'; if (!byCol.has(c)) byCol.set(c, []); byCol.get(c).push(r); }
         for (const [c, list] of byCol) out.push({ chain: ch, ranges: runs(list), color: c });
     }
