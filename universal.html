@@ -15165,6 +15165,9 @@ function buildChordDiagram() {
       src && src.postMessage({ source: 'livia', type: 'livia-ready', rawFiles: true }, to);
     } catch (e) {}
   };
+  const waitDeferScripts = () => (document.readyState === 'loading'
+    ? new Promise((resolve) => document.addEventListener('DOMContentLoaded', resolve, { once: true }))
+    : Promise.resolve());
   const extHost = document.getElementById('ext-load-host');
   // Data another page sent are marked as such: a page opened by a third party cannot pass for the user's own files.
   const showOrigin = (ev, label) => {
@@ -15229,8 +15232,8 @@ function buildChordDiagram() {
     const m = ev.data;
     if (!m || typeof m !== 'object') return;
     if (m.type === 'livia-ping') {
-      if (isTrustedPostOrigin(ev.origin)) ready(ev.source, ev.origin);
-      else ready(ev.source, ev.origin && ev.origin !== 'null' ? ev.origin : '*');
+      const to = isTrustedPostOrigin(ev.origin) && ev.origin !== 'null' ? ev.origin : '*';
+      waitDeferScripts().then(() => ready(ev.source, to));
       return;
     }
     if (m.type === 'livia-status') { if (m.text) banner(String(m.text).slice(0, 400), m.error ? 'error' : '', m.pct); return; }
@@ -15239,6 +15242,7 @@ function buildChordDiagram() {
         ensureMolstarWarmup();
         banner('Loading ' + (m.name || 'structure') + ' into LIVIA…');
         try {
+          await waitDeferScripts();
           const fs = m.files.map(f => new File([f.data], String(f.name || 'file').replace(/[^\w.\-]+/g, '_')));
           await handleInputFiles(fs, m.name ? String(m.name) : null);
           showOrigin(ev, m.name || '');
@@ -15254,6 +15258,7 @@ function buildChordDiagram() {
       ensureMolstarWarmup();
       banner('Loading ' + (m.name || 'structure') + ' into LIVIA…');
       try {
+        await waitDeferScripts();
         const blob = (m.data instanceof Blob) ? m.data : new Blob([m.data]);
         const nm = (m.name ? String(m.name) : 'structure').replace(/[^\w.\-]+/g, '_');
         const fname = /\.(zip|gz|xz|cif|pdb|json)$/i.test(nm) ? nm : nm + '.zip';
@@ -15267,10 +15272,13 @@ function buildChordDiagram() {
   });
   if (window.opener) {
     if (typeof prefetchMolstarAssets === 'function') prefetchMolstarAssets();
-    if (typeof warmupMolstarFrame === 'function') warmupMolstarFrame('viewer3d-frame', undefined, { immediate: true });
     let refOrigin = '';
     try { if (document.referrer) refOrigin = new URL(document.referrer).origin; } catch (_e) {}
-    ready(window.opener, (isTrustedPostOrigin(refOrigin) && refOrigin !== 'null') ? refOrigin : '*');
+    const to = (isTrustedPostOrigin(refOrigin) && refOrigin !== 'null') ? refOrigin : '*';
+    waitDeferScripts().then(() => {
+      if (typeof warmupMolstarFrame === 'function') warmupMolstarFrame('viewer3d-frame', undefined, { immediate: true });
+      ready(window.opener, to);
+    });
   }
 })();
 

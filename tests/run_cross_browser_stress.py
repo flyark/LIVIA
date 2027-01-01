@@ -385,26 +385,29 @@ def case_universal_recompute_and_png(page, base_url: str, target: str) -> str:
 
 
 def case_post_cache_and_surface(page, base_url: str, target: str) -> str:
-    # 1. Verify null-origin (file://-like) ?post=1 handoff auto-accepts without confirmation banner
+    # 1. Verify null-origin (file://-like) ?post=1 handoff waits for deferred scripts and auto-accepts immediately on livia-ready
     ex_zip = REPO_DIR / "examples" / "esmfold2_p53_mdm2.zip"
     if target == "local" and ex_zip.exists():
         import base64
         b64 = base64.b64encode(ex_zip.read_bytes()).decode("ascii")
-        # Open universal.html?post=1&name=Mnt-Mnt from a null-origin sandboxed popup simulation using iframe? No: open page directly
-        # and postMessage from a sandboxed opaque-origin srcdoc iframe? Even cleaner: test from a data:text/html opener page!
         # data: URLs are always opaque origin ('null'), mirroring offline file:// HTML reports
         page.goto("data:text/html,<!doctype html><html><body></body></html>", wait_until="load")
-        with page.context.expect_page(timeout=15000) as pop_info:
-            page.evaluate("() => { window.__p = window.open(" + repr(base_url + "universal.html?post=1&name=Mnt-Mnt") + "); }")
-        pop = pop_info.value
-        pop.wait_for_load_state("domcontentloaded")
         page.evaluate(
             """([b64]) => {
-                const raw = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
-                window.__p.postMessage({ type: 'livia-load', name: 'Mnt-Mnt', data: raw.buffer }, '*');
+                window.__raw = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
+                window.__readySeen = false;
+                window.addEventListener('message', (ev) => {
+                    if (ev.data && ev.data.type === 'livia-ready' && window.__p && !window.__readySeen) {
+                        window.__readySeen = true;
+                        window.__p.postMessage({ type: 'livia-load', name: 'Mnt-Mnt', data: window.__raw.buffer }, '*');
+                    }
+                });
             }""",
             [b64],
         )
+        with page.context.expect_page(timeout=15000) as pop_info:
+            page.evaluate("() => { window.__p = window.open(" + repr(base_url + "universal.html?post=1&name=Mnt-Mnt") + "); }")
+        pop = pop_info.value
         pop.wait_for_function(
             """() => {
                 const txt = (document.body && document.body.innerText) || '';
@@ -412,8 +415,13 @@ def case_post_cache_and_surface(page, base_url: str, target: str) -> str:
             }""",
             timeout=45000,
         )
+        assert page.evaluate("() => window.__readySeen === true"), "Opener never received livia-ready!"
         pop_txt = pop.evaluate("() => (document.body && document.body.innerText) || ''")
         assert "Accept & Load" not in pop_txt, "null-origin ?post=1 should auto-accept without confirmation banner!"
+        assert "LiviaMaps is not defined" not in pop_txt, "LiviaMaps defer race occurred on ?post=1!"
+        assert "resolver failed to load" not in pop_txt, "CLIPResolver defer race occurred on ?post=1!"
+        defer_ok = pop.evaluate("() => typeof LiviaMaps === 'object' && typeof CLIPResolver !== 'undefined'")
+        assert defer_ok, "Deferred globals missing after ?post=1 load!"
         origin_txt = pop.evaluate("() => (document.getElementById('post-origin') || {}).textContent || ''")
         assert "a local file" in origin_txt, f"Expected 'a local file' origin banner, got: {origin_txt!r}"
         pop.close()
